@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact package version (without v)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish to GitHub Releases (main only); false builds a candidate'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Serialize all publish attempts for this repository, from either trigger.
+concurrency:
+  group: arclet-tool-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate ref and version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+              echo 'Run this workflow on main.'
+              exit 1
+            fi
+            version="${REQUESTED_VERSION}"
+          fi
+          python tools/build_release.py --check-version "$version"
+          printf 'version=%s\nsha=%s\n' "$version" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
+      - run: python -m unittest discover -s tests -v
+      - run: python tools/build_release.py --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: ${{ github.event_name == 'push' || inputs.publish == true }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+      - name: Verify and publish immutable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          case "$VERSION" in
+            *[!0-9.]*|'') echo 'Invalid release version'; exit 1 ;;
+          esac
+          test "$(jq -r .release_version dist/release.json)" = "$VERSION"
+          test "$(jq -r .source_commit dist/release.json)" = "$SOURCE_SHA"
+          (cd dist && sha256sum -c SHA256SUMS)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists. Never replacing assets.'
+            exit 1
+          fi
+          # Resolve annotated and lightweight tags to their commit. Dispatch
+          # may create the exact tag, but must never move an existing tag.
+          status="$(gh api --include "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>/dev/null | head -n 1 || true)"
+          if [[ "$status" =~ (^|[[:space:]])404([[:space:]]|$) && "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$SOURCE_SHA" >/dev/null
+          fi
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object')"
+          kind="$(jq -r .type <<< "$ref")"
+          resolved="$(jq -r .sha <<< "$ref")"
+          for depth in 1 2 3 4 5; do
+            [ "$kind" = tag ] || break
+            ref="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$resolved" --jq '.object')"
+            kind="$(jq -r .type <<< "$ref")"
+            resolved="$(jq -r .sha <<< "$ref")"
+          done
+          test "$kind" = commit
+          test "$resolved" = "$SOURCE_SHA" || { echo "Tag points to a different commit"; exit 1; }
+          gh release create "$tag" dist/* --verify-tag --generate-notes --draft --repo "$GITHUB_REPOSITORY"
+          gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"

@@ -8,12 +8,11 @@ second game compiler.
 
 ## Install
 
-Use Python 3.10+ on Linux or macOS. Clone the private staging repositories with
-an authorized GitHub SSH account. No public packages or release tags are assumed.
+Use Python 3.10+ on Linux or macOS. For development, clone the public repositories. For installation, use the versioned GitHub Release wheels.
 
 ```sh
-git clone git@github.com:ostapyrih/Arclet-SDK.git
-git clone git@github.com:ostapyrih/Arclet-Studio.git
+git clone https://github.com/ostapyrih/Arclet-SDK.git
+git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-Studio
@@ -109,3 +108,37 @@ To check a real native developer image headlessly, supply a trusted package:
 ```sh
 python tests/qemu_smoke.py jumper/build/jumper.arc --profile h1
 ```
+
+## Published versions
+
+Tool releases use a tag matching the wheel version, currently `v0.1.1`.
+Each GitHub Release has `release.json` (version, source commit, compatibility
+and asset digests) and `SHA256SUMS` (SHA-256 checksums including the manifest).
+When upgrading a fixed dependency, use a new tag rather than replacing an
+asset. Arclet OS also pins each required archive digest in its own lockfile.
+
+Maintainers: merge the intended version to main, verify the Release candidate
+in CI, then push the matching v-tag or run **Actions → Release** on main with
+the exact version and `publish: true`. With `publish: false`, that workflow only
+produces downloadable artifacts. Publication uses the workflow's repository
+permissions; no personal token or firmware signing key is required. There is
+no automatic firmware release, and checksums aren't additional signatures.
+
+To regenerate the archives/wheels from committed HEAD with pinned build tools:
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt
+python tools/build_release.py --out dist
+```
+
+Use an empty dist directory. Source ZIPs use a canonical layout and fixed
+metadata. Wheels use the commit timestamp and pinned packaging tools; compare
+when using the same Python/build toolchain.
+
+The **Studio Core 0.1.1** wheel uses SDK manager 0.1.1 or a compatible 0.1.x
+later release; host simulator and built-in examples were verified with
+game SDK 0.1.0 / Arclet ABI 0.1. Separately, `arclet-studio-os-0.1.1.zip`
+contains only the five host support sources consumed by Arclet OS and their
+license. OS builds extract that archive; they do not install Studio, Qt or a GUI.
