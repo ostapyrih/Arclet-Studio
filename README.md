@@ -6,21 +6,26 @@ profiling, console logs and the SDL console panel. **The graphical project
 editor is not included yet.** Core does not import Arclet CLI or implement a
 second game compiler.
 
-## Install
+**[Studio Core guide](https://ostapyrih.github.io/Arclet-Docs/studio/) · [Installation](https://ostapyrih.github.io/Arclet-Docs/cli-install/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/studio/)
 
-Use Python 3.10+ on Linux or macOS. For development, clone the public repositories. For installation, use the versioned GitHub Release wheels.
+## Install from source
+
+Use Python 3.10+ on Linux or macOS. To install released wheels instead, follow the
+[installation guide](https://ostapyrih.github.io/Arclet-Docs/cli-install/).
 
 ```sh
 git clone https://github.com/ostapyrih/Arclet-SDK.git
+git clone https://github.com/ostapyrih/Arclet-CLI.git
 git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install ./Arclet-SDK ./Arclet-Studio
-python -c 'from arclet_sdk import install; install("0.1.0", source="./Arclet-SDK")'
+python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
+arclet sdk install --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
 
+The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
 in `game.json`. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
@@ -54,7 +59,8 @@ Set `ARCLET_QEMU` to Espressif's qemu-system-xtensa and `ARCLET_STUDIO_FIRMWARE`
 to a directory containing `studio-<profile>/firmware.factory.bin` for each board.
 Use **developer emulator** images, not production updates. Build them separately
 in the matching [OS workspace](https://github.com/ostapyrih/Arclet) with
-`pio run -c studio/platformio.ini -e studio-h1` for H1; its output root is
+`./arclet bootstrap-toolchain` once, then
+`pio run -c os/port/esp32/emulator.ini -e studio-h1` for H1; its output root is
 `.pio/studio-build`. A user with prebuilt images needs no OS source or PlatformIO.
 Persistent emulator flash lives in `$ARCLET_HOME/studio/flash`.
 
@@ -116,7 +122,8 @@ python tests/qemu_smoke.py jumper/build/jumper.arc --profile h1
 
 ## Published versions
 
-Tool releases use a tag matching the wheel version, currently `v0.1.1`.
+Tool releases use a tag matching the wheel version. See the
+[latest release](https://github.com/ostapyrih/Arclet-Studio/releases/latest) and the [version matrix](https://ostapyrih.github.io/Arclet-Docs/versions/).
 Each GitHub Release has `release.json` (version, source commit, compatibility
 and asset digests) and `SHA256SUMS` (SHA-256 checksums including the manifest).
 When upgrading a fixed dependency, use a new tag rather than replacing an
@@ -142,8 +149,6 @@ Use an empty dist directory. Source ZIPs use a canonical layout and fixed
 metadata. Wheels use the commit timestamp and pinned packaging tools; compare
 when using the same Python/build toolchain.
 
-The **Studio Core 0.1.1** wheel uses SDK manager 0.1.1 or a compatible 0.1.x
-later release; host simulator and built-in examples were verified with
-game SDK 0.1.0 / Arclet ABI 0.1. Separately, `arclet-studio-os-0.1.1.zip`
-contains only the five host support sources consumed by Arclet OS and their
-license. OS builds extract that archive; they do not install Studio, Qt or a GUI.
+Each release also has `arclet-studio-os-<version>.zip` with only the host support
+sources consumed by Arclet OS and their license. OS builds extract that archive;
+they do not install Studio, Qt or a GUI.
