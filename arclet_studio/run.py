@@ -10,7 +10,6 @@ from typing import NamedTuple
 import select
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -241,10 +240,11 @@ class Session:
     """Terminal-independent native session; GUI adapters can poll or send input."""
     extended = b"XY12345678FHTGJ;IK"
 
-    def __init__(self, conn, proc, prefix, profile=None):
+    def __init__(self, conn, proc, prefix, profile=None, *, compatibility=None):
         self.conn, self.proc, self.prefix = conn, proc, prefix
         self.enabled = {"h1": self.extended, "kodeck-v05": b"XY12FHTG"}.get(profile, b"")
         self.exit_code = None
+        self.compatibility = compatibility
 
     def send_input(self, key):
         if len(key) != 1:
@@ -306,25 +306,10 @@ def play(session, resolve, profile=None):
 def test_package(package):
     # Studio's developer firmware can load an unsigned ordinary game. Only
     # remove the signing envelope; leave all tested code and metadata intact.
-    if len(package) < 284 or package[:4] != b"ACL0":
-        raise ValueError("Expected an Arclet game package.")
-    manifest, size, table, count = struct.unpack_from("<4I", package, 8)
-    if (manifest != 28 or size != 256 or table != manifest + size or not 1 <= count <= 4
-            or table + count*32 > len(package) or package[table-4:table] != b"\0"*4):
-        raise ValueError("Private testing requires an ordinary Arclet game.")
-    end = table + count*32
-    for i in range(count):
-        start, text, data, _, _, relocs = struct.unpack_from("<6I", package, table+i*32+8)
-        if start != end or not text:
-            raise ValueError("Invalid game segment.")
-        end = (start + text + data + 4*relocs + 3) & ~3
-        if end > len(package):
-            raise ValueError("Truncated game segment.")
-    trailer = package[end:]
-    if (not trailer or len(trailer) == 72 and trailer.startswith(b"ARSG")
-            or len(trailer) == 200 and trailer.startswith(b"ARCC") and trailer[128:132] == b"ARSG"):
-        return package[:end]
-    raise ValueError("Invalid game signature envelope.")
+    if len(package) < 284:
+        raise ValueError("Expected an Arclet game package")
+    from arclet_compat import parse
+    return package[:parse(package).body_end]
 
 
 @dataclass(frozen=True)
@@ -377,10 +362,17 @@ def native_session(request, *, on_log=None, audio=None):
     if path and (not path.is_file() or path.suffix != ".arc"):
         raise ValueError("Expected a game project directory or an .arc package")
     package = path.read_bytes() if path else b""
-    if request.isolated:
-        package = test_package(package)
     if path and not package:
         raise ValueError("Empty game package")
+    info = None
+    if package:
+        from arclet_compat import parse, summary
+        parsed = parse(package, allow_system=not request.isolated)
+        info = parsed.compatibility
+        if request.isolated:
+            package = package[:parsed.body_end]
+        if on_log:
+            on_log(summary(info))
     with ExitStack() as stack:
         if request.port:
             from .devconsole import boot
@@ -393,7 +385,7 @@ def native_session(request, *, on_log=None, audio=None):
                 emulator_binary(profile), request.headless, name, profile,
                 isolated=request.isolated, sd_card=request.sd_card, battery=battery, audio=audio))
         prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log)
-        session = Session(conn, proc, prefix, name if proc else None)
+        session = Session(conn, proc, prefix, name if proc else None, compatibility=info)
         try:
             yield session
         finally:

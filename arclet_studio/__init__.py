@@ -1,5 +1,6 @@
 """Headless Studio API. No SDK compiler implementation, UI or CLI dependency."""
 import argparse
+import json
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -14,6 +15,13 @@ from .run import NativeRequest, native_session
 def build(directory, **options):
     from arclet_sdk import Project
     return Project.open(directory).build(**options)
+
+
+def build_info(directory, **options):
+    """Build with the pinned SDK and give GUI adapters the artifact-bound report."""
+    from arclet_compat import inspect
+    package = build(directory, **options)
+    return package, inspect(package)
 
 
 @contextmanager
@@ -43,7 +51,19 @@ def command(action, argv):
         parser = argparse.ArgumentParser(prog="arclet-studio build")
         parser.add_argument("project", type=Path)
         opts = parser.parse_args(argv)
-        print(build(opts.project, report=True))
+        from arclet_compat import summary
+        package, info = build_info(opts.project, report=True)
+        print(summary(info))
+        print(package)
+        return 0
+    if action == "inspect":
+        from arclet_compat import inspect, summary
+        parser = argparse.ArgumentParser(prog="arclet-studio inspect")
+        parser.add_argument("package", type=Path)
+        parser.add_argument("--json", action="store_true")
+        opts = parser.parse_args(argv)
+        info = inspect(opts.package)
+        print(json.dumps(info, ensure_ascii=False, indent=2) if opts.json else summary(info))
         return 0
     module = {"usb": "devconsole", "online": "match"}[action]
     return subprocess.call([sys.executable, "-m", "arclet_studio." + module, *argv])
@@ -51,7 +71,7 @@ def command(action, argv):
 
 def main():
     parser = argparse.ArgumentParser(prog="arclet-studio", description=__doc__)
-    parser.add_argument("command", choices=["build", "sim", "run", "usb", "online"])
+    parser.add_argument("command", choices=["build", "inspect", "sim", "run", "usb", "online"])
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:

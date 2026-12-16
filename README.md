@@ -30,13 +30,18 @@ uses the same SDK, signing configuration and output directory.
 ## Core API
 
 ```python
-from arclet_studio import build, simulation
+from arclet_studio import build_info, simulation
 import subprocess
 
-package = build("jumper")  # calls arclet_sdk.Project.build()
+package, compatibility = build_info("jumper")  # report is None for legacy .arc
 with simulation("jumper") as executable:
     subprocess.run([executable, "--frames", "60"], check=True)
 ```
+
+`arclet-studio inspect build/jumper.arc --json` reads the same build report
+as the CLI, without running the game. It contains SDK, minimum Arclet OS,
+ABI and declared hardware capability requirements. Legacy packages still
+run locally, with no inferred minimum.
 
 The host simulation executable and resources live only for the context lifetime.
 The engine implementation is a pinned host source snapshot; the ABI, assets,
