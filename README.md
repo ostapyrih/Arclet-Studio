@@ -77,3 +77,35 @@ GPL-3.0-or-later with the [game-module permission](LICENSING.md).
 Includes the host engine and SHA-512 code from
 [Arclet de28d31](https://github.com/ostapyrih/Arclet/tree/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29).
 The original SDK USB adapter retains its [MIT license](LICENSE-SDK).
+
+## Native session API
+
+The same headless session used by the CLI is available to automation and the
+future graphical editor. It does not read keyboard input, parse CLI stdout
+or start SDL. Run it in a worker: entering the context builds or loads the
+project and starts the emulator, and each poll waits briefly for UART input.
+
+```python
+from pathlib import Path
+from arclet_studio import NativeRequest, native_session
+
+target = NativeRequest(Path("jumper"), profile="h1", isolated=True)
+with native_session(target, on_log=print) as game:
+    game.send_input(b"Q")  # request HOME
+    while game.exit_code is None:
+        line = game.poll()
+        if line:
+            print(line)
+```
+
+For automation, apply a deadline and always leave the context on failure.
+Normal QEMU flash is persistent; `isolated=True` opts into the offline
+temporary test path. Install the CI Core wheel with the SDK manager from
+a local wheelhouse, just as for CLI. The Core wheel does not contain QEMU,
+firmware images, or native compiler executables.
+
+To check a real native developer image headlessly, supply a trusted package:
+
+```sh
+python tests/qemu_smoke.py jumper/build/jumper.arc --profile h1
+```

@@ -7,6 +7,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from .run import NativeRequest, native_session
+
 
 
 def build(directory, **options):

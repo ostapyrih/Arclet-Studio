@@ -1,8 +1,10 @@
 """Build, launch and profile a game on an emulated ESP32 or a USB console."""
 import argparse
 from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
 import fcntl
 import os
+import re
 from pathlib import Path
 from typing import NamedTuple
 import select
@@ -190,7 +192,7 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 proc.wait()
 
 
-def studio_reply(conn, proc, timeout=20):
+def studio_reply(conn, proc, timeout=20, on_log=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc and proc.poll() is not None:
@@ -200,36 +202,25 @@ def studio_reply(conn, proc, timeout=20):
             return line.split(b"[studio] ", 1)[1].strip()
         if b"Guru Meditation Error" in line or b"assert failed:" in line:
             raise ValueError(line.decode(errors="replace").strip())
-        if line and not line.startswith(b"[profile]"):
-            print(line.decode(errors="replace").rstrip(), flush=True)
+        if on_log and line and not line.startswith(b"[profile]"):
+            on_log(line.decode(errors="replace").rstrip())
     raise ValueError("No Studio reply. Use current developer firmware, the correct USB port and a free serial console.")
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, pressure=False):
-    ready = studio_reply(conn, proc, 90 if proc else 30).split()
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None):
+    ready = studio_reply(conn, proc, 90 if proc else 30, on_log).split()
     if len(ready) != 2 or ready[0] != b"ready":
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
     if expected_board and ready[1] != expected_board.encode():
         raise ValueError(f"Expected {expected_board} firmware, got {ready[1].decode(errors='replace')}.")
     prefix = b"arc:" if ready[1] == b"heltec-v3" else b""
-    if pressure:
-        conn.write(b"~")
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            line = conn.readline()
-            if b"[probe] pressure ready" in line:
-                break
-            if b"pressure failed" in line:
-                raise RuntimeError("Radio pressure unavailable")
-        else:
-            raise TimeoutError("Radio pressure not acknowledged")
     if installed:
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
         conn.write(prefix + b"T%d\n" % len(package))
     offset = 0
     while offset < len(package):
-        reply = studio_reply(conn, proc)
+        reply = studio_reply(conn, proc, on_log=on_log)
         fields = reply.split()
         if len(fields) != 3 or fields[0] != b"send" or int(fields[1]) != offset:
             raise ValueError(f"Upload refused: {reply.decode(errors='replace')}")
@@ -238,10 +229,11 @@ def deploy(conn, proc, package, installed=None, expected_board=None, pressure=Fa
             raise ValueError("Invalid upload chunk length.")
         conn.write(package[offset:offset + count])
         offset += count
-    reply = studio_reply(conn, proc, 45)
+    reply = studio_reply(conn, proc, 45, on_log)
     if not reply.startswith(b"launch "):
         raise ValueError(f"Game was not launched: {reply.decode(errors='replace')}")
-    print(f"{ready[1].decode()}: {reply.decode()} (live profiler)", flush=True)
+    if on_log:
+        on_log(f"{ready[1].decode()}: {reply.decode()} (live profiler)")
     return prefix
 
 
@@ -263,6 +255,8 @@ class Session:
             self.conn.write(bytes([0x86 + self.extended.index(key)]))
 
     def poll(self):
+        if self.exit_code is not None:
+            return ""
         if self.proc and self.proc.poll() is not None:
             raise ValueError("QEMU closed.")
         line = self.conn.readline().decode(errors="replace").strip()
@@ -273,13 +267,13 @@ class Session:
         return line
 
     def stop(self):
-        if self.exit_code is None and (not self.proc or self.proc.poll() is None):
+        if not getattr(self, "_stop_sent", False) and self.exit_code is None and (not self.proc or self.proc.poll() is None):
             self.conn.write(self.prefix + b"q" + self.prefix + b"O")
+            self._stop_sent = True
 
 
-def play(conn, proc, prefix, resolve, profile=None):
+def play(session, resolve, profile=None):
     print("Terminal controls: U/D/L/R, A/B, Q = HOME. Ctrl-C ends the session.", flush=True)
-    session = Session(conn, proc, prefix, profile)
     if profile == "h1":
         print("H1: X/Y, 1/2=L1/R1, 3/4=L2/R2, 5/6=Start/Select, 7/8=L3/R3;"
               " F/H/T/G=left stick, J/;/I/K=right stick.", flush=True)
@@ -333,6 +327,89 @@ def test_package(package):
     raise ValueError("Invalid game signature envelope.")
 
 
+@dataclass(frozen=True)
+class NativeRequest:
+    """A trusted project/package or an installed game on a selected target."""
+
+    game: Path | None = None
+    installed: str | None = None
+    profile: str | None = None
+    port: str | None = None
+    isolated: bool = False
+    headless: bool = True
+    sd_card: Path | None = None
+    battery: int | None = None
+
+    def validate(self):
+        target = self.profile or DEFAULT_PROFILE
+        if target not in PROFILES:
+            raise ValueError(f"Unknown Studio profile: {target}")
+        if bool(self.game) == bool(self.installed):
+            raise ValueError("Specify a project/package or an installed game ID")
+        if self.installed and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,26}", self.installed):
+            raise ValueError("Invalid installed game ID")
+        if self.profile and self.port:
+            raise ValueError("Choose an emulator profile or a USB port, not both")
+        if self.isolated and (self.port or not self.game or self.sd_card):
+            raise ValueError("Isolated testing requires a game on QEMU without an SD image")
+        if (self.sd_card or self.battery is not None) and target != "kodeck-v05":
+            raise ValueError("SD card and battery settings require the Kodeck profile")
+        if self.battery is not None and not 0 <= self.battery <= 100:
+            raise ValueError("Battery must be between 0 and 100")
+        return target
+
+
+@contextmanager
+def native_session(request, *, on_log=None, audio=None):
+    """Launch a trusted game and yield a session independent of keyboard, stdout or GUI.
+
+    Enter from a worker thread: build and startup are blocking. Supply an
+    on_log callback for startup; after ready, poll() returns console lines
+    with an exit_code on completion. send_input(b"Q") requests HOME. The
+    context owns the transport and closes it even on a failed launch.
+    """
+    name = request.validate()
+    profile = PROFILES[name]
+    path = Path(request.game) if request.game else None
+    if path and path.is_dir():
+        from arclet_sdk import Project
+        path = Project.open(path).build()
+    if path and (not path.is_file() or path.suffix != ".arc"):
+        raise ValueError("Expected a game project directory or an .arc package")
+    package = path.read_bytes() if path else b""
+    if request.isolated:
+        package = test_package(package)
+    if path and not package:
+        raise ValueError("Empty game package")
+    with ExitStack() as stack:
+        if request.port:
+            from .devconsole import boot
+            conn = stack.enter_context(console(request.port))
+            proc = None
+            boot(conn)
+        else:
+            battery = request.battery if request.battery is not None else (80 if name == "kodeck-v05" else None)
+            conn, proc = stack.enter_context(emulator(
+                emulator_binary(profile), request.headless, name, profile,
+                isolated=request.isolated, sd_card=request.sd_card, battery=battery, audio=audio))
+        prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log)
+        session = Session(conn, proc, prefix, name if proc else None)
+        try:
+            yield session
+        finally:
+            # For a USB game close the developer game/profiler without terminating
+            # the firmware. QEMU below is always terminated by its owning context.
+            if not proc:
+                try:
+                    session.stop()
+                except OSError:
+                    pass
+
+
+def terminal_log(line):
+    print(line, flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", nargs="?", type=Path, help="Game source directory or built .arc")
@@ -383,52 +460,39 @@ def main(argv=None):
         parser.error("--battery must be between 0 and 100.")
     if args.test_build and args.sd_card is not None:
         parser.error("--test-build uses isolated storage and cannot attach an SD image.")
-    if path and path.is_dir():
-        from arclet_sdk import Project
-        path = Project.open(path).build()
-    package = path.read_bytes() if path else b""
-    if args.test_build:
-        package = test_package(package)
-    if path and not package:
-        parser.error("Empty game package.")
-    binary = None if args.port else emulator_binary(profile)
-    from .devconsole import boot, symbolizer
+    from .devconsole import symbolizer
     with ExitStack() as stack:
-        if args.port:
-            conn = stack.enter_context(console(args.port))
-            proc = None
-            boot(conn)
-        else:
+        audio = None
+        battery = args.battery if args.battery is not None else (80 if kodeck else None)
+        if kodeck and not (args.headless or args.mute or args.test_build):
+            from .system_window import build_panel
+            playback, audio = socket.socketpair()
+            stack.enter_context(audio)
+            with playback:
+                stack.enter_context(subprocess.Popen([build_panel(), "--audio"], stdin=playback))
+                # Close guest socket before Popen waits on early launch failures.
+                stack.callback(audio.close)
+        if system:
             monitor = None
-            audio = None
-            battery = args.battery if args.battery is not None else (80 if kodeck else None)
-            if kodeck and not (args.headless or args.mute or args.test_build):
-                from .system_window import build_panel
-                playback, audio = socket.socketpair()
-                with playback:
-                    stack.enter_context(audio)
-                    stack.enter_context(subprocess.Popen([build_panel(), "--audio"], stdin=playback))
-                    # Close the guest end before waiting for the player on any startup failure.
-                    stack.callback(audio.close)
-            if system and not args.headless:
-                from .system_window import show_system
+            if not args.headless:
                 host, monitor = socket.socketpair()
                 stack.enter_context(host)
                 stack.enter_context(monitor)
             conn, proc = stack.enter_context(emulator(
-                binary, args.headless or system, name, profile, monitor, args.test_build,
+                emulator_binary(profile), True, name, profile, monitor,
                 sd_card=args.sd_card, battery=battery, audio=audio))
-            if system:
-                ready = studio_reply(conn, proc, 90)
-                if ready != b"ready " + profile.env.encode():
-                    raise ValueError(f"Unexpected Studio greeting: {ready!r}")
-                if monitor is not None:
-                    return show_system(host, conn, proc, name)
-                return play(conn, proc, b"", None, name)
-        elf = args.elf
-        resolve = symbolizer(elf, parser) if elf else None
-        prefix = deploy(conn, proc, package, args.installed, profile.env if proc else None)
-        return play(conn, proc, prefix, resolve, name if proc else None)
+            ready = studio_reply(conn, proc, 90, terminal_log)
+            if ready != b"ready " + profile.env.encode():
+                raise ValueError(f"Unexpected Studio greeting: {ready!r}")
+            if monitor is not None:
+                from .system_window import show_system
+                return show_system(host, conn, proc, name)
+            return play(Session(conn, proc, b"", name), None, name)
+        request = NativeRequest(path, args.installed, args.profile, args.port,
+                                args.test_build, args.headless, args.sd_card, args.battery)
+        resolve = symbolizer(args.elf, parser) if args.elf else None
+        with native_session(request, on_log=terminal_log, audio=audio) as session:
+            return play(session, resolve, name if not args.port else None)
 
 
 if __name__ == "__main__":
