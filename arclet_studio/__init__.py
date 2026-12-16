@@ -1,0 +1,61 @@
+"""Headless Studio API. No SDK compiler implementation, UI or CLI dependency."""
+import argparse
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+
+def build(directory, **options):
+    from arclet_sdk import Project
+    return Project.open(directory).build(**options)
+
+
+@contextmanager
+def simulation(directory):
+    """Compile for the host with the project's pinned SDK; keep resources until exit."""
+    from arclet_sdk import Project
+    project = Project.open(directory)
+    with TemporaryDirectory(prefix="arclet-sim-") as tmp:
+        subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
+                        project.sdk, project.path],
+                       env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True)
+        yield Path(tmp) / "simulator"
+
+
+def command(action, argv):
+    if action == "run":
+        from .run import main as run
+        return run(argv)
+    if action == "sim":
+        parser = argparse.ArgumentParser(prog="arclet sim")
+        parser.add_argument("project", type=Path)
+        parser.add_argument("args", nargs=argparse.REMAINDER)
+        opts = parser.parse_args(argv)
+        with simulation(opts.project) as binary:
+            return subprocess.call([binary, *opts.args])
+    if action == "build":
+        parser = argparse.ArgumentParser(prog="arclet-studio build")
+        parser.add_argument("project", type=Path)
+        opts = parser.parse_args(argv)
+        print(build(opts.project, report=True))
+        return 0
+    module = {"usb": "devconsole", "online": "match"}[action]
+    return subprocess.call([sys.executable, "-m", "arclet_studio." + module, *argv])
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="arclet-studio", description=__doc__)
+    parser.add_argument("command", choices=["build", "sim", "run", "usb", "online"])
+    parser.add_argument("args", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    try:
+        return command(args.command, args.args)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        print(f"arclet-studio: {e}", file=sys.stderr)
+        return 1

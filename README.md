@@ -1,0 +1,79 @@
+# Arclet Studio
+
+Studio Core is the headless runtime for Arclet tools. It supports fast host
+simulation, prebuilt developer firmware in Espressif QEMU, USB deployment,
+profiling, console logs and the SDL console panel. **The graphical project
+editor is not included yet.** Core does not import Arclet CLI or implement a
+second game compiler.
+
+## Install
+
+Use Python 3.10+ on Linux or macOS. Clone the private staging repositories with
+an authorized GitHub SSH account. No public packages or release tags are assumed.
+
+```sh
+git clone git@github.com:ostapyrih/Arclet-SDK.git
+git clone git@github.com:ostapyrih/Arclet-Studio.git
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install ./Arclet-SDK ./Arclet-Studio
+python -c 'from arclet_sdk import install; install("0.1.0", source="./Arclet-SDK")'
+arclet-studio run --profiles
+arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
+```
+
+The host simulator needs a C++17 compiler and zlib development headers.
+SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
+in `game.json`. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
+A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
+uses the same SDK, signing configuration and output directory.
+
+## Core API
+
+```python
+from arclet_studio import build, simulation
+import subprocess
+
+package = build("jumper")  # calls arclet_sdk.Project.build()
+with simulation("jumper") as executable:
+    subprocess.run([executable, "--frames", "60"], check=True)
+```
+
+The host simulation executable and resources live only for the context lifetime.
+The engine implementation is a pinned host source snapshot; the ABI, assets,
+services headers, game sources and optional Jet profile come from the game's
+installed SDK. The host simulator is not a physical performance benchmark.
+
+## Emulator and USB
+
+Set `ARCLET_QEMU` to Espressif's qemu-system-xtensa and `ARCLET_STUDIO_FIRMWARE`
+to a directory containing `studio-<profile>/firmware.factory.bin` for each board.
+Use **developer emulator** images, not production updates. Build them separately
+in the matching [OS workspace](https://github.com/ostapyrih/Arclet) with
+`pio run -c studio/platformio.ini -e studio-h1` for H1; its output root is
+`.pio/studio-build`. A user with prebuilt images needs no OS source or PlatformIO.
+Persistent emulator flash lives in `$ARCLET_HOME/studio/flash`.
+
+```sh
+arclet-studio build jumper
+arclet-studio run jumper/build/jumper.arc --profile h1 --test-build --headless
+```
+
+Only run trusted games. Test mode uses fresh offline emulator flash, removes the
+signature envelope in memory and never writes to a board. For a normal signed
+launch, the firmware must trust your signing key. Use U/D/L/R, A/B and Q for
+HOME; Ctrl-C ends the session. Kodeck supports X/Y, 1/2, F/H/T/G and optional
+SD, audio and battery options; see `arclet-studio run --help`.
+
+Install `python -m pip install './Arclet-Studio[usb]'` for serial support.
+`arclet-studio run --devices` lists ports. For a developer board, use
+`arclet-studio run jumper --port PORT` or `arclet-studio usb --help` for profiling.
+No flashing is performed by Studio. Network multiplayer is an explicit
+`arclet-studio online` action, not an implicit build step.
+
+## License
+
+GPL-3.0-or-later with the [game-module permission](LICENSING.md).
+Includes the host engine and SHA-512 code from
+[Arclet de28d31](https://github.com/ostapyrih/Arclet/tree/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29).
+The original SDK USB adapter retains its [MIT license](LICENSE-SDK).
