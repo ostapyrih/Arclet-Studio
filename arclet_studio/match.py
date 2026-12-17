@@ -35,32 +35,38 @@ def launch(base, game, reply, args):
     return subprocess.call([SIM, *args], env=env)
 
 
+def session_action(action):
+    actions = ("", "Create", "Find", "Join", "Resume", "Start", "Invite", "Leave")
+    if 1 <= action <= 7:
+        return "session" + actions[action]
+    if 8 <= action <= 11:
+        raise ValueError("Game Records operations are retired")
+    if 12 <= action <= 23:
+        return ("gameRPC", "current", "create", "quick", "join", "ready", "start", "ticket",
+                "leave", "worldList", "worldCreate", "worldJoin")[action-12]
+    raise ValueError("Unknown Session operation")
+
+
 def sessions(base, session, meta, args):
     """The game controls its own session. The parent keeps the account token."""
     import socket
     import struct
     major, minor, patch = map(int, meta["version"].split("."))
     version = major << 16 | minor << 8 | patch
-    actions = ("", "Create", "Find", "Join", "Resume", "Start", "Invite", "Leave")
     modes = ("", "relay", "wasm")
     def string(b):
         return b.split(b"\0", 1)[0].decode("ascii")
 
     def exchange(data):
         cursor, action, limit, flags, mode, code, tag, save, nick = struct.unpack("<I4B13s25s25s21s", data[:92])
-        if not 1<=action<=23:
-            raise ValueError()
-        name = ("session"+actions[action] if action<8 else
-                ["dataRead","dataWrite","dataDelete","dataList","gameRPC",
-                 "current","create","quick","join","ready","start","ticket","leave",
-                 "worldList","worldCreate","worldJoin"][action-8])
+        name = session_action(action)
         request = dict(session, action=name, game=meta["id"], version=version,
                        limit=limit, public=bool(flags & 1), late=bool(flags & 2), cursor=cursor,
                        operation=modes[mode], code=string(code), text=string(tag), detail=string(save), nick=string(nick))
         if action>=13:
             request.update(operation=("wasm" if meta.get("server") else "relay") if action==19 else "")
-        elif action>=8:
-            request.update(job=cursor if action in (9,10) else 0, operation=data[92:].hex(), limit=1)
+        elif action==12:
+            request.update(operation=data[92:].hex(), limit=1)
         page = api(base, "lobby", request)
         items = page.get("items", [])[:4]
         next_value,code=page.get("next",0),page.get("code","")
@@ -72,7 +78,7 @@ def sessions(base, session, meta, args):
             next_value=items[-1]["id"]
         result = struct.pack("<I13sBB", next_value, code.encode(),
                              len(items), page.get("canCreate", False))
-        if action in (8,12):
+        if action == 12:
             raw = bytes.fromhex(page.get("value", ""))
             result = struct.pack("<I13sBB", page.get("next", 0), b"", len(raw), 0)+raw
         for item in items:
@@ -83,9 +89,6 @@ def sessions(base, session, meta, args):
                 continue
             if 13<=action<=20:
                 result += struct.pack("<13s25sBBB", b"", item["nick"].encode(),item["state"]=="ready",0,0)
-                continue
-            if action==11:
-                result += struct.pack("<13s25sBBB", str(item["id"]).encode(), item["text"].encode(), 0,0,0)
                 continue
             result += struct.pack("<13s25sBBB", item["text"].encode(), item.get("status", "").encode(),
                                   item.get("online", 0), item["id"], modes.index(item["state"]))
@@ -179,7 +182,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
     parser.add_argument("--nick", required=True, action="append", help="Repeat for additional clients")
-    parser.add_argument("--cloud",action="store_true",help="Synchronize saves, including offline games")
+    parser.add_argument("--cloud", dest="save_backups", action="store_true",
+                        help="Sync OS Save Backups, including offline games (not Cloud Data)")
     parser.add_argument("--development",action="store_true",help="Local Compose with its own database")
     parser.add_argument("--lag",type=int,default=0,help="Inbound UDP delay in milliseconds")
     parser.add_argument("--loss",type=int,default=0,help="Inbound UDP loss percentage")
@@ -202,7 +206,7 @@ def main():
     os.environ.update(ARCLET_LAG=str(args.lag),ARCLET_LOSS=str(args.loss),ARCLET_CUT=str(args.cut))
     if args.stats:
         os.environ["ARCLET_STATS"]="1"
-    if args.cloud:
+    if args.save_backups:
         os.environ["ARCLET_CLOUD"]="1"
     if not base.startswith("https://") and base != "http://127.0.0.1:8787":
         parser.error("Use an HTTPS service")
@@ -213,7 +217,7 @@ def main():
         parser.error("Invalid game ID")
     if len(set(n.lower() for n in args.nick))!=len(args.nick) or len(args.nick)>32:
         parser.error("Use up to 32 distinct accounts")
-    if not args.cloud and not meta.get("sessions") and not meta.get("server") and not any("match" in meta.get(k, {}).get("features", [])
+    if not args.save_backups and not meta.get("sessions") and not meta.get("server") and not any("match" in meta.get(k, {}).get("features", [])
                                           for k in ("requires", "uses")):
         parser.error("This game has no match support")
     if meta.get("world") and args.mode:
@@ -255,7 +259,7 @@ def main():
             stack.callback(api,base,"logout",session)
             directory = folder/nick.lower()/meta["id"]
             cloud = None
-            if args.cloud:
+            if args.save_backups:
                 def call(action, account=session, **kw):
                     return api(base,"lobby",dict(account,game=meta["id"],action=action,**kw))
                 cloud = Cloud(directory/"cloud",call)

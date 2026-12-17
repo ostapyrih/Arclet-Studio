@@ -54,7 +54,10 @@ def build_release(destination):
         compatibility = {"python": project["requires-python"], "dependencies": project["dependencies"]}
         subprocess.run([sys.executable, "tools/export_os.py", ".", "--out", stage],
                        cwd=source, env=env, check=True)
-        compatibility.update(game_sdk="0.1.0", arclet_abi="0.1", os_source_layout=1)
+        # Preserve the host source export's baseline; the Python manager can
+        # inspect and build newer, separately pinned game SDKs.
+        compatibility.update(game_sdk="0.1.0", verified_game_sdk="0.1.6",
+                             arclet_abi="0.1", os_source_layout=1)
         files = sorted(stage.iterdir())
         entries = {p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "size": p.stat().st_size}
                    for p in files}

@@ -1,4 +1,4 @@
-"""Arclet Cloud archives and chunked transfer for the desktop simulator."""
+"""Arclet OS Save Backups archives and chunked transfer for the desktop simulator."""
 from contextlib import contextmanager
 from hashlib import sha512
 from pathlib import Path
@@ -48,14 +48,14 @@ def unpack(archive, folder):
     def exact(size):
         data = archive.read(size)
         if len(data) != size:
-            raise ValueError("Incomplete cloud save")
+            raise ValueError("Incomplete save backup")
         return data
 
     header = exact(5)
     if header == b"ARCS\x01":
         return  # Retired format: start with no records.
     if header != b"ARCS\x02":
-        raise ValueError("Invalid cloud save")
+        raise ValueError("Invalid save backup")
     for _ in range(int.from_bytes(exact(4), "little")):
         length = exact(1)[0]
         if not 1 <= length <= 32:
@@ -67,7 +67,7 @@ def unpack(archive, folder):
         with (folder / (name.hex() + ".bin")).open("xb") as f:
             copy_record(archive, f.write, size)
     if archive.read(1):
-        raise ValueError("Trailing cloud save data")
+        raise ValueError("Trailing save backup data")
 
 
 class Cloud:
@@ -99,24 +99,24 @@ class Cloud:
                 self.mark(rev, digest, self.folder)
                 return
             if digest != self.prior and (self.revision or present):
-                decision = choose(f"Conflict with {head['code']} UTC. Keep local/cloud or cancel? ")
+                decision = choose(f"Conflict with {head['code']} UTC. Keep local/backup or cancel? ")
                 if decision == "local":
                     self.send(archive, size, digest, rev)
                     return
-                if decision != "cloud":
+                if decision != "backup":
                     raise SystemExit("Both saves kept")
         with tempfile.TemporaryFile(dir=self.path) as archive:
             digest = sha512()
             while True:
                 part = bytes.fromhex(self.call("cloudPart", job=rev, cursor=archive.tell()).get("value", ""))
                 if len(part) > CHUNK:
-                    raise ValueError("Invalid cloud chunk")
+                    raise ValueError("Invalid Save Backups chunk")
                 archive.write(part)
                 digest.update(part)
                 if len(part) < CHUNK:
                     break
             if digest.hexdigest() != head["value"]:
-                raise ValueError("Incomplete cloud download")
+                raise ValueError("Incomplete Save Backups download")
             archive.seek(0)
             stage = Path(tempfile.mkdtemp(dir=self.path))
             try:
@@ -137,9 +137,9 @@ class Cloud:
             reply = self.call("cloudPush", job=token, cursor=offset, operation=block.hex())
             offset += len(block)
             if reply.get("next") != offset:
-                raise ValueError("Cloud did not accept the chunk")
+                raise ValueError("Save Backups rejected the chunk")
         if self.call("cloudCommit", job=token).get("next") != token:
-            raise ValueError("Cloud did not commit the archive")
+            raise ValueError("Save Backups did not commit the archive")
         self.mark(token, digest, self.folder)
 
     def upload(self, revision=None):

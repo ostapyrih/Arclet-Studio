@@ -20,7 +20,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install --from ./Arclet-SDK
+arclet sdk install 0.1.6 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -28,7 +28,9 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
+in `game.json`. Core uses SDK Manager 0.1.6 or later so the game SDK 0.1.6
+Database compatibility record is understood without changing project pins.
+The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
 
@@ -79,7 +81,9 @@ Install `python -m pip install './Arclet-Studio[usb]'` for serial support.
 `arclet-studio run --devices` lists ports. For a developer board, use
 `arclet-studio run jumper --port PORT` or `arclet-studio usb --help` for profiling.
 No flashing is performed by Studio. Network multiplayer is an explicit
-`arclet-studio online` action, not an implicit build step.
+`arclet-studio online` action, not an implicit build step. Use
+`--cloud` to sync OS Save Backups before and after the game;
+this is not Cloud Data and does not grant Database access.
 
 ## License
 
