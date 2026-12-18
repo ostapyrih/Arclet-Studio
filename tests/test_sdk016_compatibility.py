@@ -19,7 +19,10 @@ class SDK016(TestCase):
         self.assertEqual(session_action(1), "sessionCreate")
         self.assertEqual(session_action(12), "gameRPC")
         self.assertEqual(session_action(13), "current")
-        self.assertEqual(session_action(23), "worldJoin")
+        for retired in (21,22,23):
+            with self.assertRaisesRegex(ValueError, "Unknown Session"):
+                session_action(retired)
+        self.assertEqual([session_action(n) for n in (24,25,26)], ["queueJoin","queuePoll","queueCancel"])
 
     def test_inspect(self):
         file = os.environ.get("ARCLET_STORE_SDK016_FIXTURE")
