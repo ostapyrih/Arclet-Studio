@@ -20,7 +20,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.1.6 --from ./Arclet-SDK
+arclet sdk install 0.1.8 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -28,8 +28,9 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. Core uses SDK Manager 0.1.6 or later so the game SDK 0.1.6
-Database compatibility record is understood without changing project pins.
+in `game.json`. Core 0.1.4 uses SDK Manager 0.1.8 or later, so packages built with game SDK
+0.1.6–0.1.8 are understood without changing project pins. The `online` action
+also runs SDK 0.1.8 matchmaking and Runtime instances without a console.
 The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
