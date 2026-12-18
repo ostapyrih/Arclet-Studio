@@ -14,7 +14,6 @@ import re
 import secrets
 import subprocess
 import sys
-import time
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -29,21 +28,16 @@ def api(base, op, data):
         return json.load(result)
 
 
-def launch(base, game, reply, args):
-    host = reply.get("matchHost") or urlparse(base).hostname
-    env = dict(os.environ, ARCLET_MATCH_HOST=host, ARCLET_MATCH_TICKET=reply["ticket"])
-    return subprocess.call([SIM, *args], env=env)
-
-
 def session_action(action):
     actions = ("", "Create", "Find", "Join", "Resume", "Start", "Invite", "Leave")
     if 1 <= action <= 7:
         return "session" + actions[action]
     if 8 <= action <= 11:
         raise ValueError("Game Records operations are retired")
-    if 12 <= action <= 20:
-        return ("gameRPC", "current", "create", "quick", "join", "ready", "start", "ticket",
-                "leave")[action-12]
+    if action == 12:
+        return "gameRPC"
+    if 13 <= action <= 20:
+        raise ValueError("Lobby operations are retired")
     if 24 <= action <= 26:
         return ("queueJoin","queuePoll","queueCancel")[action-24]
     if 27 <= action <= 29:
@@ -81,8 +75,6 @@ def sessions(base, session, meta, args):
             if action!=24 and not re.fullmatch("[a-f0-9]{64}",queue_id):
                 raise ValueError("Invalid matchmaking ticket")
             request.update(code=queue_id)
-        elif action>=13:
-            request.update(operation=("wasm" if meta.get("server") else "relay") if action==19 else "")
         elif action==12:
             request.update(operation=data[92:].hex(), limit=1)
         page = api(base, "lobby", request)
@@ -101,19 +93,12 @@ def sessions(base, session, meta, args):
             return struct.pack("<i184s65s256s",200,packed,page.get("ticket","").encode(),host.encode())
         items = page.get("items", [])[:4]
         next_value,code=page.get("next",0),page.get("code","")
-        if 13<=action<=20:
-            room=page.get("lobby",{})
-            next_value=int(room.get("host",False))+2*int(room.get("started",False))
-            code=room.get("code","")
         result = struct.pack("<I13sBB", next_value, code.encode(),
                              len(items), page.get("canCreate", False))
         if action == 12:
             raw = bytes.fromhex(page.get("value", ""))
             result = struct.pack("<I13sBB", page.get("next", 0), b"", len(raw), 0)+raw
         for item in items:
-            if 13<=action<=20:
-                result += struct.pack("<13s25sBBB", b"", item["nick"].encode(),item["state"]=="ready",0,0)
-                continue
             result += struct.pack("<13s25sBBB", item["text"].encode(), item.get("status", "").encode(),
                                   item.get("online", 0), item["id"], modes.index(item["state"]))
         host = page.get("matchHost") or urlparse(base).hostname
@@ -144,40 +129,6 @@ def sessions(base, session, meta, args):
             return proc.wait()
 
 
-def play(base, session, meta, mode, count, args):
-    game = meta["id"]
-    major, minor, patch = map(int, meta["version"].split("."))
-    version = major << 16 | minor << 8 | patch
-
-    def call(action, code="", operation=""):
-        return api(base, "lobby", dict(session, action=action, game=game,
-                                      version=version, code=code, operation=operation))
-
-    page = call("current")
-    if not page.get("lobby"):
-        if mode == "resume":
-            raise SystemExit("No active room")
-        page = call(mode) if mode in ("create", "quick") else call("join", mode)
-    room = page["lobby"]
-    code = room["code"]
-    if (room["game"], room["version"]) != (game, version) or (
-            mode not in ("quick", "create", "resume") and mode.lower() != code):
-        raise SystemExit("Leave the other lobby in Arclet ID first")
-    print("Room", code, flush=True)
-    if not room["started"]:
-        page = call("ready", code)
-    while not page["lobby"]["started"]:
-        members = page["items"]
-        if room["host"] and len(members) >= count and all(m["state"] == "ready" for m in members):
-            page = call("start", code)
-            break
-        time.sleep(2)
-        page = call("current")
-        if page.get("lobby", {}).get("code") != code:
-            raise SystemExit("Room closed")
-    return launch(base, game, call("ticket", code, "wasm" if meta.get("server") else "relay"), args)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
@@ -189,13 +140,8 @@ def main():
     parser.add_argument("--loss",type=int,default=0,help="Inbound UDP loss percentage")
     parser.add_argument("--cut",type=int,default=0,help="Disconnect after N seconds")
     parser.add_argument("--stats",action="store_true")
-    parser.add_argument("--players", type=int, choices=[2, 3, 4], default=2)
     parser.add_argument("--network", default="https://arclet.ostapyrih.com")
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--in-game",action="store_true",help="Let the game manage its Sessions")
-    group.add_argument("--host", action="store_const", const="create", dest="mode")
-    group.add_argument("--join", dest="mode", metavar="CODE")
-    group.add_argument("--resume", action="store_const", const="resume", dest="mode")
+    parser.add_argument("--in-game",action="store_true",help="Let the game manage its Sessions")
     args = parser.parse_args()
     base = "http://127.0.0.1:8787" if args.development else args.network.rstrip("/")
     if not (0<=args.lag<=5000 and 0<=args.loss<=100 and 0<=args.cut<=86400):
@@ -224,10 +170,9 @@ def main():
 
     def launch_client(client):
         session, cloud, params = client
-        if meta.get("sessions") or args.in_game or (meta["id"] in ("online-race","tap-race") and not args.mode):
+        if meta.get("sessions") or args.in_game or meta.get("server") or any(
+                "match" in meta.get(k,{}).get("features",[]) for k in ("requires","uses")):
             status = sessions(base,session,meta,params)
-        elif meta.get("server") or any("match" in meta.get(k,{}).get("features",[]) for k in ("requires","uses")):
-            status = play(base,session,meta,args.mode or "quick",args.players,params)
         else:
             status = subprocess.call([SIM,*params])
         if cloud and status==0:

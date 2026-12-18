@@ -18,7 +18,9 @@ class SDK016(TestCase):
                 session_action(retired)
         self.assertEqual(session_action(1), "sessionCreate")
         self.assertEqual(session_action(12), "gameRPC")
-        self.assertEqual(session_action(13), "current")
+        for retired in range(13, 21):
+            with self.assertRaisesRegex(ValueError, "Lobby operations are retired"):
+                session_action(retired)
         for retired in (21,22,23):
             with self.assertRaisesRegex(ValueError, "Unknown Session"):
                 session_action(retired)
