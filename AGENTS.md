@@ -25,8 +25,9 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 
 - Core does not import the CLI and does not compile games itself; it uses the SDK manager.
 - The host simulator uses a pinned engine snapshot from Arclet and the game's SDK; it is
-  not a performance benchmark. When the render backends of PLAN §2.7 arrive, the
-  simulator gets its own backend.
+  not a performance benchmark. It runs exactly one native ABI (`ENGINE_ABI` in
+  `arclet_studio/__init__.py`); copy `engine/gfx.*` and `engine/render_*` from Arclet when
+  the ABI changes. A host GPU backend may come later (PLAN §2.7).
 - QEMU images are developer emulator firmware built in Arclet
   (`pio run -c os/port/esp32/emulator.ini -e studio-<profile>`), never production updates.
 - Studio never flashes boards. Run only trusted games: test mode strips the signature in memory.

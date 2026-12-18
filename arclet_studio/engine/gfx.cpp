@@ -5,15 +5,19 @@
 #include <algorithm>
 
 #include "engine/fonts.h"
+#include "engine/render_backend.h"
 
+// The engine half of 2D rendering (PLAN 2.7): game-visible state and checks.
+// Pixels are drawn by the render backend (render_backend.h).
 namespace arclet::engine {
 
 namespace {
+RenderBackend &backend() { return softwareBackend(); }
+
 struct Canvas {
-  int w = 0, h = 0, bpp = 8, stride = 0;
-  uint8_t *buf[2] = {nullptr, nullptr};
-  void (*release)(void *) = nullptr;
-  int back = 0;
+  Surface *surface = nullptr;  // null while no game or UI canvas is open
+  int w = 0, h = 0, bpp = 8;
+  int back = 0;  // which of the two buffers is drawn into (palette snapshots)
   uint16_t pal[256];
   uint16_t pal_frame[2][256];  // palette as it was when each buffer was finished
   uint8_t mono[256];
@@ -23,7 +27,62 @@ struct Canvas {
   int cam_x = 0, cam_y = 0;
   int cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0;  // clip, x1/y1 exclusive
   const ArcFont *font = &kFontMain;
+  uint32_t palette_version = 0;  // changes with the palette (RGB565 mapping)
+  uint8_t scanlines = 0, pixelate = 0;  // effects
+  uint32_t tag = 0;
 } g;
+
+// Resources registered by the game: freed at game exit (gfxShutdown).
+struct Image {
+  const ArcSprite *src = nullptr;  // registered data, or &own for a surface
+  ArcSprite own{};                 // a surface: own.data is its memory
+  uint8_t format = 0;              // ARC_PIXELS_* for a surface, 0 for registered data
+};
+// The image table comes from the game's memory on first use (64 x 20 bytes).
+Image *s_images = nullptr;
+void (*s_images_release)(void *) = nullptr;
+const ArcFont *s_fonts[ARC_GFX_FONTS] = {&kFontSmall, &kFontMain, &kFontLarge};
+uint32_t s_display_class = ARC_DISPLAY_COLOR;  // of the canvas being drawn
+void *(*s_allocate)(size_t) = nullptr;  // the game's memory for surfaces
+void (*s_release)(void *) = nullptr;
+// RGB565 -> palette index, rebuilt when the palette changes.
+uint8_t *s_lut = nullptr;
+uint32_t s_lut_version = ~0u;
+
+// Tagged shapes of the frame being drawn and of the last one shown (gfx_pick).
+// Allocated from the game's memory on the first gfx_tag, so games that never
+// tag anything pay nothing.
+struct Tagged {
+  uint32_t tag;
+  uint8_t kind;   // 0 image, 1 rectangle, 2 circle
+  uint8_t image;  // image number
+  uint8_t flags;
+  uint8_t frame;
+  int16_t x, y, w, h;  // canvas position; a circle's centre and radius in x, y, w
+  int16_t cx0, cy0, cx1, cy1;
+};
+constexpr int kTagged = 64;
+Tagged (*s_tagged)[kTagged] = nullptr;  // [2][kTagged]
+int s_tagged_count[2] = {0, 0}, s_tagged_cur = 0;
+
+int16_t clamp16(int v) { return int16_t(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
+
+Image *imageOf(int32_t h) {
+  return s_images && h >= 1 && h <= ARC_GFX_IMAGES && s_images[h - 1].src ? &s_images[h - 1] : nullptr;
+}
+void remember(uint8_t kind, int32_t image, uint32_t frame, uint32_t flags, int x, int y, int w, int h) {
+  // Frames past 255 are not tracked: pick then treats the image as opaque.
+  if (!g.tag || !s_tagged || s_tagged_count[s_tagged_cur] == kTagged) return;
+  s_tagged[s_tagged_cur][s_tagged_count[s_tagged_cur]++] =
+      {g.tag, kind, uint8_t(image), uint8_t(flags), uint8_t(frame > 255 ? 255 : frame),
+       clamp16(x), clamp16(y), clamp16(w), clamp16(h), clamp16(g.cx0), clamp16(g.cy0), clamp16(g.cx1), clamp16(g.cy1)};
+}
+
+// Make the backend draw where g says, with g's clip.
+void target() {
+  backend().bind(g.surface);
+  if (g.surface) backend().clip(g.cx0, g.cy0, g.cx1, g.cy1);
+}
 
 // Default palette: 16 general-purpose colours; in 256 mode followed by a
 // 6x6x6 colour cube and a grey ramp.
@@ -48,37 +107,12 @@ void refreshMono() {
   for (int i = 0; i < 256; i++) g.mono[i] = lumaLevel(g.pal[i]);
 }
 
-inline void put(int x, int y, uint8_t c) {
-  uint8_t *b = g.buf[g.back];
-  if (g.bpp == 8) {
-    b[y * g.stride + x] = c;
-  } else {
-    uint8_t &p = b[y * g.stride + (x >> 1)];
-    p = (x & 1) ? uint8_t((p & 0xF0) | (c & 0x0F)) : uint8_t((p & 0x0F) | (c << 4));
-  }
-}
-inline uint8_t get(const uint8_t *b, int stride, int bpp, int x, int y) {
-  if (bpp == 8) return b[y * stride + x];
-  const uint8_t p = b[y * stride + (x >> 1)];
-  return (x & 1) ? (p & 0x0F) : (p >> 4);
-}
-inline bool inClip(int x, int y) { return x >= g.cx0 && x < g.cx1 && y >= g.cy0 && y < g.cy1; }
-inline void plot(int x, int y, uint32_t c) {
-  if (g.buf[0] && inClip(x, y)) put(x, y, g.remap[c & 0xFF]);
-}
-void hline(int x0, int x1, int y, uint32_t c) {  // inclusive
-  if (!g.buf[0] || y < g.cy0 || y >= g.cy1) return;
-  if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
-  if (x0 < g.cx0) x0 = g.cx0;
-  if (x1 >= g.cx1) x1 = g.cx1 - 1;
-  const uint8_t v = g.remap[c & 0xFF];
-  for (int x = x0; x <= x1; x++) put(x, y, v);
-}
+inline uint8_t ink(uint32_t c) { return g.remap[c & 0xFF]; }
 }  // namespace
 
 namespace {
-void setup(int w, int h, int bpp, int stride) {
-  g.w = w; g.h = h; g.bpp = bpp; g.stride = stride; g.back = 0;
+void setup(int w, int h, int bpp) {
+  g.w = w; g.h = h; g.bpp = bpp; g.back = 0;
   for (int i = 0; i < 256; i++) {
     if (i < 16) g.pal[i] = kBase16[i];
     else if (i < 232) { const int n = i - 16; g.pal[i] = rgb(n / 36 * 51, n / 6 % 6 * 51, n % 6 * 51); }
@@ -90,27 +124,33 @@ void setup(int w, int h, int bpp, int stride) {
   g.cam_x = g.cam_y = 0;
   gfxClip(0, 0, 0, 0);
   g.font = &kFontMain;
+  g.palette_version++;
+  g.scanlines = g.pixelate = 0;
+  g.tag = 0;
 }
 
 struct SystemCanvas {
   Canvas game;  // the game's canvas while the system draws
+  Surface *surface;  // 128x64, 4 bpp, two buffers drawn in turn
   uint16_t pal[256];
   uint8_t mono[256];
-  uint8_t buf[2][64 * 64];  // 128x64, 4 bpp
-  int next = 0;
 };
 SystemCanvas *s_sys = nullptr;
 bool s_system_canvas_active = false;
 }  // namespace
 
 bool gfxSystemBegin() {
-  if (!s_sys) s_sys = static_cast<SystemCanvas *>(calloc(1, sizeof(SystemCanvas)));
-  if (!s_sys) return false;
+  if (!s_sys) {
+    s_sys = static_cast<SystemCanvas *>(calloc(1, sizeof(SystemCanvas)));
+    if (!s_sys) return false;
+    s_sys->surface = backend().createSurface(128, 64, 4, 2, nullptr, nullptr);
+    if (!s_sys->surface) { free(s_sys); s_sys = nullptr; return false; }
+  }
   s_sys->game = g;
   s_system_canvas_active = true;
-  g.buf[0] = s_sys->buf[s_sys->next];
-  g.buf[1] = nullptr;
-  setup(128, 64, 4, 64);
+  g.surface = s_sys->surface;
+  setup(128, 64, 4);
+  target();
   return true;
 }
 
@@ -119,26 +159,31 @@ FrameRef gfxSystemEnd() {
   if (!s_system_canvas_active) return f;
   memcpy(s_sys->pal, g.pal, sizeof g.pal);
   memcpy(s_sys->mono, g.mono, sizeof g.mono);
-  f.pixels = g.buf[0]; f.w = g.w; f.h = g.h; f.bpp = g.bpp;
+  const SurfacePixels p = backend().finish();
+  f.pixels = p.pixels; f.w = p.w; f.h = p.h; f.bpp = p.bpp;
   f.palette = s_sys->pal; f.mono_levels = s_sys->mono;
-  s_sys->next ^= 1;  // the display may still read this one while the next is drawn
+  backend().flip(false);  // the display may still read this one while the next is drawn
   g = s_sys->game;
   s_system_canvas_active = false;
+  target();
   return f;
 }
 
 namespace {
 int allocateCanvas(int w, int h, int bpp, void *(*allocate)(size_t) = nullptr, void (*release)(void *) = nullptr) {
-  gfxShutdown();
-  g.release = release;
-  const int stride = bpp == 8 ? w : (w + 1) / 2;
-  const size_t bytes = size_t(stride) * h;
-  for (auto &buffer : g.buf) {
-    buffer = static_cast<uint8_t *>(allocate ? allocate(bytes) : calloc(1, bytes));
-    if (!buffer) { gfxShutdown(); return -1; }
-    if (allocate) memset(buffer, 0, bytes);
+  // A new canvas keeps the game's registered images and fonts.
+  if (s_system_canvas_active) {
+    g = s_sys->game;
+    s_system_canvas_active = false;
   }
-  setup(w, h, bpp, stride);
+  backend().destroySurface(g.surface);
+  g.surface = nullptr;
+  s_allocate = allocate;
+  s_release = release;
+  g.surface = backend().createSurface(w, h, bpp, 2, allocate, release);
+  if (!g.surface) return -1;
+  setup(w, h, bpp);
+  target();
   return 0;
 }
 }  // namespace
@@ -156,11 +201,13 @@ int gfxBegin(uint32_t mode, uint32_t display_class, void *(*allocate)(size_t), v
     gfxShutdown();
     return -2;
   }
+  s_display_class = display_class;
   return allocateCanvas(w, h, bpp, allocate, release);
 }
 
 int gfxBeginUi(int panel_w, int panel_h, void *(*allocate)(size_t), void (*release)(void *)) {
   const int scale = panel_w > 160 || panel_h > 120 ? 2 : 1;
+  s_display_class = ARC_DISPLAY_COLOR;  // system screens on a colour panel
   return allocateCanvas(std::max(1, panel_w / scale), std::max(1, panel_h / scale), 4, allocate, release);
 }
 
@@ -169,40 +216,56 @@ void gfxShutdown() {
     g = s_sys->game;
     s_system_canvas_active = false;
   }
-  for (auto &b : g.buf) {
-    if (b) (g.release ? g.release : free)(b);
-    b = nullptr;
-  }
-  g.release = nullptr;
+  backend().destroySurface(g.surface);
+  g.surface = nullptr;
   g.w = g.h = 0;
+  target();
+  for (int i = 1; i <= ARC_GFX_IMAGES; i++) gfxRelease(i);
+  if (s_images) s_images_release(s_images);
+  s_images = nullptr;
+  for (int i = 3; i < ARC_GFX_FONTS; i++) s_fonts[i] = nullptr;
+  if (s_lut) (s_release ? s_release : free)(s_lut);
+  s_lut = nullptr;
+  s_lut_version = ~0u;
+  if (s_tagged) (s_release ? s_release : free)(s_tagged);
+  s_tagged = nullptr;
+  s_tagged_count[0] = s_tagged_count[1] = 0;
+  s_allocate = nullptr;
+  s_release = nullptr;
 }
 
-bool gfxActive() { return g.buf[0] != nullptr; }
+bool gfxActive() { return g.surface != nullptr; }
 
 FrameRef gfxSwap() {
   FrameRef f;
-  if (!g.buf[0]) return f;
+  if (!g.surface) return f;
   const int front = g.back;
   memcpy(g.pal_frame[front], g.pal, sizeof g.pal);
   memcpy(g.mono_frame[front], g.mono, sizeof g.mono);
-  f.pixels = g.buf[front]; f.w = g.w; f.h = g.h; f.bpp = g.bpp;
+  const SurfacePixels p = backend().finish();
+  f.pixels = p.pixels; f.w = p.w; f.h = p.h; f.bpp = p.bpp;
   f.palette = g.pal_frame[front]; f.mono_levels = g.mono_frame[front];
+  f.scanlines = g.scanlines; f.pixelate = g.pixelate;
+  // The tagged shapes of this frame are what gfx_pick answers from now on.
+  s_tagged_cur ^= 1;
+  s_tagged_count[s_tagged_cur] = 0;
   return f;
 }
 
 void gfxFlip() {
-  if (!g.buf[0]) return;
-  const int front = g.back;
+  if (!g.surface) return;
   g.back ^= 1;
   // Keep the previous image in the new back buffer, so partial redraws work too.
-  memcpy(g.buf[g.back], g.buf[front], size_t(g.stride) * g.h);
+  backend().flip(true);
 }
 
 int gfxWidth() { return g.w; }
 int gfxHeight() { return g.h; }
 
 void gfxPalette(uint32_t first, uint32_t count, const uint16_t *rgb565) {
+  if (!rgb565) return;
   for (uint32_t i = 0; i < count && first + i < 256; i++) g.pal[first + i] = rgb565[i];
+  g.palette_version++;
   refreshMono();
 }
 
@@ -216,89 +279,199 @@ void gfxRemap(uint32_t from, uint32_t to) { g.remap[from & 0xFF] = uint8_t(to); 
 void gfxCamera(int x, int y) { g.cam_x = x; g.cam_y = y; }
 
 void gfxClip(int x, int y, int w, int h) {
-  if (w <= 0 || h <= 0) { g.cx0 = g.cy0 = 0; g.cx1 = g.w; g.cy1 = g.h; return; }
-  g.cx0 = x < 0 ? 0 : x; g.cy0 = y < 0 ? 0 : y;
-  g.cx1 = x + w > g.w ? g.w : x + w; g.cy1 = y + h > g.h ? g.h : y + h;
-}
-
-void gfxClear(uint32_t c) {
-  if (!g.buf[0]) return;
-  const uint8_t v = g.remap[c & 0xFF];
-  memset(g.buf[g.back], g.bpp == 8 ? v : uint8_t((v & 15) * 0x11), size_t(g.stride) * g.h);
-}
-
-void gfxPixel(int x, int y, uint32_t c) { plot(x, y, c); }
-uint32_t gfxGetPixel(int x, int y) {
-  if (!g.buf[0] || x < 0 || y < 0 || x >= g.w || y >= g.h) return 0;
-  return get(g.buf[g.back], g.stride, g.bpp, x, y);
-}
-
-void gfxLine(int x0, int y0, int x1, int y1, uint32_t c) {
-  if (y0 == y1) return hline(x0, x1, y0, c);
-  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
-  for (;;) {
-    plot(x0, y0, c);
-    if (x0 == x1 && y0 == y1) break;
-    const int e2 = 2 * err;
-    if (e2 >= dy) { err += dy; x0 += sx; }
-    if (e2 <= dx) { err += dx; y0 += sy; }
+  if (w <= 0 || h <= 0) { g.cx0 = g.cy0 = 0; g.cx1 = g.w; g.cy1 = g.h; }
+  else {
+    g.cx0 = x < 0 ? 0 : x; g.cy0 = y < 0 ? 0 : y;
+    g.cx1 = x + w > g.w ? g.w : x + w; g.cy1 = y + h > g.h ? g.h : y + h;
   }
+  if (g.surface) backend().clip(g.cx0, g.cy0, g.cx1, g.cy1);
 }
 
-void gfxRect(int x, int y, int w, int h, uint32_t c) {
-  if (w <= 0 || h <= 0) return;
-  hline(x, x + w - 1, y, c);
-  hline(x, x + w - 1, y + h - 1, c);
-  for (int i = y + 1; i < y + h - 1; i++) { plot(x, i, c); plot(x + w - 1, i, c); }
-}
+void gfxClear(uint32_t c) { backend().clear(ink(c)); }
 
+void gfxPixel(int x, int y, uint32_t c) { backend().pixel(x, y, ink(c)); }
+
+void gfxLine(int x0, int y0, int x1, int y1, uint32_t c) { backend().line(x0, y0, x1, y1, ink(c)); }
+void gfxRect(int x, int y, int w, int h, uint32_t c) { backend().rect(x, y, w, h, ink(c)); }
 void gfxFillRect(int x, int y, int w, int h, uint32_t c) {
-  for (int i = 0; i < h; i++) hline(x, x + w - 1, y + i, c);
+  remember(1, 0, 0, 0, x, y, w, h);
+  backend().fillRect(x, y, w, h, ink(c));
 }
-
-void gfxCircle(int x0, int y0, int r, uint32_t c) {
-  int x = r, y = 0, err = 1 - r;
-  while (x >= y) {
-    plot(x0 + x, y0 + y, c); plot(x0 - x, y0 + y, c); plot(x0 + x, y0 - y, c); plot(x0 - x, y0 - y, c);
-    plot(x0 + y, y0 + x, c); plot(x0 - y, y0 + x, c); plot(x0 + y, y0 - x, c); plot(x0 - y, y0 - x, c);
-    y++;
-    if (err < 0) err += 2 * y + 1;
-    else { x--; err += 2 * (y - x) + 1; }
-  }
-}
-
-void gfxFillCircle(int x0, int y0, int r, uint32_t c) {
-  int x = r, y = 0, err = 1 - r;
-  while (x >= y) {
-    hline(x0 - x, x0 + x, y0 + y, c); hline(x0 - x, x0 + x, y0 - y, c);
-    hline(x0 - y, x0 + y, y0 + x, c); hline(x0 - y, x0 + y, y0 - x, c);
-    y++;
-    if (err < 0) err += 2 * y + 1;
-    else { x--; err += 2 * (y - x) + 1; }
-  }
+void gfxCircle(int x, int y, int r, uint32_t c) { backend().circle(x, y, r, ink(c)); }
+void gfxFillCircle(int x, int y, int r, uint32_t c) {
+  remember(2, 0, 0, 0, x, y, r, 0);
+  backend().fillCircle(x, y, r, ink(c));
 }
 
 void gfxSprite(const ArcSprite *s, uint32_t frame, int x, int y, uint32_t flags) {
-  if (!s || !g.buf[0] || frame >= s->frames) return;
+  if (!s || !g.surface || frame >= s->frames) return;
+  backend().sprite(*s, frame, x - g.cam_x, y - g.cam_y, flags, g.remap);
+}
+
+namespace {
+bool validSprite(const ArcSprite *s) {
+  return s && s->w && s->h && s->frames && s->data && (s->bpp == 4 || s->bpp == 8);
+}
+uint8_t nearest(uint16_t c) {
+  const int r = (c >> 11) << 3, gg = ((c >> 5) & 63) << 2, b = (c & 31) << 3;
+  int best = 0, best_d = 1 << 30;
+  const int colours = g.bpp == 8 ? 256 : 16;  // what the canvas can store
+  for (int i = 0; i < colours; i++) {
+    const uint16_t p = g.pal[i];
+    const int dr = r - ((p >> 11) << 3), dg = gg - (((p >> 5) & 63) << 2), db = b - ((p & 31) << 3);
+    const int d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+    if (d < best_d) { best_d = d; best = i; }
+  }
+  return uint8_t(best);
+}
+const uint8_t *paletteLut() {
+  if (!s_lut) {
+    s_lut = static_cast<uint8_t *>(s_allocate ? s_allocate(4096) : malloc(4096));
+    if (!s_lut) return nullptr;
+    s_lut_version = ~0u;
+  }
+  if (s_lut_version != g.palette_version) {
+    for (int k = 0; k < 4096; k++)  // the middle of each 4-bit cell
+      s_lut[k] = nearest(uint16_t(((k >> 8) << 12 | 1 << 11) | (((k >> 4) & 15) << 7 | 1 << 6) | ((k & 15) << 1 | 1)));
+    s_lut_version = g.palette_version;
+  }
+  return s_lut;
+}
+// Draw a checked image at canvas position x, y.
+void drawImage(const Image &im, uint32_t frame, int x, int y, uint32_t flags) {
+  if (im.format == ARC_PIXELS_RGB565) {
+    // Colours, not palette indexes: gfx_remap does not apply.
+    const uint8_t *lut = paletteLut();
+    if (lut) backend().rgb565(reinterpret_cast<const uint16_t *>(im.own.data), im.own.w, im.own.h, x, y, flags, lut);
+  } else {
+    backend().sprite(*im.src, frame, x, y, flags, g.remap);
+  }
+}
+}  // namespace
+
+static bool imageTable() {
+  if (s_images) return true;
+  const size_t bytes = sizeof(Image) * ARC_GFX_IMAGES;
+  s_images = static_cast<Image *>(s_allocate ? s_allocate(bytes) : malloc(bytes));
+  if (!s_images) return false;
+  s_images_release = s_allocate ? s_release : free;
+  for (int i = 0; i < ARC_GFX_IMAGES; i++) s_images[i] = Image{};
+  return true;
+}
+
+int32_t gfxImage(const ArcSprite *s) {
+  if (!validSprite(s)) return ARC_GFX_EINVAL;
+  if (!imageTable()) return ARC_GFX_ENOMEM;
+  int free_slot = -1;
+  for (int i = 0; i < ARC_GFX_IMAGES; i++) {
+    if (s_images[i].src == s) return i + 1;
+    if (!s_images[i].src && free_slot < 0) free_slot = i;
+  }
+  if (free_slot < 0) return ARC_GFX_EFULL;
+  s_images[free_slot] = Image{};
+  s_images[free_slot].src = s;
+  return free_slot + 1;
+}
+
+int32_t gfxSurface(uint32_t w, uint32_t h, uint32_t format, uint32_t transparent, uint8_t **pixels) {
+  if (pixels) *pixels = nullptr;
+  if (!pixels || !g.surface || !w || !h || w > 1024 || h > 1024 ||
+      (format != ARC_PIXELS_INDEX4 && format != ARC_PIXELS_INDEX8 && format != ARC_PIXELS_RGB565))
+    return ARC_GFX_EINVAL;
+  if (!imageTable()) return ARC_GFX_ENOMEM;
+  int slot = -1;
+  for (int i = 0; i < ARC_GFX_IMAGES && slot < 0; i++)
+    if (!s_images[i].src) slot = i;
+  if (slot < 0) return ARC_GFX_EFULL;
+  const size_t bytes = (size_t(w) * format + 7) / 8 * h;
+  auto *memory = static_cast<uint8_t *>(s_allocate ? s_allocate(bytes) : malloc(bytes));
+  if (!memory) return ARC_GFX_ENOMEM;
+  memset(memory, 0, bytes);
+  Image &im = s_images[slot];
+  im = Image{};
+  im.format = uint8_t(format);
+  im.own = {uint16_t(w), uint16_t(h), uint8_t(format == ARC_PIXELS_RGB565 ? 16 : format),
+            uint8_t(format == ARC_PIXELS_RGB565 ? ARC_NO_COLOR : transparent), 1, memory};
+  im.src = &im.own;
+  *pixels = memory;
+  return slot + 1;
+}
+
+// The software backend reads a surface when it is drawn; a GPU backend uploads it here.
+void gfxTouch(int32_t) {}
+
+void gfxRelease(int32_t h) {
+  Image *im = imageOf(h);
+  if (!im) return;
+  if (im->format) (s_release ? s_release : free)(const_cast<uint8_t *>(im->own.data));
+  *im = Image{};
+}
+
+void gfxDraw(int32_t h, uint32_t frame, int x, int y, uint32_t flags) {
+  const Image *im = imageOf(h);
+  if (!im || !g.surface || frame >= im->src->frames) return;
   x -= g.cam_x; y -= g.cam_y;
-  if (x >= g.cx1 || y >= g.cy1 || x + s->w <= g.cx0 || y + s->h <= g.cy0) return;
-  const int stride = s->bpp == 8 ? s->w : (s->w + 1) / 2;
-  const uint8_t *base = s->data + size_t(frame) * stride * s->h;
-  const int ys = y < g.cy0 ? g.cy0 - y : 0, ye = y + s->h > g.cy1 ? g.cy1 - y : s->h;
-  const int xs = x < g.cx0 ? g.cx0 - x : 0, xe = x + s->w > g.cx1 ? g.cx1 - x : s->w;
-  for (int j = ys; j < ye; j++) {
-    const int sy = (flags & ARC_FLIP_Y) ? s->h - 1 - j : j;
-    for (int i = xs; i < xe; i++) {
-      const int sx = (flags & ARC_FLIP_X) ? s->w - 1 - i : i;
-      const uint8_t c = get(base, stride, s->bpp, sx, sy);
-      if (c != s->transparent) put(x + i, y + j, g.remap[c]);
-    }
+  remember(0, h, frame, flags, x, y, im->src->w, im->src->h);
+  drawImage(*im, frame, x, y, flags);
+}
+
+int32_t gfxEffect(uint32_t effect, uint32_t strength) {
+  ArcCaps c{};
+  c.display_class = uint8_t(s_display_class);
+  gfxRenderCaps(c);
+  if (effect > 15 || !(c.effects & (1u << effect))) return ARC_GFX_EUNSUPPORTED;
+  if (effect == ARC_FX_SCANLINES) g.scanlines = uint8_t(strength > 255 ? 255 : strength);
+  if (effect == ARC_FX_PIXELATE) g.pixelate = uint8_t(strength < 2 ? 0 : strength > 16 ? 16 : strength);
+  return 0;
+}
+
+void gfxTag(uint32_t tag) {
+  g.tag = tag;
+  if (tag && !s_tagged && g.surface) {
+    const size_t bytes = sizeof(Tagged) * 2 * kTagged;
+    s_tagged = static_cast<Tagged (*)[kTagged]>(s_allocate ? s_allocate(bytes) : malloc(bytes));
+    s_tagged_count[0] = s_tagged_count[1] = 0;
   }
 }
 
-void gfxTilemap(const ArcTilemap *m, int x, int y) {
-  if (!m || !m->tiles || !g.buf[0]) return;
-  const int tw = m->tiles->w, th = m->tiles->h;
+uint32_t gfxPick(int x, int y) {
+  if (!s_tagged) return 0;
+  const int last = s_tagged_cur ^ 1;
+  for (int i = s_tagged_count[last] - 1; i >= 0; i--) {
+    const Tagged &t = s_tagged[last][i];
+    if (x < t.cx0 || x >= t.cx1 || y < t.cy0 || y >= t.cy1) continue;
+    if (t.kind == 1) {
+      if (x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) return t.tag;
+    } else if (t.kind == 2) {
+      if ((x - t.x) * (x - t.x) + (y - t.y) * (y - t.y) <= t.w * t.w) return t.tag;
+    } else if (x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) {
+      const Image *im = imageOf(t.image);
+      if (!im) continue;
+      if (im->format == ARC_PIXELS_RGB565 || t.frame == 255) return t.tag;
+      const ArcSprite &s = *im->src;
+      const int sx = (t.flags & ARC_FLIP_X) ? s.w - 1 - (x - t.x) : x - t.x;
+      const int sy = (t.flags & ARC_FLIP_Y) ? s.h - 1 - (y - t.y) : y - t.y;
+      const int stride = s.bpp == 8 ? s.w : (s.w + 1) / 2;
+      const uint8_t *row = s.data + (size_t(t.frame) * s.h + sy) * stride;
+      const uint8_t c = s.bpp == 8 ? row[sx] : (sx & 1) ? (row[sx >> 1] & 15) : (row[sx >> 1] >> 4);
+      if (c != s.transparent) return t.tag;
+    }
+  }
+  return 0;
+}
+
+void gfxRenderCaps(ArcCaps &c) {
+  c.render = ARC_RENDER_SOFTWARE;
+  c.images = ARC_GFX_IMAGES;
+  c.effects = uint16_t(1u << ARC_FX_PIXELATE);
+  if (c.display_class == ARC_DISPLAY_COLOR) c.effects |= uint16_t(1u << ARC_FX_SCANLINES);
+}
+
+void gfxTilemap(int32_t tiles, const ArcTilemap *m, int x, int y) {
+  const Image *im = imageOf(tiles);
+  if (!m || !m->map || !im || im->format == ARC_PIXELS_RGB565 || !g.surface) return;
+  if (m->tile_w != im->src->w || m->tile_h != im->src->h) return;
+  const int tw = m->tile_w, th = m->tile_h;
   // Only the tiles that can be visible.
   const int left = g.cam_x - x, top = g.cam_y - y;
   int c0 = left / tw, r0 = top / th;
@@ -308,7 +481,8 @@ void gfxTilemap(const ArcTilemap *m, int x, int y) {
   for (int r = r0; r < r1 && r < m->rows; r++)
     for (int c = c0; c < c1 && c < m->cols; c++) {
       const uint8_t t = m->map[r * m->cols + c];
-      if (t != ARC_NO_COLOR) gfxSprite(m->tiles, t, x + c * tw, y + r * th, 0);
+      if (t != ARC_NO_COLOR && t < im->src->frames)
+        backend().sprite(*im->src, t, x + c * tw - g.cam_x, y + r * th - g.cam_y, 0, g.remap);
     }
 }
 
@@ -343,13 +517,7 @@ int glyphFor(const ArcFont *f, uint32_t cp) {
 }
 int advanceOf(const ArcFont *f, int gi) { return (f->advance ? f->advance[gi] : f->w) + f->spacing; }
 
-void drawGlyph(const ArcFont *f, int gi, int x, int y, uint32_t c) {
-  const int rb = (f->w + 7) / 8;
-  const uint8_t *bits = f->bitmaps + size_t(gi) * rb * f->h;
-  for (int r = 0; r < f->h; r++)
-    for (int col = 0; col < f->w; col++)
-      if (bits[r * rb + col / 8] & (0x80 >> (col & 7))) plot(x + col, y + r, c);
-}
+void drawGlyph(const ArcFont *f, int gi, int x, int y, uint32_t c) { backend().glyph(*f, gi, x, y, ink(c)); }
 
 // Width of the text up to `end` (or the end of the line).
 int runWidth(const char *p, const char *end) {
@@ -378,6 +546,19 @@ int drawRun(const char *p, const char *end, int x, int y, uint32_t c, uint32_t a
 
 const ArcFont *fontBuiltin(uint32_t id) {
   return id == ARC_FONT_SMALL ? &kFontSmall : id == ARC_FONT_LARGE ? &kFontLarge : &kFontMain;
+}
+int32_t gfxFont(const ArcFont *f) {
+  if (!f || !f->count || !f->codepoints || !f->bitmaps || !f->w || !f->h) return ARC_GFX_EINVAL;
+  for (int i = 0; i < ARC_GFX_FONTS; i++)
+    if (s_fonts[i] == f) return i + 1;
+  for (int i = 3; i < ARC_GFX_FONTS; i++)
+    if (!s_fonts[i]) { s_fonts[i] = f; return i + 1; }
+  return ARC_GFX_EFULL;
+}
+const ArcFont *fontData(int32_t h) { return h >= 1 && h <= ARC_GFX_FONTS ? s_fonts[h - 1] : nullptr; }
+void textFontHandle(int32_t h) {
+  const ArcFont *f = fontData(h);
+  g.font = f ? f : &kFontMain;
 }
 void textFont(const ArcFont *f) { g.font = f ? f : &kFontMain; }
 
@@ -428,70 +609,6 @@ int textBox(const char *s, int x, int y, int w, uint32_t c, uint32_t align) {
     if (*p == ' ' || *p == '\n') p++;
   }
   return lines * line_h - (lines ? g.font->line_gap : 0);
-}
-
-// ---------------- conversions ----------------
-namespace {
-const uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-}
-
-void frameToMono(const FrameRef &f, uint8_t out[1024]) {
-  memset(out, 0, 1024);
-  const int stride = f.bpp == 8 ? f.w : (f.w + 1) / 2;
-  const int w = f.w < 128 ? f.w : 128, h = f.h < 64 ? f.h : 64;
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++) {
-      const uint8_t level = f.mono_levels[get(f.pixels, stride, f.bpp, x, y)];
-      if (level > kBayer[y & 3][x & 3]) out[(y >> 3) * 128 + x] |= uint8_t(1 << (y & 7));
-    }
-}
-
-int fitScale(int src_w, int src_h, int out_w, int out_h) {
-  int s = 1;
-  while (src_w * (s + 1) <= out_w && src_h * (s + 1) <= out_h) s++;
-  return s;
-}
-
-void frameRowRgb565(const FrameRef &f, int out_y, int out_w, int out_h, int scale, uint16_t border,
-                    uint16_t *row) {
-  if (f.fit_to_panel || f.w > out_w || f.h > out_h) {
-    const int w = std::max(1, std::min(out_w, f.w * out_h / f.h));
-    const int h = std::max(1, std::min(out_h, f.h * out_w / f.w));
-    const int left = (out_w - w) / 2, y = out_y - (out_h - h) / 2;
-    std::fill_n(row, out_w, border);
-    if (y >= 0 && y < h) {
-      const int sy = y * f.h / h, stride = f.bpp == 8 ? f.w : (f.w + 1) / 2;
-      for (int x = 0; x < w; x++)
-        row[left + x] = f.palette[get(f.pixels, stride, f.bpp, x * f.w / w, sy)];
-    }
-    return;
-  }
-  const int ox = (out_w - f.w * scale) / 2, oy = (out_h - f.h * scale) / 2;
-  const int sy = (out_y - oy);
-  if (sy < 0 || sy >= f.h * scale) { for (int x = 0; x < out_w; x++) row[x] = border; return; }
-  const int y = sy / scale, stride = f.bpp == 8 ? f.w : (f.w + 1) / 2;
-  int x = 0;
-  for (; x < ox; x++) row[x] = border;
-  for (int i = 0; i < f.w; i++) {
-    const uint16_t c = f.palette[get(f.pixels, stride, f.bpp, i, y)];
-    for (int k = 0; k < scale; k++) row[x++] = c;
-  }
-  for (; x < out_w; x++) row[x] = border;
-}
-
-void monoRowRgb565(const uint8_t *frame, int out_y, int out_w, int out_h, int scale, uint16_t fg,
-                   uint16_t bg, uint16_t border, uint16_t *row) {
-  const int ox = (out_w - 128 * scale) / 2, oy = (out_h - 64 * scale) / 2;
-  const int sy = out_y - oy;
-  if (sy < 0 || sy >= 64 * scale) { for (int x = 0; x < out_w; x++) row[x] = border; return; }
-  const int y = sy / scale;
-  int x = 0;
-  for (; x < ox; x++) row[x] = border;
-  for (int i = 0; i < 128; i++) {
-    const uint16_t c = (frame[(y >> 3) * 128 + i] >> (y & 7)) & 1 ? fg : bg;
-    for (int k = 0; k < scale; k++) row[x++] = c;
-  }
-  for (; x < out_w; x++) row[x] = border;
 }
 
 }  // namespace arclet::engine

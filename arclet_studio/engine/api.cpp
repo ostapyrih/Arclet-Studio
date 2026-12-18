@@ -173,12 +173,17 @@ void aMusicPlay(const ArcSong *s) { CriticalGameCall guard; mixer::musicPlay(s);
 void aMusicStop() { CriticalGameCall guard; mixer::musicStop(); }
 int aMusicPlaying() { CriticalGameCall guard; return mixer::musicPlaying() ? 1 : 0; }
 const ArcCaps *aCaps() {
-  static ArcCaps fallback;  // a platform without caps: the Arduboy-class minimum
-  if (P.caps) return P.caps();
-  fallback.size = sizeof(ArcCaps);
-  fallback.display_class = uint8_t(P.display_class);
-  fallback.buttons = ARC_BTN_CORE;
-  return &fallback;
+  static ArcCaps c;
+  if (P.caps) {
+    c = *P.caps();
+  } else {  // a platform without caps: the Arduboy-class minimum
+    c = ArcCaps{};
+    c.display_class = uint8_t(P.display_class);
+    c.buttons = ARC_BTN_CORE;
+  }
+  c.size = sizeof(ArcCaps);
+  gfxRenderCaps(c);  // the engine knows how frames are drawn
+  return &c;
 }
 
 int aNetStatus() { return P.net_status ? P.net_status() : ARC_NET_OFF; }
@@ -242,9 +247,10 @@ SystemApi g_api = {
     aSetFrameRate, aNextFrame, aFrameCount,
     aReleased, aButtonFrames, aSetRepeat, aRepeat, aSources, aStick,
     aGfxBegin, gfxWidth, gfxHeight, gfxPalette, gfxMonoMap, gfxRemap, gfxCamera, gfxClip, gfxClear,
-    gfxPixel, gfxGetPixel, gfxLine, gfxRect, gfxFillRect, gfxCircle, gfxFillCircle, gfxSprite,
-    gfxTilemap, aEndFrame,
-    fontBuiltin, textFont, textDraw, textWidth, textBox, aTr,
+    gfxPixel, gfxLine, gfxRect, gfxFillRect, gfxCircle, gfxFillCircle,
+    gfxImage, gfxSurface, gfxTouch, gfxRelease, gfxDraw, gfxTilemap, gfxEffect, gfxTag, gfxPick,
+    aEndFrame,
+    gfxFont, fontData, textFontHandle, textDraw, textWidth, textBox, aTr,
     aSndNote, aSndSample, aSndStop, aMusicPlay, aMusicStop, aMusicPlaying,
     aCaps,
     aNetStatus, aTimeUnix, aHttpGet, aContentSave, aContentLoad, aContentSize, aContentErase,

@@ -20,7 +20,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.1.8 --from ./Arclet-SDK
+arclet sdk install 0.1.10 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -28,9 +28,10 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. Core 0.1.4 uses SDK Manager 0.1.8 or later, so packages built with game SDK
-0.1.6–0.1.8 are understood without changing project pins. The `online` action
-also runs SDK 0.1.8 matchmaking and Runtime instances without a console.
+in `game.json`. The host engine runs the native game ABI 0.2 of SDK 0.1.10 and later
+(the frame API of PLAN §2.7: images and fonts by number, game surfaces, effects and
+`gfx_pick`); a game pinned to an older SDK is refused with a message to rebuild it.
+The `online` action also runs matchmaking and Runtime instances without a console.
 The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
@@ -90,7 +91,8 @@ this is not Cloud Data and does not grant Database access.
 
 GPL-3.0-or-later with the [game-module permission](LICENSING.md).
 Includes the host engine and SHA-512 code from
-[Arclet de28d31](https://github.com/ostapyrih/Arclet/tree/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29).
+[Arclet de28d31](https://github.com/ostapyrih/Arclet/tree/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29);
+the 2D renderer (`engine/gfx.*`, `engine/render_*`) comes from Arclet's frame API change.
 The original SDK USB adapter retains its [MIT license](LICENSE-SDK).
 
 ## Native session API

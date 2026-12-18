@@ -1,1 +1,1 @@
-{"id": "garden", "type": "native", "version": "0.1.0", "sdk": "0.1.8", "name": {"en": "Instance Pilot"}, "display": ["mono"], "requires": {"buttons": ["a"]}, "sessions": {"max_players": 4, "relay": true, "wasm": false, "player_create": true, "save": false}}
+{"id": "garden", "type": "native", "version": "0.1.0", "sdk": "0.1.10", "name": {"en": "Instance Pilot"}, "display": ["mono"], "requires": {"buttons": ["a"]}, "sessions": {"max_players": 4, "relay": true, "wasm": false, "player_create": true, "save": false}}
