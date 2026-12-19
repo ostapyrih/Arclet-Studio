@@ -1,6 +1,7 @@
 #pragma once
 #include <arclet/local.h>
 #include "kernel/loader/sha512.h"
+#include "engine/service_ops.h"
 #include <cstring>
 #include <cstdio>
 #include <utility>
@@ -15,6 +16,7 @@
 
 #ifdef ARCLET_SIM_MATCH
 #include "studio/simulator/link.h"
+#include "engine/service_ops.h"
 #endif
 namespace arclet {
 // UDP wire v1. A key is used for one match seat only. Opposite directions
@@ -70,7 +72,7 @@ class Match {
     *this=std::move(candidate);
     candidate=Match{};
   }
-  bool open(const char *host, const char *ticket, uint32_t now) {
+  bool open(const char *host, const char *ticket, uint32_t now, uint16_t port=8788) {
     if (!ticket || strlen(ticket) != 64) return false;
     uint8_t admission[32];
     for (int i=0;i<32;++i) {
@@ -88,7 +90,8 @@ class Match {
     addrinfo hints{}, *res = nullptr;
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(host,"8788",&hints,&res)) { finish(); return false; }
+    char service[6];snprintf(service,sizeof service,"%u",unsigned(port));
+    if (!port || getaddrinfo(host,service,&hints,&res)) { finish(); return false; }
     fd = socket(AF_INET,SOCK_DGRAM,0);
     bool ok = fd >= 0 && connect(fd,res->ai_addr,res->ai_addrlen) == 0;
     freeaddrinfo(res);
@@ -106,7 +109,7 @@ class Match {
   }
   int poll(int op, ArcLocal &info, uint32_t now) {
     if (!active()) return -1;
-    if (op == ARC_MATCH_SEND)
+    if (op == ARC_OP_MATCH_SEND)
       return !lost && rx && info.size && info.size <= ARC_LOCAL_MAX && emit(2,info.data,info.size) ? 0 : -1;
     info.size = 0;
     if (!lost && now-ping >= (rx ? 1000u : 300u)) { ping=now; emit(1); }
