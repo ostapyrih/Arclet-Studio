@@ -42,7 +42,7 @@ repositories under `ostapyrih`:
 | Repository | What it is |
 | --- | --- |
 | [Arclet](https://github.com/ostapyrih/Arclet) | Arclet OS firmware, engine, system apps, first-party games, board support, `PLAN.md` |
-| [Arclet-SDK](https://github.com/ostapyrih/Arclet-SDK) | public game ABI headers, runtime, asset tools, compiler driver, packager, Jet |
+| [Arclet-SDK](https://github.com/ostapyrih/Arclet-SDK) | public game ABI headers, runtime, asset tools, compiler driver, packager, 3D driver |
 | [Arclet-CLI](https://github.com/ostapyrih/Arclet-CLI) | `arclet`: new, build, sim, upload, services; uses the SDK pinned by each game |
 | [Arclet-Studio](https://github.com/ostapyrih/Arclet-Studio) | Studio Core: host simulator, QEMU, USB, profiling |
 | [Arclet-Network](https://github.com/ostapyrih/Arclet-Network) | Go API and React web: Arclet ID, Store web, Developer Console, social, Cloud Data, matches |

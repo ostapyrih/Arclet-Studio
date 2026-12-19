@@ -18,6 +18,12 @@ def main():
         raise ValueError("Build system applications in the Arclet OS workspace")
     incs += ["-I" + ROOT, "-I" + os.path.join(ROOT, "studio/simulator")]
     sources += sorted(glob.glob(os.path.join(ROOT, "engine", "*.cpp")))
+    if bg.uses_3d(meta):  # a console loads the 3D driver next to the game; the simulator links it in
+        sdk = Path(sys.argv[1])
+        incs.insert(0, "-I" + str(sdk / "sdk/drivers/soft3d"))
+        jet = sdk / "third_party/jet/src"
+        sources += [str(jet / n) for n in ("Material.cpp", "Renderer.cpp", "Texture.cpp", "TrigLUT.cpp")]
+        sources.append(str(sdk / "sdk/drivers/soft3d/driver.cpp"))
     sources += sorted(glob.glob(os.path.join(ROOT, "studio", "simulator", "*.cpp")))
 
     flags = ["-O1", "-g", "-DARCLET_SIM=1", "-Wall", "-Wno-unused-function"]
@@ -27,6 +33,8 @@ def main():
         flags.append("-DARCLET_SIM_RESOURCES=" + json.dumps(bundled))
     if "ram" in meta:
         flags.append(f"-DARCLET_SIM_RAM_MIN={int(meta['ram'])}")
+    if bg.uses_3d(meta):
+        flags.append("-DARCLET_SIM_R3D=1")
     if any("local" in meta.get(k, {}).get("features", []) for k in ("requires", "uses")):
         flags.append('-DARCLET_LOCAL_GAME="' + game_id + '"')
     if meta.get("sessions") or meta.get("server") or any("match" in meta.get(k, {}).get("features", []) for k in ("requires", "uses")):

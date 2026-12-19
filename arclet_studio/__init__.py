@@ -26,7 +26,7 @@ def build_info(directory, **options):
 
 # The game ABI of the host engine in arclet_studio/engine. Until 1.0 each ABI
 # minor changes the SystemApi table, so only games built for it can run.
-ENGINE_ABI = (0, 2)
+ENGINE_ABI = (0, 3)
 
 
 def game_abi(sdk):
@@ -44,7 +44,7 @@ def simulation(directory):
     abi = game_abi(project.sdk)
     if abi != ENGINE_ABI:
         raise ValueError(f"This Studio runs games for ABI {ENGINE_ABI[0]}.{ENGINE_ABI[1]}; the game's SDK "
-                         f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.1.10 or newer in game.json and rebuild.")
+                         f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.1.11 or newer in game.json and rebuild.")
     with TemporaryDirectory(prefix="arclet-sim-") as tmp:
         subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
