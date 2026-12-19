@@ -7,6 +7,7 @@
 #include "queue_wire.h"
 #include "instance_wire.h"
 #include <arclet/system_api.h>
+#include "engine/render3d.h"
 #ifdef ARCLET_SIM_MATCH
 #include "engine/match.h"
 #include <cerrno>
@@ -44,6 +45,9 @@ void sdlShow();  // defined below, outside the anonymous namespace
 extern "C" {
 const SystemApi *arc_sys;
 int game_main(const SystemApi *sys);
+#ifdef ARCLET_SIM_R3D
+const ArcRender3d *arc_driver_main(const ArcDriverHost *host);
+#endif
 }
 
 namespace {
@@ -755,6 +759,11 @@ int main(int argc, char **argv) {
 #endif
   engine::bind(p);
   engine::beginGame();
+#ifdef ARCLET_SIM_R3D
+  // A console loads the 3D driver module next to the game; here it is linked in.
+  if (p.display_class == ARC_DISPLAY_COLOR && !engine::render3dAttach(arc_driver_main))
+    fputs("[sim] the 3D driver refused to start\n", stderr);
+#endif
   arc_sys = &engine::api();
 #ifdef ARCLET_SIM_RAM_MIN
   const auto memory = game_memory.stats();

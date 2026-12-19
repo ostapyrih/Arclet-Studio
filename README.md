@@ -20,7 +20,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.1.10 --from ./Arclet-SDK
+arclet sdk install 0.1.11 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -28,9 +28,11 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. The host engine runs the native game ABI 0.2 of SDK 0.1.10 and later
+in `game.json`. The host engine runs the native game ABI 0.3 of SDK 0.1.11 and later
 (the frame API of PLAN §2.7: images and fonts by number, game surfaces, effects and
-`gfx_pick`); a game pinned to an older SDK is refused with a message to rebuild it.
+`gfx_pick`, and 3D through `r3d_*`); a game pinned to an older SDK is refused with a message
+to rebuild it. A game with the `3d` feature runs with the SDK's software 3D driver linked
+in, the one a console loads next to it.
 The `online` action also runs matchmaking and Runtime instances without a console.
 The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
@@ -54,7 +56,7 @@ run locally, with no inferred minimum.
 
 The host simulation executable and resources live only for the context lifetime.
 The engine implementation is a pinned host source snapshot; the ABI, assets,
-services headers, game sources and optional Jet profile come from the game's
+services headers, game sources and the software 3D driver come from the game's
 installed SDK. The host simulator is not a physical performance benchmark.
 
 ## Emulator and USB
