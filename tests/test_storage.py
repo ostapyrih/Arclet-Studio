@@ -49,7 +49,7 @@ class Storage(TestCase):
         self.assertEqual(core.database_request("get", "private", "key")["code"], 404)
 
     def test_limits_and_denials(self):
-        for size, code in ((0, -98), (4097, -98), (33, 400), (32, 204)):
+        for size, code in ((0, -98), (4097, 400), (33, 400), (32, 204)):
             self.assertEqual(self.put(bytes(size))["code"], code)
         with self.assertRaises(ValueError):
             self.core.storage_request("put", "private", "key", 1, data="!invalid!")

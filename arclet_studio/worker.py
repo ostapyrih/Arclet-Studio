@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from .platform_io import pipe_read
 from .database_bridge import bridge
+from .achievements import bridge as award_bridge
 import subprocess
 import sys
 import time
@@ -22,13 +23,18 @@ def host(params, emit):
     with simulation(params["root"]) as binary:
         args = [binary, "--display", params["display"], "--frames", str(params["frames"]),
                 "--realtime", "--studio-media", media, "--saves", params["saves"]]
-        with bridge(params, args, emit) as pump, subprocess.Popen(
+        with bridge(params, args, emit) as cloud, award_bridge(params, args, emit) as awards, subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as game:
+            def pump():
+                if cloud:
+                    cloud()
+                if awards:
+                    awards()
+
             try:
                 with open(media, "rb", buffering=0) as frames:
                     while game.poll() is None:
-                        if pump:
-                            pump()
+                        pump()
                         if int.from_bytes(frames.read(4), sys.byteorder):
                             emit("running", media=media)
                             break
@@ -37,9 +43,8 @@ def host(params, emit):
                 # If Core is killed outright its control pipe closes. Never
                 # leave a host game running without its owner.
                 while game.poll() is None:
-                    if pump:
-                        pump()
-                    if pipe_read(sys.stdin, 1, .005 if pump else .1) == b"":
+                    pump()
+                    if pipe_read(sys.stdin, 1, .005 if cloud or awards else .1) == b"":
                         return 1
                 return game.returncode
             finally:
@@ -50,6 +55,7 @@ def host(params, emit):
 def native(params, emit):
     dev = params.get("development")
     service = params.get("service") or "database"
+    limit = (8 << 20) if service == "storage" else 4096
     prefix = "[studio-files] " if service == "storage" else "[studio-db] "
     if dev and params["target"] != "usb":
         raise ValueError("Invalid Development target")
@@ -68,12 +74,12 @@ def native(params, emit):
             line = game.poll()
             if dev and line.startswith(prefix):
                 line = line[len(prefix):]
-                begin = re.fullmatch(r"begin ([123]) ([0-9]{1,4})", line)
-                end = re.fullmatch(r"end (-?[0-9]{1,3}) ([0-9]{1,4})", line)
-                if begin and int(begin[2]) <= 4096 and pending is None:
+                begin = re.fullmatch(r"begin ([123]) ([0-9]{1,7})", line)
+                end = re.fullmatch(r"end (-?[0-9]{1,3}) ([0-9]{1,7})", line)
+                if begin and int(begin[2]) <= limit and pending is None:
                     pending = int(begin[2])
                     emit(service + ".begin", action=("get", "put", "delete")[int(begin[1]) - 1])
-                elif end and pending is not None and int(end[2]) <= 4096:
+                elif end and pending is not None and int(end[2]) <= limit:
                     code = int(end[1])
                     if 200 <= code <= 599 or -100 <= code <= -94:
                         emit(service + ".end", code=code, sent=pending, received=int(end[2]))

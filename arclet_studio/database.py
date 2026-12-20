@@ -6,6 +6,7 @@ import re
 import sqlite3
 
 LIMIT = 4096
+FILE_LIMIT = 8 << 20
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,48}")
 ACTIONS = ("read", "create", "update", "delete")
 
@@ -83,7 +84,7 @@ class Policy:
         self.allowed = {action for action in ACTIONS if action in rules
                         and expression(rules[action], not self.shared, budget)}
         self.fields = None
-        self.max_bytes = LIMIT
+        self.max_bytes = FILE_LIMIT if storage else LIMIT
         if "validate" not in rules:
             return
         validation = rules["validate"]
@@ -191,6 +192,9 @@ class Database:
             self.db.execute("""CREATE TABLE IF NOT EXISTS docs(
                 revision INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, owner INTEGER,
                 key TEXT, schema INTEGER, body BLOB, UNIQUE(name, owner, key))""")
+            if storage:
+                self.db.execute("""CREATE TABLE IF NOT EXISTS chunks(
+                    revision INTEGER, part INTEGER, data BLOB, PRIMARY KEY(revision,part))""")
             self.db.execute("CREATE TABLE IF NOT EXISTS initialized (id INTEGER PRIMARY KEY)")
             if self.db.execute("INSERT OR IGNORE INTO initialized VALUES(1)").rowcount:
                 for name, spec in collections.items():
@@ -198,18 +202,22 @@ class Database:
                         self.insert(name, row.get("player", 0), row["key"], canonical(row["document"]).encode())
 
     def insert(self, name, owner, key, body):
-        return self.db.execute("INSERT INTO docs(name,owner,key,schema,body) VALUES(?,?,?,?,?)",
-                               (name, owner, key, self.policies[name].schema, body)).lastrowid
+        rev = self.db.execute("INSERT INTO docs(name,owner,key,schema,body) VALUES(?,?,?,?,?)",
+                               (name, owner, key, self.policies[name].schema, len(body) if self.storage else body)).lastrowid
+        if self.storage:
+            self.db.executemany("INSERT INTO chunks VALUES(?,?,?)",
+                                ((rev, i, body[i:i+4096]) for i in range(0, len(body), 4096)))
+        return rev
 
-    def request(self, player, action, name, key, schema=0, revision=0, data=b""):
+    def request(self, player, action, name, key, schema=0, revision=0, data=b"", sink=None):
         """Return (status, schema, revision, body). Serialize compare-and-set with writers."""
         try:
             require(type(player) is int and player > 0 and LABEL.fullmatch(name) and LABEL.fullmatch(key))
-            require(action in ("get", "put", "delete") and len(data) <= LIMIT)
+            require(action in ("get", "put", "delete") and len(data) <= (FILE_LIMIT if self.storage else LIMIT))
             require(type(schema) is int and type(revision) is int and 0 <= revision < 2**63)
             require((schema == revision == 0) if action == "get" else 0 < schema < 2**31)
             if self.storage and action == "put":
-                require(isinstance(data, bytes) and data)
+                require(isinstance(data, (bytes, memoryview)) and data)
             elif action == "put":
                 doc = decode(data)
                 require(isinstance(doc, dict))
@@ -230,7 +238,23 @@ class Database:
                 if rule not in policy.allowed:
                     return 403, 0, 0, b""
                 if action == "get":
-                    return (200, *row) if row else (404, 0, 0, b"")
+                    if not row:
+                        return 404, 0, 0, b""
+                    if not self.storage:
+                        return 200, *row
+                    version, rev, size = row
+                    if sink is not None and size > len(sink):
+                        return 413, 0, 0, b""
+                    target = sink if sink is not None else bytearray(size)
+                    offset = 0
+                    for part, chunk in self.db.execute("SELECT part,data FROM chunks WHERE revision=? ORDER BY part", (rev,)):
+                        if part != offset or offset + len(chunk) > size:
+                            return -94, 0, 0, b""
+                        target[offset:offset+len(chunk)] = chunk
+                        offset += len(chunk)
+                    if offset != size:
+                        return -94, 0, 0, b""
+                    return 200, version, rev, target[:size] if sink is not None else bytes(target)
                 if action == "put":
                     if self.storage:
                         require(len(data) <= policy.max_bytes)
@@ -238,7 +262,13 @@ class Database:
                         policy.validate(doc)
                 if schema != policy.schema or revision != (row[1] if row else 0) or (not row and action == "delete"):
                     return 409, 0, 0, b""
+                if self.storage and action == "put":
+                    used = self.db.execute("SELECT coalesce(sum(body),0) FROM docs WHERE name=?", (name,)).fetchone()[0]
+                    if used - (row[2] if row else 0) + len(data) > 64 << 20:
+                        return 429, 0, 0, b""
                 if row:
+                    if self.storage:
+                        self.db.execute("DELETE FROM chunks WHERE revision=?", (row[1],))
                     self.db.execute("DELETE FROM docs" + where, args)
                 if action == "delete":
                     return 204, 0, 0, b""

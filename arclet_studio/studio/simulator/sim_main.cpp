@@ -672,13 +672,14 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
-  std::string mediaPath, databasePath, storagePath;
+  std::string mediaPath, databasePath, storagePath, awardPath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
     if (a == "--display") O.color = next() == "color";
     else if (a == "--window") O.window = true;
     else if (a == "--realtime") O.realtime = true;
+    else if (a == "--studio-achievements") awardPath = next();
     else if (a == "--studio-storage") storagePath = next();
     else if (a == "--studio-database") databasePath = next();
     else if (a == "--studio-media") mediaPath = next();
@@ -726,7 +727,7 @@ int main(int argc, char **argv) {
 
   engine::Platform p = {};
   if (!databasePath.empty() || !storagePath.empty()) {
-    if (!media || !studio_db::connect((databasePath.empty() ? storagePath : databasePath).c_str())) return 2;
+    if (!media || !studio_db::connect((databasePath.empty() ? storagePath : databasePath).c_str(), !storagePath.empty())) return 2;
     if (!databasePath.empty()) p.database = studio_db::service;
     if (!storagePath.empty()) p.files = studio_db::service;
   }
@@ -762,8 +763,31 @@ int main(int argc, char **argv) {
   p.net_status = pNetStatus; p.time_unix = pTimeUnix; p.http_get = pHttpGet;
   p.content_save = pContentSave; p.content_load = pContentLoad; p.content_size = pContentSize;
   p.content_erase = pContentErase;
+  static uint8_t *award = nullptr;
+  if (!awardPath.empty()) {
+    if (!media || !(award = reinterpret_cast<uint8_t *>(host::mapMedia(awardPath.c_str(),64)))) return 2;
+  }
   p.achievement = [](const char *code, const char *, uint32_t goal, uint32_t progress) -> int32_t {
     if (!code || !goal || progress > goal) return -1;
+    if (award) {
+      size_t n = strnlen(code,25);
+      if (!n || n > 24 || __atomic_load_n(award,__ATOMIC_ACQUIRE)) return -1;
+      memcpy(award+4,&goal,4);
+      memcpy(award+8,&progress,4);
+      memset(award+12,0,24);
+      memcpy(award+12,code,n);
+      __atomic_store_n(award,uint8_t(1),__ATOMIC_RELEASE);
+      // Acknowledge local persistence before showing the one-time notification.
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+      while (__atomic_load_n(award,__ATOMIC_ACQUIRE) != 2) {
+        if (std::chrono::steady_clock::now() >= deadline) return -1;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      int32_t result;
+      memcpy(&result,award+36,4);
+      __atomic_store_n(award,uint8_t(0),__ATOMIC_RELEASE);
+      return result;
+    }
     auto key = std::string("#ach-") + code;
     uint32_t old = 0;
     if (pNamedRead(key.c_str(), 0, &old, sizeof old) == sizeof old && old >= progress) return 0;

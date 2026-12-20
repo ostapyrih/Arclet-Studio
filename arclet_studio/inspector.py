@@ -9,7 +9,7 @@ ACTIONS = {
     "project": ("sync",),
     "database": ("get", "put", "delete"),
     "storage": ("get", "put", "delete"),
-    "achievements": ("list", "unlock"),
+    "achievements": ("list", "progress", "unlock", "sync", "connection"),
     "matchmaking": ("join", "leave", "poll"),
     "runtime": ("start", "connect", "transfer", "stop"),
 }
@@ -18,7 +18,7 @@ SDK = {-100: "unavailable", -99: "busy", -98: "invalid", -97: "no_memory",
        -96: "offline", -95: "cancelled", -94: "protocol"}
 HTTP = {400: "invalid", 401: "authentication", 403: "forbidden", 404: "not_found",
         408: "timeout", 409: "conflict", 413: "too_large", 422: "invalid",
-        429: "rate_limit", 500: "internal", 502: "gateway", 503: "unavailable", 504: "timeout"}
+        429: "rate_limit", 500: "internal", 502: "gateway", 503: "unavailable", 504: "timeout", 507: "insufficient_storage"}
 FAILURES = {"cancelled": "cancelled", "disconnected": "transport", "timeout": "transport",
             "conflict": "sdk", "authentication": "sdk", "invalid": "sdk", "failed": "sdk"}
 
@@ -95,14 +95,18 @@ class Inspector:
                 record, _ = self.pending[ident]
                 record.update(sentBytes=byte_count(sent), receivedBytes=byte_count(received))
 
-    def finish(self, ident, code):
+    def finish(self, ident, code, *, achievement=None):
         with self.lock:
             item = self.pending.pop(ident, None)
             if item is None:  # Late completion after cancellation or reset.
                 return
             record, start = item
+            if record["service"] == "achievements" and achievement:
+                for key in ("index", "goal", "progress", "duplicate", "pending", "applied", "online"):
+                    if type(achievement.get(key)) in (int, bool):
+                        record[key] = achievement[key]
             source, status, reason = outcome(code)
-            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage"):
+            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage", "achievements"):
                 source = "local"
             record.update(phase="finished", durationUs=(monotonic_ns() - start) // 1000,
                           source=source, code=status, ok=reason is None, reason=reason)

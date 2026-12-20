@@ -50,7 +50,7 @@ def exercise(client, project):
     assert client.wait(op, "finished")["exitCode"] == 0
     rows = [r for r in call("inspector.list", service="storage") if r["operation"] == op]
     assert [r["code"] for r in rows] in ([204, -95, 200, 204, 404], [204, 200, 200, 204, 404]), rows
-    assert rows[0]["sentBytes"] == rows[2]["receivedBytes"] == 4096
+    assert rows[0]["sentBytes"] == rows[2]["receivedBytes"] == 8 << 20
     print("Verified SDK Files binary transfer, isolation, cancellation, deletion and reset")
 
 

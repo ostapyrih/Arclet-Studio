@@ -150,8 +150,18 @@ as [the bundled example](arclet_studio/files-demo.json). Database and Files
 have separate rules, revisions and data. Local accepts private or shared
 collections, access expressions and `validate.file.maxBytes`. MIME restrictions
 and file seeds are rejected. Only Network performs content inspection.
-The native SDK supports 1–4096 bytes per file. Local allows 8 personal
-files per player per collection and 64 items per collection.
+The streaming SDK accepts 1 byte to 8 MiB per file. Set a smaller
+`validate.file.maxBytes` in the collection policy when needed. Local enforces
+the Network quotas of 8 personal files per player, 64 items and 64 MiB per
+collection. Cloud Database keeps its separate 4096-byte document limit.
+
+Use `arc::Files::beginPut` with the total length, then `write` with reusable
+buffers until all bytes have been supplied. Poll for completion. On download
+use `get`, poll, then call `read` repeatedly. Studio transfers the bytes through
+a file-backed mapping and stores blocks in SQLite. On console, transfers
+above 4096 bytes require a streaming firmware build and enough temporary
+space on SD or internal storage. Earlier builds support small files only.
+See the [SDK API](https://github.com/ostapyrih/Arclet-SDK/blob/main/sdk/docs/en/api.md#cloud-files-streams).
 
 `storage.request` is a Local-only diagnostic for an idle project. Use
 `action` (`get`, `put`, `delete`), `collection` and `key`. Include `schema`
@@ -168,14 +178,40 @@ the returned revision for updates and deletes. Only `put` takes `data`
 For Development, use the [USB flow](#development-cloud-database) with
 `files-demo`, a linked project owner and firmware advertising `files-v1`.
 Enable Files and allow the project to read and write a private `diagnostics`
-collection in Development. Network must have its Files scanner configured.
+collection in Development. Network applies its built-in content policy or a configured filter.
 Select `service: "storage"` in `session.start`. A project with both services
 must select either `database` or `storage` for each USB launch. A Database
 player grant gives no access to Files.
 
 Run `python tests/storage_smoke.py /path/to/files-demo` with Core installed
-to check the original demo and an isolated copy with a 4096-byte binary
+to check the original demo and an isolated copy with an 8 MiB binary
 round trip, cancellation, oversize rejection, deletion and a final 404.
+
+## Local Achievements
+
+Open the SDK `achievements` project in Local. Each `game.json` achievement
+has a stable ID, an optional positive goal (default 1) and a title. The host
+reports absolute progress through the SDK. Core keeps each player's highest
+progress in project-local SQLite and returns 1 for the first unlock only.
+The Local replica simulates reconnection without account credentials. Network
+Development currently supports achievement drafts only. Core rejects these
+diagnostic methods in Development.
+
+| Method | Result |
+| --- | --- |
+| `achievements.list` | Read the current player's declared items in manifest order, with `id`, `goal`, `progress`, `unlocked`, `synced` and `pending`. |
+| `achievements.connection` | Set boolean `online` for this Local player, including during play. Reconnecting applies outstanding changes. |
+| `achievements.sync` | Retry pending progress. `applied` counts changed items. An offline retry returns code -96. |
+
+Set `online` to false before starting the game. Press A five times, stop and
+restart. The game reports both unlocks again. The inspector filter
+`service: "achievements"` shows progress, unlocks and repeat submissions
+by zero-based declaration index. Repeated reports set `duplicate` and leave
+the highest progress intact. Titles and IDs stay out of the inspector.
+Reconnect and check that `applied` is 2. A following sync returns 0. Switch
+players to verify isolation. `data.reset` clears the Local replica, progress
+and offline state. To replay automatically, run
+`python tests/achievements_smoke.py /path/to/sdk/examples/achievements`.
 
 ## Local Cloud Database
 

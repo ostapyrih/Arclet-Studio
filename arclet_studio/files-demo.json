@@ -4,7 +4,7 @@
       "scope": "private",
       "rules": {
         "version": 1, "read": "isOwner", "create": "isOwner", "update": "isOwner", "delete": "isOwner",
-        "validate": {"file": {"maxBytes": 4096}}
+        "validate": {"file": {"maxBytes": 8388608}}
       }
     }
   }

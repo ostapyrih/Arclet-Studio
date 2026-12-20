@@ -14,7 +14,8 @@ import threading
 import arclet_sdk as sdk
 from . import projects, platform_io
 from .inspector import Inspector
-from .database import configuration, Database, LIMIT
+from .achievements import Achievements, declarations
+from .database import configuration, Database, LIMIT, FILE_LIMIT
 from .run import PROFILES, DEFAULT_PROFILE
 
 
@@ -141,9 +142,10 @@ class Core:
         root = Path(path).resolve()
         result = projects.describe(root)
         if self.root != root:
+            multiplayer = bool(self.services(root) or declarations(root))
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
-            self.players, self.player = [1, 2] if self.services(root) else [1], 1
+            self.players, self.player = [1, 2] if multiplayer else [1], 1
             self.logs.clear()
             self.inspector.clear()
         self.root = root
@@ -215,7 +217,7 @@ class Core:
         database = Database(self.database_path(service), configuration(root, service), storage=storage)
         with closing(database.db):
             ident = self.inspector.begin(tags, "host", service, action, sdk.metadata(root).get("version"))
-            if len(data) > LIMIT or (storage and action == "put" and not data):
+            if len(data) > (FILE_LIMIT if storage else LIMIT) or (storage and action == "put" and not data):
                 status, schema, revision, body = -98, 0, 0, b""
             else:
                 status, schema, revision, body = database.request(
@@ -225,13 +227,35 @@ class Core:
             payload = {"data": base64.b64encode(body).decode("ascii")} if storage else {"document": body.decode()}
             return dict(code=status, schema=schema, revision=revision, **payload)
 
+    def achievement_state(self, action, online=None):
+        self.local()
+        if action == "connection" and type(online) is not bool:
+            raise ValueError("Expected online boolean")
+        root = self.project()
+        goals = declarations(root)
+        if not goals:
+            raise ValueError("Declare achievements in game.json first")
+        self.number += 1
+        tags = dict(operation=self.number, environment="Local", player=self.player)
+        store = Achievements(self.database_path("achievements"), goals, self.player)
+        with closing(store.db):
+            ident = self.inspector.begin(tags, "host", "achievements", action, sdk.metadata(root).get("version"))
+            try:
+                state = store.state(online=online, sync=action == "sync" or online is True)
+            except Exception:
+                self.inspector.finish(ident, "failed")
+                raise
+            code = -96 if action == "sync" and not state["online"] else 200
+            self.inspector.finish(ident, code, achievement=state)
+            return dict(code=code, **state)
+
     def reset(self):
         self.local()
         self.idle()
         if self.root:
             for service in self.services(self.root):
                 configuration(self.root, service)
-            for service in ("database", "storage"):
+            for service in ("database", "storage", "achievements"):
                 self.database_path(service).unlink(missing_ok=True)
         self.data.cleanup()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -253,6 +277,11 @@ class Core:
             nonlocal request
             if data["event"] == "running" and params.get("development"):
                 tags["player"] = data["player"]
+            if data["event"] == "achievement":
+                action = "unlock" if data["status"] == 1 else "progress"
+                ident = self.inspector.begin(tags, "host", "achievements", action, params["version"])
+                self.inspector.finish(ident, 400 if data["status"] < 0 else 204, achievement=data)
+                return
             if data["event"] in ("database.begin", "storage.begin"):
                 request = self.inspector.begin(tags, params["target"], data["event"].split(".")[0], data["action"], params["version"])
                 return
@@ -310,6 +339,9 @@ class Core:
                 configuration(root, name)
                 options[name] = str(self.database_path(name))
                 options.update(player=self.player, version=sdk.metadata(root).get("version"))
+            if declarations(root):
+                options.update(awards=str(self.database_path("achievements")), player=self.player,
+                               version=sdk.metadata(root).get("version"))
             return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves), **options)
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
@@ -368,6 +400,9 @@ class Core:
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
             "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,
             "inspector.export": self.inspector.export,
+            "achievements.list": lambda: self.achievement_state("list"),
+            "achievements.connection": lambda online: self.achievement_state("connection", online),
+            "achievements.sync": lambda: self.achievement_state("sync"),
             "database.request": self.database_request, "storage.request": self.storage_request,
             "data.reset": self.reset, "logs.list": self.log_list,
         }

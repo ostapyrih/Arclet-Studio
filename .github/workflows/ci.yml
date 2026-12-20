@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: 3ce4ac343725f1d59ee9a8e2a52b8dc5400b9f38
+          ref: 16870b240d955cb65e6a47cdb47ffb54431212f9
           path: sdk-source
           persist-credentials: false
       - uses: actions/checkout@v4

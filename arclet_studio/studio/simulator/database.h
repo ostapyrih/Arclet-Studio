@@ -10,14 +10,15 @@ namespace studio_db {
 constexpr size_t kBody = 128;
 static uint8_t *slot;
 static ArcDatabaseRequest request;
-static uint8_t body[ARC_DATABASE_MAX_JSON];
+constexpr uint32_t kMaxFile = 8u << 20;
+static uint32_t length;
 static uint32_t offset, remaining;
 enum Phase { Idle, Upload, Queued, Waiting, Reading };
 static Phase phase;
 static bool files;
 
-inline bool connect(const char *path) {
-  slot = reinterpret_cast<uint8_t *>(host::mapMedia(path, kBody + sizeof body));
+inline bool connect(const char *path, bool storage) {
+  slot = reinterpret_cast<uint8_t *>(host::mapMedia(path, kBody + (storage ? kMaxFile : uint32_t(ARC_DATABASE_MAX_JSON))));
   return slot != nullptr;
 }
 inline uint8_t state() { return __atomic_load_n(slot, __ATOMIC_ACQUIRE); }
@@ -36,7 +37,8 @@ inline void submit() {
   memcpy(slot + 16, &request.length, 2);
   memcpy(slot + 18, request.collection, 49);
   memcpy(slot + 67, request.key, 49);
-  memcpy(slot + kBody, body, request.length);
+  memcpy(slot + 120, &length, 4);
+  slot[124] = request.reserved;
   phase = Waiting;
   publish(1);
 }
@@ -49,21 +51,23 @@ inline int32_t service(int32_t op, uint32_t arg, ArcLocal *msg) {
     if (phase != Idle) return ARC_DATABASE_BUSY;
     if (msg->size != sizeof request) return ARC_DATABASE_INVALID;
     memcpy(&request, msg->data, sizeof request);
-    if (request.reserved || !memchr(request.collection, 0, 49) || !memchr(request.key, 0, 49) ||
+    length = request.length | (request.reserved ? uint32_t(request.reserved - 1) << 16 : 0u);
+    if ((request.reserved && (!storage || request.method == ARC_DATABASE_DELETE)) || !memchr(request.collection, 0, 49) || !memchr(request.key, 0, 49) ||
         request.method < ARC_DATABASE_GET || request.method > ARC_DATABASE_DELETE ||
-        (request.method == ARC_DATABASE_PUT ? request.length < (storage ? 1 : 2) || request.length > sizeof body
-                                            : request.length != 0)) return ARC_DATABASE_INVALID;
+        (request.method == ARC_DATABASE_PUT ? length < (storage ? 1u : 2u) || length > (request.reserved ? kMaxFile : uint32_t(ARC_DATABASE_MAX_JSON))
+                                            : length != 0)) return ARC_DATABASE_INVALID;
     files = storage;
     offset = 0;
-    if (request.length) phase = Upload;
+    if (length && state() == 1) return ARC_DATABASE_BUSY;
+    if (length) phase = Upload;
     else submit();
     return 0;
   }
   if (op == ARC_OP_DATABASE_WRITE && phase == Upload) {
-    if (arg != offset || !msg->size || offset + msg->size > request.length) return ARC_DATABASE_INVALID;
-    memcpy(body + offset, msg->data, msg->size);
+    if (arg != offset || !msg->size || offset + msg->size > length) return ARC_DATABASE_INVALID;
+    memcpy(slot + kBody + offset, msg->data, msg->size);
     offset += msg->size;
-    if (offset == request.length) submit();
+    if (offset == length) submit();
     return 0;
   }
   if (op == ARC_OP_DATABASE_POLL) {
@@ -76,14 +80,15 @@ inline int32_t service(int32_t op, uint32_t arg, ArcLocal *msg) {
     memcpy(&code, slot + 116, 4);
     memcpy(&result.schema, slot + 4, 4);
     memcpy(&result.revision, slot + 8, 8);
-    memcpy(&result.length, slot + 16, 2);
+    memcpy(&length, slot + 120, 4);
+    result.length = uint16_t(length);
+    result.reserved = uint16_t(length >> 16);
     phase = Idle;
-    if (code == 200 && result.length && result.length <= sizeof body) {
-      remaining = result.length;
+    if (code == 200 && length && length <= (request.reserved ? kMaxFile : uint32_t(ARC_DATABASE_MAX_JSON))) {
+      remaining = length;
       offset = 0;
-      memcpy(body, slot + kBody, remaining);
       phase = Reading;
-    } else if (result.length || code == 200) {
+    } else if (length || code == 200) {
       code = ARC_DATABASE_PROTOCOL;
     }
     publish(0);
@@ -94,7 +99,7 @@ inline int32_t service(int32_t op, uint32_t arg, ArcLocal *msg) {
   if (op == ARC_OP_DATABASE_READ && phase == Reading) {
     if (arg != offset || !msg->size) return ARC_DATABASE_INVALID;
     uint32_t n = msg->size < remaining ? msg->size : remaining;
-    memcpy(msg->data, body + offset, n);
+    memcpy(msg->data, slot + kBody + offset, n);
     offset += n;
     remaining -= n;
     if (!remaining) phase = Idle;
