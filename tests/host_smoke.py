@@ -16,6 +16,9 @@ def main():
         source = Path(os.environ["ARCLET_SDK_SOURCE"])
         version = json.loads((source / "sdk.json").read_bytes())["version"]
         sdk = install(version, source=source)
+        if os.environ.get("ARCLET_INSPECTOR_SMOKE") == "1":
+            subprocess.run([sys.executable, Path(__file__).with_name("inspector_smoke.py").resolve(),
+                            sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=60)
         for game, expected in (("beacon-step", "[sim] exit code 0 after 90 frames"),
                                ("online-race", "[sim] exit code 0 after 90 frames"),
                                ("database-demo", "no trusted Database transport"),

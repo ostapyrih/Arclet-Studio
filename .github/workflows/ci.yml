@@ -69,7 +69,17 @@ jobs:
           ref: 3ce4ac343725f1d59ee9a8e2a52b8dc5400b9f38
           path: sdk-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: runner.os == 'Linux'
+        with:
+          repository: ostapyrih/Arclet-CLI
+          ref: 6e44dadcc21715b9a6b056715307c81bbed3c63f
+          path: cli-source
+          persist-credentials: false
+      - run: python -m pip install --no-deps ./cli-source
+        if: runner.os == 'Linux'
       - name: Build a native package and run SDK 0.2.1 host demos
         env:
+          ARCLET_INSPECTOR_SMOKE: ${{ runner.os == 'Linux' && '1' || '0' }}
           ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
         run: python tests/host_smoke.py

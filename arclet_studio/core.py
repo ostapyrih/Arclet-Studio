@@ -10,6 +10,7 @@ import threading
 
 import arclet_sdk as sdk
 from . import projects, platform_io
+from .inspector import Inspector
 from .run import PROFILES, DEFAULT_PROFILE
 
 
@@ -99,6 +100,7 @@ class Core:
         self.environment = "Local"
         self.players = [1]
         self.player = 1
+        self.inspector = Inspector(notify)
         self.logs = deque(maxlen=256)
         self.lock = threading.Lock()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -137,6 +139,7 @@ class Core:
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
             self.players, self.player = [1], 1
             self.logs.clear()
+            self.inspector.clear()
         self.root = root
         return result
 
@@ -147,6 +150,7 @@ class Core:
             if self.job:
                 self.job.stop()
             self.logs.clear()
+            self.inspector.clear()
             self.environment = name
         return self.state()
 
@@ -170,6 +174,7 @@ class Core:
         self.data.cleanup()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.logs.clear()
+        self.inspector.clear()
         return self.state()
 
     def start(self, method, **params):
@@ -178,14 +183,30 @@ class Core:
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
 
+        request = None
+        if method == "project.sync":
+            request = self.inspector.begin(tags, "draft", "project", "sync", sdk.metadata(root).get("version"))
+
         def event(data):
+            if data["event"] == "transfer":
+                if request is not None:
+                    self.inspector.transfer(request, data.get("sent"), data.get("received"))
+                return
+            if request is not None and data["event"] in ("finished", "failed", "cancelled"):
+                fallback = {"finished": "success", "failed": "disconnected", "cancelled": "cancelled"}
+                self.inspector.finish(request, data.pop("outcome", fallback[data["event"]]))
             message = dict(tags, **data)
             with self.lock:
                 self.logs.append({k: v for k, v in message.items()
                                   if k in ("operation", "environment", "player", "event", "metrics", "exitCode")})
             self.notify(message)
 
-        self.job = Job(self.number, dict(method=method, root=str(root), **params), event)
+        try:
+            self.job = Job(self.number, dict(method=method, root=str(root), **params), event)
+        except Exception:
+            if request is not None:
+                self.inspector.finish(request, "failed")
+            raise
         return tags
 
     def sync(self, prefer=None, network=None):
@@ -253,6 +274,8 @@ class Core:
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},
             "session.start": self.launch, "session.input": self.input, "session.stop": self.cancel,
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
+            "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,
+            "inspector.export": self.inspector.export,
             "data.reset": self.reset, "logs.list": self.log_list,
         }
 

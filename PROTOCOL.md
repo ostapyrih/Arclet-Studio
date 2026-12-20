@@ -59,6 +59,42 @@ Standard errors include parse (-32700), invalid request (-32600), method
 (-32601), parameters (-32602) and internal error (-32603). Core uses -32000
 for rejected actions and -32001 for busy or unready sessions.
 
+## Service inspector
+
+Use the same session through `arclet serve --stdio` or `arclet-studio serve --stdio`.
+Check `core.info.methods` for availability. Subscribe before starting work.
+A notification can arrive before the operation reply.
+
+```jsonl
+{"jsonrpc":"2.0","id":10,"method":"inspector.subscribe","params":{"enabled":true}}
+{"jsonrpc":"2.0","id":11,"method":"inspector.list","params":{"service":"project"}}
+{"jsonrpc":"2.0","id":12,"method":"inspector.export","params":{"player":"Player 1"}}
+{"jsonrpc":"2.0","id":13,"method":"inspector.subscribe","params":{"enabled":false}}
+```
+
+- Live events use `studio.event` with `event: "inspector"`. Match phases
+  `started` and `finished` by `requestId` within one Core process. The parent
+  `operation` is the job ID. Only the ordinary job event ends the job.
+- Both phases carry UTC `startedAt`, environment, player alias, build target,
+  optional numeric `buildVersion`, service and action. The terminal phase adds
+  monotonic `durationUs`, `ok`, `source`, `code` and a fixed `reason` or null.
+  Sources are server, sdk, transport, cancelled and adapter (older CLI without status).
+- `inspector.list` returns the last 256 completed summaries plus pending
+  requests. `inspector.export` returns the same rows as `{schema: 1, requests: [...]}`.
+  Both accept optional exact player and service filters. Unsubscribing stops
+  notifications. Changing project or environment and Local reset clear the history.
+- The first producer is explicit `project.sync` (service `project`, action `sync`).
+  One draft sync can make several HTTP requests. `sentBytes` and `receivedBytes`
+  count body bytes across JSON and image exchanges. Unknown sizes are null,
+  including unread HTTP error bodies. No headers, URLs, real user IDs,
+  exception text, paths or document contents enter the inspector.
+  Development draft sync uses the alias Developer. It does not launch a game.
+
+For Linux acceptance install matching CLI and Core source builds, install the
+project SDK, then run `python tests/inspector_smoke.py /path/to/beacon-step`.
+It copies the project, uses a disposable credential fixture and a loopback
+HTTP server, and checks success, denial, conflict, disconnect and cancellation.
+
 ## Host media v1
 
 Map the private file in the `running` event read-only. It lasts for this session.

@@ -1,5 +1,8 @@
 """One disposable process group per operation. Only emit() writes to the parent."""
+import inspect
 import json
+from urllib.error import HTTPError, URLError
+from http.client import HTTPException
 import os
 from pathlib import Path
 import re
@@ -61,14 +64,45 @@ def perform(params, emit):
     root = Path(params["root"])
     if params["method"] == "project.sync":
         validate(root)
-        flags = provider().load()(root, prefer=params.get("prefer"), network=params.get("network"),
-                                  validate=lambda data: validate(root, data))
-        return dict(services=flags, **validate(root))
+        sync = provider().load()
+        options = dict(prefer=params.get("prefer"), network=params.get("network"),
+                       validate=lambda data: validate(root, data))
+        sent = received = 0
+        status = "success"
+
+        def exchange(upload, download, code):
+            nonlocal sent, received, status
+            sent += upload
+            received = None if download is None or received is None else received + download
+            status = code
+            emit("transfer", sent=sent, received=received)
+
+        if "on_exchange" in inspect.signature(sync).parameters:
+            options["on_exchange"] = exchange
+        flags = sync(root, **options)
+        return dict(services=flags, outcome=status, **validate(root))
     if params["method"] == "project.build":
         package, info = build_info(root)
         return dict(package=str(package), compatibility=info)
     code = host(params, emit) if params["target"] == "host" else native(params, emit)
     return dict(exitCode=code)
+
+
+def sync_failure(exc):
+    # Never forward exception text, URLs, response bodies or manifest fields.
+    if isinstance(exc, HTTPError):
+        return exc.code
+    if isinstance(exc, TimeoutError) or (isinstance(exc, URLError) and isinstance(exc.reason, TimeoutError)):
+        return "timeout"
+    if isinstance(exc, (ConnectionError, URLError, HTTPException)):
+        return "disconnected"
+    if isinstance(exc, ValueError):
+        if str(exc).startswith("conflict on "):
+            return "conflict"
+        if str(exc).startswith("run arclet login"):
+            return "authentication"
+        return "invalid"
+    return "failed"
 
 
 def main():
@@ -81,7 +115,16 @@ def main():
         print(json.dumps(dict(event=event, **data), default=list), file=output, flush=True)
 
     try:
-        result = perform(json.loads(sys.stdin.buffer.readline()), emit)
+        params = json.loads(sys.stdin.buffer.readline())
+        if params["method"] == "project.sync":
+            try:
+                result = perform(params, emit)
+            except Exception as exc:
+                code = sync_failure(exc)
+                emit("failed", reason=f"Project sync failed ({code})", outcome=code)
+                return
+        else:
+            result = perform(params, emit)
         emit("finished", **result)
     except KeyboardInterrupt:
         pass
