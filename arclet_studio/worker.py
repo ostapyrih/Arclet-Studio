@@ -14,6 +14,7 @@ import time
 
 from . import build_info, native_session, NativeRequest, simulation
 from .projects import provider, validate
+from .run import DevelopmentError
 
 
 def host(params, emit):
@@ -47,10 +48,15 @@ def host(params, emit):
 
 
 def native(params, emit):
+    dev = params.get("development")
+    if dev and params["target"] != "usb":
+        raise ValueError("Invalid Development target")
+    pending = None
     request = NativeRequest(Path(params["package"]), profile=params.get("profile"),
-                            port=params.get("port"), isolated=params["target"] == "qemu")
+                            port=params.get("port"), development=(dev, params["version"]) if dev else None,
+                            isolated=params["target"] == "qemu")
     with native_session(request) as game:
-        emit("running", compatibility=game.compatibility)
+        emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}))
         while game.exit_code is None:
             key = pipe_read(sys.stdin, 1, 0)
             if key is not None:
@@ -58,6 +64,17 @@ def native(params, emit):
                     break
                 game.send_input(key)
             line = game.poll()
+            if dev and line.startswith("[studio-db] "):
+                begin = re.fullmatch(r"\[studio-db\] begin ([123]) ([0-9]{1,4})", line)
+                end = re.fullmatch(r"\[studio-db\] end (-?[0-9]{1,3}) ([0-9]{1,4})", line)
+                if begin and int(begin[2]) <= 4096 and pending is None:
+                    pending = int(begin[2])
+                    emit("database.begin", action=("get", "put", "delete")[int(begin[1]) - 1])
+                elif end and pending is not None and int(end[2]) <= 4096:
+                    code = int(end[1])
+                    if 200 <= code <= 599 or -100 <= code <= -94:
+                        emit("database.end", code=code, sent=pending, received=int(end[2]))
+                        pending = None
             if line.startswith("[profile] "):
                 # Only numeric telemetry, never arbitrary game or UART output.
                 fields = dict(re.findall(r"\b([a-z_0-9]+)=(-?\d+(?:\.\d+)?)", line[:1024]))
@@ -120,6 +137,7 @@ def main():
     def emit(event, **data):
         print(json.dumps(dict(event=event, **data), default=list), file=output, flush=True)
 
+    params = {}
     try:
         params = json.loads(sys.stdin.buffer.readline())
         if params["method"] == "project.sync":
@@ -136,7 +154,12 @@ def main():
         pass
     except subprocess.CalledProcessError:
         emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.")
+    except DevelopmentError as exc:
+        emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:
+        if params.get("development"):
+            emit("failed", reason="Development connection or verification failed. Check USB, Wi-Fi and Arclet ID.")
+            return
         # Never pass HTTP bodies, arbitrary serial lines or credentials to clients.
         message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(
             ("conflict on ", "Invalid game.json:", "SDK ", "run arclet login", "This Studio runs")) else type(exc).__name__

@@ -1,5 +1,6 @@
 """Build, launch and profile a game on an emulated ESP32 or a USB console."""
 import argparse
+import hashlib
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 from . import platform_io
@@ -206,13 +207,13 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 proc.wait()
 
 
-def studio_reply(conn, proc, timeout=20, on_log=None):
+def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc and proc.poll() is not None:
             raise ValueError("QEMU exited before launch.")
         line = conn.readline()
-        if b"[studio] " in line:
+        if b"[studio] " in line and (not strict or line.startswith(b"[studio] ")):
             return line.split(b"[studio] ", 1)[1].strip()
         if b"Guru Meditation Error" in line or b"assert failed:" in line:
             raise ValueError(line.decode(errors="replace").strip())
@@ -221,14 +222,54 @@ def studio_reply(conn, proc, timeout=20, on_log=None):
     raise ValueError("No Studio reply. Use current developer firmware, the correct USB port and a free serial console.")
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None):
-    ready = studio_reply(conn, proc, 90 if proc else 30, on_log).split()
+class DevelopmentError(ValueError):
+    """Fixed diagnostics safe to forward to Studio."""
+
+
+def development_header(package, project, version):
+    from arclet_compat import parse
+    from arclet_sdk import home
+    try:
+        parsed = parse(package, signed=True)
+        info = parsed.info()
+        key = (home() / "keys/dev.pub").read_text("ascii").strip()
+    except (ValueError, OSError) as exc:
+        raise DevelopmentError("Build a signed Development package with this SDK first") from exc
+    tail = package[parsed.body_end:]
+    if (info["kind"] != "game" or info["id"] != project or "mono" not in info["panels"]
+            or "esp32" not in info["arch"] or "cloud-database" not in info["permissions"]
+            or ".".join(map(str, info["version"])) != version
+            or len(tail) != 72 or tail[:4] != b"ARSG" or not re.fullmatch("[a-f0-9]{64}", key)
+            or tail[4:8].hex() != key[:8]):
+        raise DevelopmentError("Expected this project's signed Mono Development build")
+    major, minor, patch = info["version"]
+    digest = hashlib.sha512(package).hexdigest()
+    header = f"V{len(package)} {key} {digest}\n".encode()
+    proof = f"verified {project} {(major << 16) | (minor << 8) | patch} {digest} ".encode()
+    return header, proof
+
+
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None):
+    supported = False
+
+    def greeting(line):
+        nonlocal supported
+        if line == "[dev] database-v1":
+            supported = True
+        if on_log:
+            on_log(line)
+
+    ready = studio_reply(conn, proc, 90 if proc else 30, greeting).split()
+    if development and (proc or installed or not supported or ready != [b"ready", b"breadboard-mono"]):
+        raise DevelopmentError("Development requires current Breadboard Mono firmware over USB")
     if len(ready) != 2 or ready[0] != b"ready":
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
     if expected_board and ready[1] != expected_board.encode():
         raise ValueError(f"Expected {expected_board} firmware, got {ready[1].decode(errors='replace')}.")
     prefix = b"arc:" if ready[1] == b"heltec-v3" else b""
-    if installed:
+    if development:
+        conn.write(development[0])
+    elif installed:
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
         conn.write(prefix + b"T%d\n" % len(package))
@@ -243,6 +284,22 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
             raise ValueError("Invalid upload chunk length.")
         conn.write(package[offset:offset + count])
         offset += count
+    if development:
+        try:
+            reply = studio_reply(conn, proc, 60, on_log, strict=True)
+            if re.fullmatch(rb"denied -?[0-9]{1,3}", reply):
+                status = int(reply.split()[1])
+                if status == -96:
+                    raise DevelopmentError("Development offline. Check Wi-Fi on Mono.")
+                if status == -100:
+                    raise DevelopmentError("Development unavailable. Check the linked profile and build on Mono.")
+                raise DevelopmentError(f"Development access denied ({status})")
+            if not reply.startswith(development[1]) or reply[len(development[1]):] not in (b"0", b"1", b"2", b"3"):
+                raise DevelopmentError("Console did not verify this Development build")
+            return prefix, int(reply[-1:]) + 1
+        except BaseException:
+            conn.write(b"qO")
+            raise
     reply = studio_reply(conn, proc, 45, on_log)
     if not reply.startswith(b"launch "):
         raise ValueError(f"Game was not launched: {reply.decode(errors='replace')}")
@@ -340,8 +397,11 @@ class NativeRequest:
     headless: bool = True
     sd_card: Path | None = None
     battery: int | None = None
+    development: tuple[str, str] | None = None
 
     def validate(self):
+        if self.development and (not self.port or not self.game or self.installed or self.profile):
+            raise DevelopmentError("Development requires a package and a USB port")
         target = self.profile or DEFAULT_PROFILE
         if target not in PROFILES:
             raise ValueError(f"Unknown Studio profile: {target}")
@@ -380,11 +440,14 @@ def native_session(request, *, on_log=None, audio=None):
     package = path.read_bytes() if path else b""
     if path and not package:
         raise ValueError("Empty game package")
+    development = development_header(package, *request.development) if request.development else None
     info = None
     if package:
         from arclet_compat import parse, summary
         parsed = parse(package)
         info = parsed.info()
+        if request.port and not development and "cloud-database" in info["permissions"]:
+            raise DevelopmentError("Choose Development for USB Cloud Database")
         if request.isolated:
             package = game_package(package, parsed)
         if on_log:
@@ -400,8 +463,13 @@ def native_session(request, *, on_log=None, audio=None):
             conn, proc = stack.enter_context(emulator(
                 emulator_binary(profile), request.headless, name, profile,
                 isolated=request.isolated, sd_card=request.sd_card, battery=battery, audio=audio))
-        prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log)
+        player = None
+        if development:
+            prefix, player = deploy(conn, proc, package, development=development)
+        else:
+            prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log)
         session = Session(conn, proc, prefix, name if proc else None, compatibility=info)
+        session.player = player
         try:
             yield session
         finally:

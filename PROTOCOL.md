@@ -45,7 +45,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
-| `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development launch is unavailable until verified builds are supported. |
+| `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database on Breadboard Mono via USB. |
 | `player.add`, `player.select`, `data.reset` | Local only, while idle. Select by integer `player`. Reset clears temporary host saves for all test players and the event log. Player 1 exists by default. Opening another project or closing Core discards temporary data. Physical console profiles and saves remain independent. |
 | `logs.list` | Up to 256 lifecycle and numeric profiling records for the current environment. No raw game output, serial logs or credential data. |
 
@@ -94,6 +94,46 @@ For Linux acceptance install matching CLI and Core source builds, install the
 project SDK, then run `python tests/inspector_smoke.py /path/to/beacon-step`.
 It copies the project, uses a disposable credential fixture and a loopback
 HTTP server, and checks success, denial, conflict, disconnect and cancellation.
+
+## Development Cloud Database
+
+Use a trusted Breadboard Mono with the Database USB protocol, Wi-Fi and a
+linked profile. Network needs migration 070 and the game Cloud Data routes.
+Use the same Network origin as the firmware for login, upload and grants.
+Install the USB extra for Core and close other serial monitors.
+
+1. Copy SDK 0.2.1 `database-demo` to an owned developer project. Set the
+   project ID, open it and run `project.build`. Upload that exact file
+   with `arclet upload build/my-game.arc` (replace my-game with your ID).
+   Rebuilding can change its digest. Enable Database in Development and
+   create a private `diagnostics` collection with owner read/create/update.
+2. Select Development, subscribe and use the port returned by `devices.list`.
+   Send each line separately and wait for its response.
+
+```json
+{"jsonrpc":"2.0","id":20,"method":"environment.set","params":{"name":"Development"}}
+{"jsonrpc":"2.0","id":21,"method":"inspector.subscribe","params":{"enabled":true}}
+{"jsonrpc":"2.0","id":22,"method":"devices.list"}
+{"jsonrpc":"2.0","id":23,"method":"session.start","params":{"target":"usb","port":"/dev/ttyUSB0"}}
+```
+
+3. Wait for `running`. Press A on Mono to read, write and verify the
+   document. Inspect `inspector.list` for the same operation, USB build
+   version, slot alias (slot zero is Player 1), status and payload sizes.
+   The first read may return 404 on an empty collection.
+4. Stop with HOME. Switch to a second linked profile. Verify denial, then
+   run `arclet cloud-data grant-player --project my-game --env development --player GardenTester`
+   with the real nickname. Repeat the launch and press A. Use
+   `revoke-player` with the same arguments while the game is open. Subsequent
+   requests and launches must fail. Disconnect Wi-Fi and verify failure.
+   Local data and the Testers and Store environments remain separate.
+
+Core checks project, version, signature envelope and USB capability before
+upload. Mono verifies the signature and the SHA-512 of the received package,
+then requests a Development lease using the active console profile. Core
+accepts only the matching project, version, digest and slot response.
+Credentials stay on Mono. Host and QEMU cannot start Development sessions.
+A launch failure emits `failed` and leaves Development selected.
 
 ## Local Cloud Database
 

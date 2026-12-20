@@ -235,8 +235,10 @@ class Core:
 
         def event(data):
             nonlocal request
+            if data["event"] == "running" and params.get("development"):
+                tags["player"] = data["player"]
             if data["event"] == "database.begin":
-                request = self.inspector.begin(tags, "host", "database", data["action"], params["version"])
+                request = self.inspector.begin(tags, params["target"], "database", data["action"], params["version"])
                 return
             if data["event"] == "database.end":
                 self.inspector.transfer(request, data["sent"], data["received"])
@@ -263,7 +265,7 @@ class Core:
             if request is not None:
                 self.inspector.finish(request, "failed")
             raise
-        return tags
+        return tags.copy()
 
     def sync(self, prefer=None, network=None):
         if not projects.provider():
@@ -275,7 +277,9 @@ class Core:
         return self.start("project.sync", prefer=prefer, network=network)
 
     def launch(self, target="host", display="mono", frames=0, profile=None, port=None):
-        self.local()  # No unverified session can claim Development.
+        development = self.environment == "Development"
+        if development and target != "usb":
+            raise ValueError("Development requires Breadboard Mono over USB")
         root = self.project()
         project = sdk.Project.open(root)
         if target == "host":
@@ -292,6 +296,8 @@ class Core:
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
+            if development != self.has_database(root):
+                raise ValueError("USB Cloud Database requires Development and a Cloud Database project")
             if profile is not None or port not in projects.devices()["ports"]:
                 raise ValueError("Choose a detected USB port")
         elif target == "qemu":
@@ -303,7 +309,8 @@ class Core:
         package = root / "build" / (project.id + ".arc")
         if not package.is_file():
             raise ValueError("Run project.build first")
-        return self.start("session.start", target=target, profile=profile, port=port, package=str(package))
+        return self.start("session.start", target=target, profile=profile, port=port, package=str(package),
+                          development=project.id if development else None, version=sdk.metadata(root).get("version"))
 
     def active(self, operation):
         if type(operation) is not int or not self.job or operation != self.job.number:
@@ -343,5 +350,5 @@ class Core:
 
     def info(self):
         return dict(version=version("arclet-studio-core"), protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
-                    developmentLaunch=False, usb=projects.devices()["usb"], media="mmap-v1",
+                    developmentLaunch=True, developmentTargets=["usb"], usb=projects.devices()["usb"], media="mmap-v1",
                     byteOrder=sys.byteorder, audioRate=22050)
