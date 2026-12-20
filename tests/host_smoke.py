@@ -21,6 +21,8 @@ def main():
                             sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=60)
         subprocess.run([sys.executable, Path(__file__).with_name("database_smoke.py").resolve(),
                         sdk / "sdk/examples/database-demo"], cwd=work, check=True, timeout=180)
+        subprocess.run([sys.executable, Path(__file__).with_name("storage_smoke.py").resolve(),
+                        sdk / "sdk/examples/files-demo"], cwd=work, check=True, timeout=180)
         for game, expected in (("beacon-step", "[sim] exit code 0 after 90 frames"),
                                ("online-race", "[sim] exit code 0 after 90 frames"),
                                ("database-demo", "no trusted Database transport"),

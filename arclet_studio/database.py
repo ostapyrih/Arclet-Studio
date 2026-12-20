@@ -1,4 +1,4 @@
-"""Local player-only Cloud Database. No account, endpoint or server authority."""
+"""Local player-only Cloud Database and Storage. No account, endpoint or server authority."""
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -70,7 +70,7 @@ def numeric(value, kind):
 
 
 class Policy:
-    def __init__(self, spec):
+    def __init__(self, spec, storage=False):
         require(isinstance(spec, dict) and set(spec) <= {"scope", "schema", "rules", "seed"})
         self.schema = spec.get("schema", 1)
         require(type(self.schema) is int and 0 < self.schema < 2**31)
@@ -83,9 +83,19 @@ class Policy:
         self.allowed = {action for action in ACTIONS if action in rules
                         and expression(rules[action], not self.shared, budget)}
         self.fields = None
+        self.max_bytes = LIMIT
         if "validate" not in rules:
             return
         validation = rules["validate"]
+        if storage:
+            require(isinstance(validation, dict) and set(validation) == {"file"})
+            file = validation["file"]
+            require(isinstance(file, dict) and set(file) <= {"maxBytes", "contentTypes"})
+            # MIME sniffing belongs to Network. Never accept a restricted type unchecked.
+            require(file.get("contentTypes", []) == [])
+            self.max_bytes = file["maxBytes"]
+            require(type(self.max_bytes) is int and self.max_bytes > 0)
+            return
         require(isinstance(validation, dict) and set(validation) == {"fields"})
         self.fields = validation["fields"]
         require(isinstance(self.fields, dict) and len(self.fields) <= 32)
@@ -123,11 +133,13 @@ class Policy:
                     require(len(value) <= field.get("maxLength", LIMIT))
 
 
-def configuration(root):
-    path = root / "studio/database.json"
+def configuration(root, service="database"):
+    storage = service == "storage"
+    demo = "files-demo" if storage else "database-demo"
+    path = root / "studio" / (service + ".json")
     if not path.exists() and not path.is_symlink():
-        if json.loads((root / "game.json").read_bytes()).get("id") == "database-demo":
-            path = Path(__file__).with_name("database-demo.json")
+        if json.loads((root / "game.json").read_bytes()).get("id") == demo:
+            path = Path(__file__).with_name(demo + ".json")
         else:
             return {}
     else:
@@ -149,9 +161,11 @@ def configuration(root):
                     rules = source.read(8193)
                 require(len(rules) <= 8192)
                 cfg["rules"] = decode(rules)
-            policy = Policy(cfg)
+            policy = Policy(cfg, storage)
             seeds = cfg.get("seed", [])
             require(isinstance(seeds, list) and len(seeds) <= 1024)
+            if storage:
+                require(not seeds)
             seen = set()
             counts = {}
             for item in seeds:
@@ -165,12 +179,13 @@ def configuration(root):
                 require(len(canonical(item["document"]).encode()) <= LIMIT)
         return collections
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ArithmeticError):
-        raise ValueError("Invalid studio/database.json") from None
+        raise ValueError(f"Invalid studio/{service}.json") from None
 
 
 class Database:
-    def __init__(self, path, collections):
-        self.policies = {name: Policy(spec) for name, spec in collections.items()}
+    def __init__(self, path, collections, *, storage=False):
+        self.storage = storage
+        self.policies = {name: Policy(spec, storage) for name, spec in collections.items()}
         self.db = sqlite3.connect(path)
         with self.db:
             self.db.execute("""CREATE TABLE IF NOT EXISTS docs(
@@ -193,7 +208,9 @@ class Database:
             require(action in ("get", "put", "delete") and len(data) <= LIMIT)
             require(type(schema) is int and type(revision) is int and 0 <= revision < 2**63)
             require((schema == revision == 0) if action == "get" else 0 < schema < 2**31)
-            if action == "put":
+            if self.storage and action == "put":
+                require(isinstance(data, bytes) and data)
+            elif action == "put":
                 doc = decode(data)
                 require(isinstance(doc, dict))
                 data = canonical(doc).encode()
@@ -215,7 +232,10 @@ class Database:
                 if action == "get":
                     return (200, *row) if row else (404, 0, 0, b"")
                 if action == "put":
-                    policy.validate(doc)
+                    if self.storage:
+                        require(len(data) <= policy.max_bytes)
+                    else:
+                        policy.validate(doc)
                 if schema != policy.schema or revision != (row[1] if row else 0) or (not row and action == "delete"):
                     return 409, 0, 0, b""
                 if row:
@@ -225,7 +245,8 @@ class Database:
                 if not row:
                     total, own = self.db.execute("SELECT count(*),sum(owner=?) FROM docs WHERE name=?",
                                                  (owner, name)).fetchone()
-                    if total >= 1024 or (owner and (own or 0) >= 256):
+                    collection_limit, owner_limit = (64, 8) if self.storage else (1024, 256)
+                    if total >= collection_limit or (owner and (own or 0) >= owner_limit):
                         return 429, 0, 0, b""
                 return 204, schema, self.insert(*args, data), b""
         except (ValueError, TypeError, RecursionError, ArithmeticError):

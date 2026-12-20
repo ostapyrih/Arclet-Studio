@@ -14,6 +14,7 @@ static uint8_t body[ARC_DATABASE_MAX_JSON];
 static uint32_t offset, remaining;
 enum Phase { Idle, Upload, Queued, Waiting, Reading };
 static Phase phase;
+static bool files;
 
 inline bool connect(const char *path) {
   slot = reinterpret_cast<uint8_t *>(host::mapMedia(path, kBody + sizeof body));
@@ -29,6 +30,7 @@ inline void submit() {
   if (state() == 1) return;
   slot[1] = 0;
   slot[2] = request.method;
+  slot[3] = files;
   memcpy(slot + 4, &request.schema, 4);
   memcpy(slot + 8, &request.revision, 8);
   memcpy(slot + 16, &request.length, 2);
@@ -40,14 +42,18 @@ inline void submit() {
 }
 
 inline int32_t service(int32_t op, uint32_t arg, ArcLocal *msg) {
+  const bool storage = op >= ARC_OP_FILES_BEGIN && op <= ARC_OP_FILES_CANCEL;
+  if (storage) op = ARC_OP_DATABASE_BEGIN + (op - ARC_OP_FILES_BEGIN);
+  if (phase != Idle && files != storage && op != ARC_OP_DATABASE_BEGIN) return ARC_DATABASE_INVALID;
   if (op == ARC_OP_DATABASE_BEGIN) {
     if (phase != Idle) return ARC_DATABASE_BUSY;
     if (msg->size != sizeof request) return ARC_DATABASE_INVALID;
     memcpy(&request, msg->data, sizeof request);
     if (request.reserved || !memchr(request.collection, 0, 49) || !memchr(request.key, 0, 49) ||
         request.method < ARC_DATABASE_GET || request.method > ARC_DATABASE_DELETE ||
-        (request.method == ARC_DATABASE_PUT ? request.length < 2 || request.length > sizeof body
+        (request.method == ARC_DATABASE_PUT ? request.length < (storage ? 1 : 2) || request.length > sizeof body
                                             : request.length != 0)) return ARC_DATABASE_INVALID;
+    files = storage;
     offset = 0;
     if (request.length) phase = Upload;
     else submit();

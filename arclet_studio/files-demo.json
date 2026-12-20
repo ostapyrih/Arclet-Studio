@@ -1,0 +1,11 @@
+{
+  "collections": {
+    "diagnostics": {
+      "scope": "private",
+      "rules": {
+        "version": 1, "read": "isOwner", "create": "isOwner", "update": "isOwner", "delete": "isOwner",
+        "validate": {"file": {"maxBytes": 4096}}
+      }
+    }
+  }
+}

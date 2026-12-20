@@ -226,7 +226,11 @@ class DevelopmentError(ValueError):
     """Fixed diagnostics safe to forward to Studio."""
 
 
-def development_header(package, project, version):
+def development_header(package, project, version, service="database"):
+    if service not in ("database", "storage"):
+        raise DevelopmentError("Unsupported Development service")
+    storage = service == "storage"
+    permission = "cloud-files" if storage else "cloud-database"
     from arclet_compat import parse
     from arclet_sdk import home
     try:
@@ -237,24 +241,25 @@ def development_header(package, project, version):
         raise DevelopmentError("Build a signed Development package with this SDK first") from exc
     tail = package[parsed.body_end:]
     if (info["kind"] != "game" or info["id"] != project or "mono" not in info["panels"]
-            or "esp32" not in info["arch"] or "cloud-database" not in info["permissions"]
+            or "esp32" not in info["arch"] or permission not in info["permissions"]
             or ".".join(map(str, info["version"])) != version
             or len(tail) != 72 or tail[:4] != b"ARSG" or not re.fullmatch("[a-f0-9]{64}", key)
             or tail[4:8].hex() != key[:8]):
         raise DevelopmentError("Expected this project's signed Mono Development build")
     major, minor, patch = info["version"]
     digest = hashlib.sha512(package).hexdigest()
-    header = f"V{len(package)} {key} {digest}\n".encode()
-    proof = f"verified {project} {(major << 16) | (minor << 8) | patch} {digest} ".encode()
+    header = f"{'Z' if storage else 'V'}{len(package)} {key} {digest}\n".encode()
+    proof = f"verified{'-files' if storage else ''} {project} {(major << 16) | (minor << 8) | patch} {digest} ".encode()
     return header, proof
 
 
 def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None):
     supported = False
+    capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
 
     def greeting(line):
         nonlocal supported
-        if line == "[dev] database-v1":
+        if line == capability:
             supported = True
         if on_log:
             on_log(line)
@@ -397,7 +402,7 @@ class NativeRequest:
     headless: bool = True
     sd_card: Path | None = None
     battery: int | None = None
-    development: tuple[str, str] | None = None
+    development: tuple[str, str, str] | None = None
 
     def validate(self):
         if self.development and (not self.port or not self.game or self.installed or self.profile):
@@ -446,8 +451,8 @@ def native_session(request, *, on_log=None, audio=None):
         from arclet_compat import parse, summary
         parsed = parse(package)
         info = parsed.info()
-        if request.port and not development and "cloud-database" in info["permissions"]:
-            raise DevelopmentError("Choose Development for USB Cloud Database")
+        if request.port and not development and {"cloud-database", "cloud-files"}.intersection(info["permissions"]):
+            raise DevelopmentError("Choose Development for USB Cloud Data")
         if request.isolated:
             package = game_package(package, parsed)
         if on_log:

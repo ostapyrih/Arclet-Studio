@@ -1,6 +1,7 @@
 """One trusted local Studio workspace, with one active operation at a time."""
 from collections import deque
 from contextlib import closing
+import base64
 import hashlib
 import json
 from importlib.metadata import version
@@ -142,7 +143,7 @@ class Core:
         if self.root != root:
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
-            self.players, self.player = [1, 2] if self.has_database(root) else [1], 1
+            self.players, self.player = [1, 2] if self.services(root) else [1], 1
             self.logs.clear()
             self.inspector.clear()
         self.root = root
@@ -174,49 +175,64 @@ class Core:
         return self.state()
 
     @staticmethod
-    def has_database(root):
+    def services(root):
+        enabled = set()
         meta = sdk.metadata(root)
         for group in ("requires", "uses"):
             options = meta.get(group)
             if isinstance(options, dict) and isinstance(options.get("features"), list):
                 if "cloud-database" in options["features"]:
-                    return True
-        return False
+                    enabled.add("database")
+                if "cloud-files" in options["features"]:
+                    enabled.add("storage")
+        return enabled
 
-    def database_path(self):
+    def database_path(self, service="database"):
         root = self.project()
         digest = hashlib.sha256(str(root).encode() + b"\0" + projects.describe(root)["id"].encode())
-        return Path(self.databases.name) / (digest.hexdigest() + ".sqlite")
+        return Path(self.databases.name) / (digest.hexdigest() + "-" + service + ".sqlite")
 
     def database_request(self, action, collection, key, schema=0, revision=0, document=""):
+        if not isinstance(document, str):
+            raise ValueError("Expected JSON text")
+        return self.cloud_request("database", action, collection, key, schema, revision, document.encode())
+
+    def storage_request(self, action, collection, key, schema=0, revision=0, data=""):
+        if not isinstance(data, str):
+            raise ValueError("Expected base64 file data")
+        return self.cloud_request("storage", action, collection, key, schema, revision,
+                                  base64.b64decode(data, validate=True))
+
+    def cloud_request(self, service, action, collection, key, schema, revision, data):
         self.local()
         self.idle()
         root = self.project()
-        if not self.has_database(root) or action not in ("get", "put", "delete"):
-            raise ValueError("Expected a Local Cloud Database project and action")
-        if not isinstance(document, str):
-            raise ValueError("Expected JSON text")
-        data = document.encode()
+        if service not in self.services(root) or action not in ("get", "put", "delete"):
+            raise ValueError("Expected a declared Local service and action")
+        storage = service == "storage"
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.player)
-        database = Database(self.database_path(), configuration(root))
+        database = Database(self.database_path(service), configuration(root, service), storage=storage)
         with closing(database.db):
-            ident = self.inspector.begin(tags, "host", "database", action, sdk.metadata(root).get("version"))
-            if len(data) > LIMIT:
+            ident = self.inspector.begin(tags, "host", service, action, sdk.metadata(root).get("version"))
+            if len(data) > LIMIT or (storage and action == "put" and not data):
                 status, schema, revision, body = -98, 0, 0, b""
             else:
                 status, schema, revision, body = database.request(
                     self.player, action, collection, key, schema, revision, data)
             self.inspector.transfer(ident, len(data), len(body))
             self.inspector.finish(ident, status)
-            return dict(code=status, schema=schema, revision=revision, document=body.decode())
+            payload = {"data": base64.b64encode(body).decode("ascii")} if storage else {"document": body.decode()}
+            return dict(code=status, schema=schema, revision=revision, **payload)
 
     def reset(self):
         self.local()
         self.idle()
-        if self.root and self.has_database(self.root):
-            configuration(self.root)
-            self.database_path().unlink(missing_ok=True)
+        if self.root:
+            for service in self.services(self.root):
+                configuration(self.root, service)
+            for service in ("database", "storage"):
+                self.database_path(service).unlink(missing_ok=True)
         self.data.cleanup()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.logs.clear()
@@ -237,10 +253,10 @@ class Core:
             nonlocal request
             if data["event"] == "running" and params.get("development"):
                 tags["player"] = data["player"]
-            if data["event"] == "database.begin":
-                request = self.inspector.begin(tags, params["target"], "database", data["action"], params["version"])
+            if data["event"] in ("database.begin", "storage.begin"):
+                request = self.inspector.begin(tags, params["target"], data["event"].split(".")[0], data["action"], params["version"])
                 return
-            if data["event"] == "database.end":
+            if data["event"] in ("database.end", "storage.end"):
                 self.inspector.transfer(request, data["sent"], data["received"])
                 self.inspector.finish(request, data["code"])
                 request = None
@@ -276,8 +292,10 @@ class Core:
             raise ValueError("Specify the Development server explicitly")
         return self.start("project.sync", prefer=prefer, network=network)
 
-    def launch(self, target="host", display="mono", frames=0, profile=None, port=None):
+    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None):
         development = self.environment == "Development"
+        if not development and service is not None:
+            raise ValueError("Service selection requires Development")
         if development and target != "usb":
             raise ValueError("Development requires Breadboard Mono over USB")
         root = self.project()
@@ -288,16 +306,22 @@ class Core:
             saves = Path(self.data.name) / str(self.player) / project.id
             saves.mkdir(parents=True, exist_ok=True)
             options = {}
-            if self.has_database(root):
-                configuration(root)
-                options = dict(database=str(self.database_path()), player=self.player,
-                               version=sdk.metadata(root).get("version"))
+            for name in self.services(root):
+                configuration(root, name)
+                options[name] = str(self.database_path(name))
+                options.update(player=self.player, version=sdk.metadata(root).get("version"))
             return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves), **options)
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
-            if development != self.has_database(root):
-                raise ValueError("USB Cloud Database requires Development and a Cloud Database project")
+            enabled = self.services(root)
+            if development:
+                if service is None and len(enabled) == 1:
+                    service = next(iter(enabled))
+                if not isinstance(service, str) or service not in enabled:
+                    raise ValueError("Select one declared Development service (database or storage)")
+            elif enabled:
+                raise ValueError("Choose Development for USB Cloud Data")
             if profile is not None or port not in projects.devices()["ports"]:
                 raise ValueError("Choose a detected USB port")
         elif target == "qemu":
@@ -310,7 +334,7 @@ class Core:
         if not package.is_file():
             raise ValueError("Run project.build first")
         return self.start("session.start", target=target, profile=profile, port=port, package=str(package),
-                          development=project.id if development else None, version=sdk.metadata(root).get("version"))
+                          development=project.id if development else None, service=service, version=sdk.metadata(root).get("version"))
 
     def active(self, operation):
         if type(operation) is not int or not self.job or operation != self.job.number:
@@ -344,7 +368,7 @@ class Core:
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
             "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,
             "inspector.export": self.inspector.export,
-            "database.request": self.database_request,
+            "database.request": self.database_request, "storage.request": self.storage_request,
             "data.reset": self.reset, "logs.list": self.log_list,
         }
 

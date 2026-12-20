@@ -102,7 +102,7 @@ class Inspector:
                 return
             record, start = item
             source, status, reason = outcome(code)
-            if source == "server" and record["environment"] == "Local" and record["service"] == "database":
+            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage"):
                 source = "local"
             record.update(phase="finished", durationUs=(monotonic_ns() - start) // 1000,
                           source=source, code=status, ok=reason is None, reason=reason)

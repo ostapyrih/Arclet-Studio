@@ -45,7 +45,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
-| `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database on Breadboard Mono via USB. |
+| `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
 | `player.add`, `player.select`, `data.reset` | Local only, while idle. Select by integer `player`. Reset clears temporary host saves for all test players and the event log. Player 1 exists by default. Opening another project or closing Core discards temporary data. Physical console profiles and saves remain independent. |
 | `logs.list` | Up to 256 lifecycle and numeric profiling records for the current environment. No raw game output, serial logs or credential data. |
 
@@ -134,6 +134,48 @@ then requests a Development lease using the active console profile. Core
 accepts only the matching project, version, digest and slot response.
 Credentials stay on Mono. Host and QEMU cannot start Development sessions.
 A launch failure emits `failed` and leaves Development selected.
+
+## Cloud Storage
+
+Declare `cloud-files` in `requires.features` or `uses.features`. For an
+offline run, open SDK `files-demo` in Local, start the host session and press
+A. Core gives each player a private `diagnostics` collection. The first run
+reads a missing file (404), writes it (204) and reads the bytes back (200).
+Press B during a transfer to cancel. A write already committed can survive
+cancellation. Repeat as Player 2. Filter the inspector by `service: "storage"`.
+It records raw byte counts and status without file names or content.
+
+Other projects use `studio/storage.json` with the same collection layout
+as [the bundled example](arclet_studio/files-demo.json). Database and Files
+have separate rules, revisions and data. Local accepts private or shared
+collections, access expressions and `validate.file.maxBytes`. MIME restrictions
+and file seeds are rejected. Only Network performs content inspection.
+The native SDK supports 1–4096 bytes per file. Local allows 8 personal
+files per player per collection and 64 items per collection.
+
+`storage.request` is a Local-only diagnostic for an idle project. Use
+`action` (`get`, `put`, `delete`), `collection` and `key`. Include `schema`
+and `revision` for writes and deletes. Revision 0 creates a file. Use
+the returned revision for updates and deletes. Only `put` takes `data`
+(base64). The response contains `code`, `schema`, `revision` and `data`.
+`data.reset` clears both local services.
+
+```json
+{"jsonrpc":"2.0","id":30,"method":"storage.request","params":{"action":"put","collection":"diagnostics","key":"check","schema":1,"revision":0,"data":"AP8="}}
+{"jsonrpc":"2.0","id":31,"method":"storage.request","params":{"action":"get","collection":"diagnostics","key":"check"}}
+```
+
+For Development, use the [USB flow](#development-cloud-database) with
+`files-demo`, a linked project owner and firmware advertising `files-v1`.
+Enable Files and allow the project to read and write a private `diagnostics`
+collection in Development. Network must have its Files scanner configured.
+Select `service: "storage"` in `session.start`. A project with both services
+must select either `database` or `storage` for each USB launch. A Database
+player grant gives no access to Files.
+
+Run `python tests/storage_smoke.py /path/to/files-demo` with Core installed
+to check the original demo and an isolated copy with a 4096-byte binary
+round trip, cancellation, oversize rejection, deletion and a final 404.
 
 ## Local Cloud Database
 

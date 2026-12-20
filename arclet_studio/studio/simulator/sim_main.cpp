@@ -672,13 +672,14 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
-  std::string mediaPath, databasePath;
+  std::string mediaPath, databasePath, storagePath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
     if (a == "--display") O.color = next() == "color";
     else if (a == "--window") O.window = true;
     else if (a == "--realtime") O.realtime = true;
+    else if (a == "--studio-storage") storagePath = next();
     else if (a == "--studio-database") databasePath = next();
     else if (a == "--studio-media") mediaPath = next();
     else if (a == "--frames") O.frames = atoi(next().c_str());
@@ -724,9 +725,10 @@ int main(int argc, char **argv) {
 #endif
 
   engine::Platform p = {};
-  if (!databasePath.empty()) {
-    if (!media || !studio_db::connect(databasePath.c_str())) return 2;
-    p.database = studio_db::service;
+  if (!databasePath.empty() || !storagePath.empty()) {
+    if (!media || !studio_db::connect((databasePath.empty() ? storagePath : databasePath).c_str())) return 2;
+    if (!databasePath.empty()) p.database = studio_db::service;
+    if (!storagePath.empty()) p.files = studio_db::service;
   }
 #ifdef ARCLET_LOCAL_GAME
   extern int32_t simLocal(int32_t, uint32_t, ArcLocal *);

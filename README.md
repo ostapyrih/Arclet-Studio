@@ -44,7 +44,7 @@ in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.0
 to rebuild it. A game with the `3d` feature runs with the SDK's software 3D driver linked
 in, the one a console loads next to it.
 The `online` action also runs matchmaking and Runtime instances without a console.
-Studio host sessions can use [Local Cloud Database](PROTOCOL.md#local-cloud-database) offline. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
+Studio host sessions can use [Cloud Database](PROTOCOL.md#local-cloud-database) and [Cloud Storage](PROTOCOL.md#cloud-storage) offline. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
 

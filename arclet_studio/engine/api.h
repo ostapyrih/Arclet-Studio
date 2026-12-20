@@ -53,6 +53,7 @@ struct Platform {
   void (*critical_game_call)(bool entering);
   int32_t (*achievement)(const char *code, const char *title, uint32_t goal, uint32_t progress);
   // The kernel's service calls (service_ops.h); NULL = none on this platform.
+  int32_t (*files)(int32_t operation, uint32_t argument, ArcLocal *info);
   int32_t (*database)(int32_t operation, uint32_t argument, ArcLocal *info);
   int32_t (*service)(int32_t operation, uint32_t argument, ArcLocal *info);
   int32_t (*named_save_read)(const char *, uint32_t, void *, uint32_t);

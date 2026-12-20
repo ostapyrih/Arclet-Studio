@@ -49,11 +49,13 @@ def host(params, emit):
 
 def native(params, emit):
     dev = params.get("development")
+    service = params.get("service") or "database"
+    prefix = "[studio-files] " if service == "storage" else "[studio-db] "
     if dev and params["target"] != "usb":
         raise ValueError("Invalid Development target")
     pending = None
     request = NativeRequest(Path(params["package"]), profile=params.get("profile"),
-                            port=params.get("port"), development=(dev, params["version"]) if dev else None,
+                            port=params.get("port"), development=(dev, params["version"], service) if dev else None,
                             isolated=params["target"] == "qemu")
     with native_session(request) as game:
         emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}))
@@ -64,16 +66,17 @@ def native(params, emit):
                     break
                 game.send_input(key)
             line = game.poll()
-            if dev and line.startswith("[studio-db] "):
-                begin = re.fullmatch(r"\[studio-db\] begin ([123]) ([0-9]{1,4})", line)
-                end = re.fullmatch(r"\[studio-db\] end (-?[0-9]{1,3}) ([0-9]{1,4})", line)
+            if dev and line.startswith(prefix):
+                line = line[len(prefix):]
+                begin = re.fullmatch(r"begin ([123]) ([0-9]{1,4})", line)
+                end = re.fullmatch(r"end (-?[0-9]{1,3}) ([0-9]{1,4})", line)
                 if begin and int(begin[2]) <= 4096 and pending is None:
                     pending = int(begin[2])
-                    emit("database.begin", action=("get", "put", "delete")[int(begin[1]) - 1])
+                    emit(service + ".begin", action=("get", "put", "delete")[int(begin[1]) - 1])
                 elif end and pending is not None and int(end[2]) <= 4096:
                     code = int(end[1])
                     if 200 <= code <= 599 or -100 <= code <= -94:
-                        emit("database.end", code=code, sent=pending, received=int(end[2]))
+                        emit(service + ".end", code=code, sent=pending, received=int(end[2]))
                         pending = None
             if line.startswith("[profile] "):
                 # Only numeric telemetry, never arbitrary game or UART output.
