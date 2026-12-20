@@ -1,8 +1,6 @@
 """Check the exact native artifact without signing, flashing or contacting Store."""
-import contextlib
 import hashlib
-import io
-import json
+import tempfile
 import os
 from pathlib import Path
 from unittest import TestCase
@@ -26,16 +24,15 @@ class SDK016(TestCase):
                 session_action(retired)
         self.assertEqual([session_action(n) for n in (24,25,26)], ["queueJoin","queuePoll","queueCancel"])
 
-    def test_inspect(self):
+    def test_reject_legacy_package(self):
         file = os.environ.get("ARCLET_STORE_SDK016_FIXTURE")
-        if not file:
-            self.skipTest("requires isolated CLI-built SDK 0.1.6 package")
-        self.assertEqual(hashlib.sha512(Path(file).read_bytes()).hexdigest(),
-                         os.environ["ARCLET_STORE_SDK016_FIXTURE_SHA512"])
-        out=io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(command("inspect", [file, "--json"]),0)
-        data = json.loads(out.getvalue())
-        self.assertEqual(data["sdk"],"0.1.6")
-        self.assertEqual(data["os_floor"],"0.1.43")
-        self.assertIn("cloud-database",data["requires"]["features"])
+        if file:
+            self.assertEqual(hashlib.sha512(Path(file).read_bytes()).hexdigest(),
+                             os.environ["ARCLET_STORE_SDK016_FIXTURE_SHA512"])
+        else:
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            file = Path(folder.name) / "legacy.arc"
+            file.write_bytes(b"ACL0" + bytes(280))
+        with self.assertRaisesRegex(ValueError, "rebuild.*SDK 0.2"):
+            command("inspect", [str(file), "--json"])

@@ -633,8 +633,8 @@ const ArcInterface *tableOf(uint32_t id) {
     case ARC_IF_NET: return P.net_status ? &kNet.hdr : nullptr;
     case ARC_IF_LOCAL: return P.service ? &kLocal.hdr : nullptr;
     case ARC_IF_ONLINE: return P.service ? &kOnline.hdr : nullptr;
-    case ARC_IF_DATABASE: return P.service ? &kDatabase.hdr : nullptr;
-    case ARC_IF_FILES: return P.service ? &kFiles.hdr : nullptr;
+    case ARC_IF_DATABASE: return nullptr;  // Host has no Cloud Data transport yet.
+    case ARC_IF_FILES: return nullptr;
     case ARC_IF_ACHIEVEMENTS: return &kAchievements.hdr;
     case ARC_IF_R3D: return &kR3d.hdr;
     case ARC_IF_SYSTEM: return P.system_app ? P.system_app() : nullptr;

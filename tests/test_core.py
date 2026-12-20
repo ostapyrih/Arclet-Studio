@@ -1,5 +1,5 @@
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from arclet_studio.run import Session, deploy, test_package as validate_package
 
@@ -28,9 +28,34 @@ class NativeTransportTest(TestCase):
         with self.assertRaises(ValueError):
             validate_package(b"ACL0")
 
+    def test_native_package(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from arclet_studio import NativeRequest, native_session
+
+        with TemporaryDirectory() as work, patch("arclet_compat.parse", autospec=True) as parse, \
+                patch("arclet_studio.run.emulator_binary"), patch("arclet_studio.run.emulator") as emulator, \
+                patch("arclet_studio.run.deploy") as upload:
+            path = Path(work) / "game.arc"
+            path.write_bytes(b"body-signature")
+            parsed = parse.return_value
+            parsed.manifest = {"kind": "game"}
+            parsed.body_end = 4
+            emulator.return_value.__enter__.return_value = Mock(), Mock()
+            for isolated, payload in ((False, path.read_bytes()), (True, b"body")):
+                with native_session(NativeRequest(path, isolated=isolated)) as session:
+                    self.assertEqual(session.compatibility, parsed.info.return_value)
+                    self.assertEqual(upload.call_args.args[2], payload)
+            emulator.reset_mock()
+            for kind in ("system", "driver"):
+                parsed.manifest = {"kind": kind}
+                with self.assertRaisesRegex(ValueError, "ordinary game"):
+                    with native_session(NativeRequest(path, isolated=True)):
+                        self.fail("unexpected launch")
+            emulator.assert_not_called()
+
     def test_native_session_is_the_owner_of_transport(self):
         from contextlib import contextmanager
-        from unittest.mock import patch
         from arclet_studio import NativeRequest, native_session
         conn = Mock()
         proc = Mock()

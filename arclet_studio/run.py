@@ -322,13 +322,19 @@ def play(session, resolve, profile=None):
             raise
 
 
+def game_package(package, parsed):
+    if parsed.manifest["kind"] != "game":
+        raise ValueError("Isolated simulation requires an ordinary game package")
+    return package[:parsed.body_end]
+
+
 def test_package(package):
     # Studio's developer firmware can load an unsigned ordinary game. Only
     # remove the signing envelope; leave all tested code and metadata intact.
     if len(package) < 284:
         raise ValueError("Expected an Arclet game package")
     from arclet_compat import parse
-    return package[:parse(package).body_end]
+    return game_package(package, parse(package))
 
 
 @dataclass(frozen=True)
@@ -386,10 +392,10 @@ def native_session(request, *, on_log=None, audio=None):
     info = None
     if package:
         from arclet_compat import parse, summary
-        parsed = parse(package, allow_system=not request.isolated)
-        info = parsed.compatibility
+        parsed = parse(package)
+        info = parsed.info()
         if request.isolated:
-            package = package[:parsed.body_end]
+            package = game_package(package, parsed)
         if on_log:
             on_log(summary(info))
     with ExitStack() as stack:

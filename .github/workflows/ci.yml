@@ -17,9 +17,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . https://github.com/ostapyrih/Arclet-SDK/releases/download/v0.1.12/arclet_sdk_manager-0.1.12-py3-none-any.whl
+      - run: python -m pip install . https://github.com/ostapyrih/Arclet-SDK/releases/download/v0.2.0/arclet_sdk_manager-0.2.0-py3-none-any.whl
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
+      - uses: actions/checkout@v4
+        with:
+          repository: ostapyrih/Arclet-SDK
+          ref: 08ee4f4c5235947f767f17c0de7c7bda971de200
+          path: sdk-source
+          persist-credentials: false
+      - name: Run SDK 0.2.0 host demos
+        run: ARCLET_SDK_SOURCE="$GITHUB_WORKSPACE/sdk-source" python tests/host_smoke.py
       - name: Install pinned release build tools
         run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
       - name: Build release candidate without publishing

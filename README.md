@@ -20,7 +20,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.1.11 --from ./Arclet-SDK
+arclet sdk install 0.2.0 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -28,9 +28,9 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The CLI is used here only to install the SDK; Core does not depend on it.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. The host engine runs the native game ABI 0.3 of SDK 0.1.11 and later
+in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.0
 (the frame API of PLAN §2.7: images and fonts by number, game surfaces, effects and
-`gfx_pick`, and 3D through `r3d_*`); a game pinned to an older SDK is refused with a message
+`gfx_pick`, and 3D through `r3d_*`); a game pinned to an incompatible ABI is refused with a message
 to rebuild it. A game with the `3d` feature runs with the SDK's software 3D driver linked
 in, the one a console loads next to it.
 The `online` action also runs matchmaking and Runtime instances without a console.
@@ -44,15 +44,18 @@ uses the same SDK, signing configuration and output directory.
 from arclet_studio import build_info, simulation
 import subprocess
 
-package, compatibility = build_info("jumper")  # report is None for legacy .arc
+package, compatibility = build_info("jumper")
 with simulation("jumper") as executable:
     subprocess.run([executable, "--frames", "60"], check=True)
 ```
 
 `arclet-studio inspect build/jumper.arc --json` reads the same build report
 as the CLI, without running the game. It contains SDK, minimum Arclet OS,
-ABI and declared hardware capability requirements. Legacy packages still
-run locally, with no inferred minimum.
+ABI and declared hardware capability requirements. Rebuild pre-release
+packages with SDK 0.2.0 before running them.
+
+The host simulator reports Cloud Database and Cloud Files as unavailable
+until a trusted transport is connected. Local multiplayer does not enable them.
 
 The host simulation executable and resources live only for the context lifetime.
 The engine implementation is a pinned host source snapshot; the ABI, assets,

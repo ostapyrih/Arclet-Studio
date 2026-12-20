@@ -223,7 +223,6 @@ const ArcCaps *pCaps() {
   c = ArcCaps{};
   c.size = sizeof c;
   if (mode && !strcmp(mode, "online")) c.services |= ARC_SERVICE_ARCLET_NETWORK;
-  c.services |= ARC_SERVICE_CLOUD_DATABASE | ARC_SERVICE_CLOUD_FILES;
   c.audio = 4;
   c.arch = 0x7F;  // host
   const auto memory = game_memory.stats();

@@ -24,16 +24,26 @@ def build_info(directory, **options):
     return package, inspect(package)
 
 
-# The game ABI of the host engine in arclet_studio/engine. Until 1.0 each ABI
-# minor changes the SystemApi table, so only games built for it can run.
-ENGINE_ABI = (0, 3)
+# Match the pinned engine snapshot, independently of the SDK manager version.
+ENGINE_ABI = (1, 0)
 
 
 def game_abi(sdk):
-    """The ABI of an installed SDK, read from its system_api.h."""
+    """Read the native ABI declared by the selected SDK."""
     import re
-    text = (Path(sdk) / "engine/include/arclet/system_api.h").read_text(encoding="utf-8")
-    return tuple(int(re.search(rf"#define ARCLET_ABI_{part} (\d+)", text)[1]) for part in ("MAJOR", "MINOR"))
+    header = Path(sdk) / "engine/include/arclet/abi.h"
+    try:
+        text = header.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"Cannot read {header}. Pin SDK 0.2.0 in game.json and install it.") from exc
+
+    def component(part):
+        values = re.findall(rf"^[ \t]*#[ \t]*define[ \t]+ARC_ABI_{part}[ \t]+([0-9]+)[ \t]*(?://.*)?$", text, re.M)
+        if len(values) != 1:
+            raise ValueError(f"Missing or ambiguous ARC_ABI_{part} in {header}")
+        return int(values[0])
+
+    return component("MAJOR"), component("MINOR")
 
 
 @contextmanager
@@ -44,7 +54,7 @@ def simulation(directory):
     abi = game_abi(project.sdk)
     if abi != ENGINE_ABI:
         raise ValueError(f"This Studio runs games for ABI {ENGINE_ABI[0]}.{ENGINE_ABI[1]}; the game's SDK "
-                         f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.1.11 or newer in game.json and rebuild.")
+                         f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.2.0 in game.json and rebuild.")
     with TemporaryDirectory(prefix="arclet-sim-") as tmp:
         subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
