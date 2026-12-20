@@ -10,7 +10,8 @@ Do not expose stdio to untrusted clients or forward it directly to the web.
 Send one UTF-8 JSON-RPC 2.0 object or batch per line. Continuously drain stdout.
 Only protocol messages appear on stdout. Server diagnostics belong on stderr.
 Omit the ID for notifications. Use distinct integer or string IDs for requests.
-Read `core.info` first. Require the same protocol major, ignore unfamiliar
+Read `core.info` first. Read the installed Core package version from `version` (optional before 0.2.3).
+Check [Desktop compatibility](desktop/compatibility.json), ignore unfamiliar
 fields and check advertised capabilities before using optional operations.
 
 ```jsonl

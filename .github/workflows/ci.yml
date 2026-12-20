@@ -20,6 +20,12 @@ jobs:
       - run: python -m pip install . https://github.com/ostapyrih/Arclet-SDK/releases/download/v0.2.0/arclet_sdk_manager-0.2.0-py3-none-any.whl
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
+      - uses: actions/checkout@v4
+        with:
+          ref: 27be03c725cdaccaefd7d2264739e1a627206b57
+          path: previous-core
+          persist-credentials: false
+      - run: python tests/compatibility_smoke.py previous-core
       - name: Install pinned release build tools
         run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
       - name: Build release candidate without publishing

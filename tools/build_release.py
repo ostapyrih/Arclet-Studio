@@ -56,10 +56,11 @@ def build_release(destination):
                        cwd=source, env=env, check=True)
         # Preserve the host source export's baseline; the Python manager can
         # inspect and build newer, separately pinned game SDKs.
+        compatibility.update(json.loads((source / "desktop/compatibility.json").read_bytes()))
         compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.0",
                              arclet_abi="1.0", os_source_layout=1)
         files = sorted(stage.iterdir())
-        entries = {p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "size": p.stat().st_size}
+        entries = {p.name: {"os": "any", "arch": "any", "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "size": p.stat().st_size}
                    for p in files}
         (stage / "release.json").write_text(json.dumps({
             "schema": 1, "component": COMPONENT, "release_version": version,

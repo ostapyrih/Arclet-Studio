@@ -1,15 +1,30 @@
 # Arclet Studio UI
 
-A Linux Flutter desktop prototype for Studio Core protocol 1.0. This viewer
+A Windows and Linux Flutter desktop prototype for Studio Core protocol 1.0. This viewer
 opens a trusted game directory, selects the host display, starts or stops
 the simulator, sends input and plots frame intervals. Core owns the project,
 SDK, simulation process, saves and session lifecycle. The viewer reads
-double-buffered RGB565 frames through a small Linux FFI adapter. It does
+double-buffered RGB565 frames through a small native FFI adapter. It does
 not play audio or implement the future service inspector.
 
 ![Studio running Beacon Step](docs/studio-linux.png)
 
-## Run
+## Windows x64 preview
+
+Open a successful [Portable Studio run](https://github.com/ostapyrih/Arclet-Studio/actions/workflows/portable.yml)
+and download **ArcletStudio-Windows-x64-preview** while signed into GitHub.
+Extract the entire ZIP into a writable folder and run **ArcletStudio.exe**.
+Keep the DLLs, data and core directories together. The preview is unsigned.
+The Microsoft Visual C++ x64 runtime may be needed on a clean Windows system.
+Use `ArcletStudio.exe --smoke-core` to check the embedded Core and native frame
+reader without a game. The process exits with code zero on success.
+
+The preview includes its own Python and SDK manager. Running games still
+requires a trusted project, its pinned SDK, and a host C++ compiler with zlib
+on PATH (UCRT64 on Windows). Enter the folder containing game.json.
+See [portable packaging](../tools/DISTRIBUTION.md).
+
+## Linux source build
 
 Use Flutter 3.32.8, a Linux desktop with GTK 3 development files, CMake,
 Clang, Ninja and the matching Studio Core 10.1 source build. From this
