@@ -36,6 +36,30 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  database-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ostapyrih/Arclet-Network
+          ref: 3789e566c4a1143afdb45725f3871112bbdfbe03ba6e47ff119f0d8eefd694b3
+          path: network
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: network/go.mod
+          cache-dependency-path: network/go.sum
+      - name: Run the SQLite cases against the game Database handler and disposable PostgreSQL
+        run: |
+          cp tests/parity/{cases.json,studio_test.go} network/server/internal/clouddata/
+          cd network
+          export PATH="$(pg_config --bindir):$PATH"
+          ARCLET_ISOLATED_SERVICES=1 go test -v -count=1 -run '^TestStudioParity$' ./server/internal/clouddata
+
   host:
     strategy:
       fail-fast: false

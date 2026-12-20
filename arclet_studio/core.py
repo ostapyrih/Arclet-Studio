@@ -1,5 +1,7 @@
 """One trusted local Studio workspace, with one active operation at a time."""
 from collections import deque
+from contextlib import closing
+import hashlib
 import json
 from importlib.metadata import version
 from pathlib import Path
@@ -11,6 +13,7 @@ import threading
 import arclet_sdk as sdk
 from . import projects, platform_io
 from .inspector import Inspector
+from .database import configuration, Database, LIMIT
 from .run import PROFILES, DEFAULT_PROFILE
 
 
@@ -104,11 +107,13 @@ class Core:
         self.logs = deque(maxlen=256)
         self.lock = threading.Lock()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
+        self.databases = tempfile.TemporaryDirectory(prefix="studio-db-")
 
     def close(self):
         if self.job:
             self.job.stop()
         self.data.cleanup()
+        self.databases.cleanup()
 
     def idle(self):
         if self.job and self.job.reader.is_alive():
@@ -137,7 +142,7 @@ class Core:
         if self.root != root:
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
-            self.players, self.player = [1], 1
+            self.players, self.player = [1, 2] if self.has_database(root) else [1], 1
             self.logs.clear()
             self.inspector.clear()
         self.root = root
@@ -168,9 +173,50 @@ class Core:
         self.player = player
         return self.state()
 
+    @staticmethod
+    def has_database(root):
+        meta = sdk.metadata(root)
+        for group in ("requires", "uses"):
+            options = meta.get(group)
+            if isinstance(options, dict) and isinstance(options.get("features"), list):
+                if "cloud-database" in options["features"]:
+                    return True
+        return False
+
+    def database_path(self):
+        root = self.project()
+        digest = hashlib.sha256(str(root).encode() + b"\0" + projects.describe(root)["id"].encode())
+        return Path(self.databases.name) / (digest.hexdigest() + ".sqlite")
+
+    def database_request(self, action, collection, key, schema=0, revision=0, document=""):
+        self.local()
+        self.idle()
+        root = self.project()
+        if not self.has_database(root) or action not in ("get", "put", "delete"):
+            raise ValueError("Expected a Local Cloud Database project and action")
+        if not isinstance(document, str):
+            raise ValueError("Expected JSON text")
+        data = document.encode()
+        self.number += 1
+        tags = dict(operation=self.number, environment=self.environment, player=self.player)
+        database = Database(self.database_path(), configuration(root))
+        with closing(database.db):
+            ident = self.inspector.begin(tags, "host", "database", action, sdk.metadata(root).get("version"))
+            if len(data) > LIMIT:
+                status, schema, revision, body = -98, 0, 0, b""
+            else:
+                status, schema, revision, body = database.request(
+                    self.player, action, collection, key, schema, revision, data)
+            self.inspector.transfer(ident, len(data), len(body))
+            self.inspector.finish(ident, status)
+            return dict(code=status, schema=schema, revision=revision, document=body.decode())
+
     def reset(self):
         self.local()
         self.idle()
+        if self.root and self.has_database(self.root):
+            configuration(self.root)
+            self.database_path().unlink(missing_ok=True)
         self.data.cleanup()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.logs.clear()
@@ -188,12 +234,22 @@ class Core:
             request = self.inspector.begin(tags, "draft", "project", "sync", sdk.metadata(root).get("version"))
 
         def event(data):
+            nonlocal request
+            if data["event"] == "database.begin":
+                request = self.inspector.begin(tags, "host", "database", data["action"], params["version"])
+                return
+            if data["event"] == "database.end":
+                self.inspector.transfer(request, data["sent"], data["received"])
+                self.inspector.finish(request, data["code"])
+                request = None
+                return
             if data["event"] == "transfer":
                 if request is not None:
                     self.inspector.transfer(request, data.get("sent"), data.get("received"))
                 return
             if request is not None and data["event"] in ("finished", "failed", "cancelled"):
-                fallback = {"finished": "success", "failed": "disconnected", "cancelled": "cancelled"}
+                fallback = {"finished": "success" if method == "project.sync" else "cancelled",
+                            "failed": "disconnected", "cancelled": "cancelled"}
                 self.inspector.finish(request, data.pop("outcome", fallback[data["event"]]))
             message = dict(tags, **data)
             with self.lock:
@@ -227,7 +283,12 @@ class Core:
                 raise ValueError("Invalid host options")
             saves = Path(self.data.name) / str(self.player) / project.id
             saves.mkdir(parents=True, exist_ok=True)
-            return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves))
+            options = {}
+            if self.has_database(root):
+                configuration(root)
+                options = dict(database=str(self.database_path()), player=self.player,
+                               version=sdk.metadata(root).get("version"))
+            return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves), **options)
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
@@ -276,6 +337,7 @@ class Core:
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
             "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,
             "inspector.export": self.inspector.export,
+            "database.request": self.database_request,
             "data.reset": self.reset, "logs.list": self.log_list,
         }
 

@@ -1,0 +1,17 @@
+{
+  "collections": {
+    "diagnostics": {
+      "scope": "private",
+      "rules": {"version":1,"read":"isOwner","create":"isOwner","update":"isOwner","delete":"isOwner"},
+      "seed": [
+        {"player":1,"key":"device-demo","document":{"welcome":"Player 1"}},
+        {"player":2,"key":"device-demo","document":{"welcome":"Player 2"}}
+      ]
+    },
+    "notice": {
+      "scope": "shared",
+      "rules": {"version":1,"read":"signedIn","create":"isServer","update":"isServer"},
+      "seed": [{"key":"news","document":{"message":"Welcome"}}]
+    }
+  }
+}

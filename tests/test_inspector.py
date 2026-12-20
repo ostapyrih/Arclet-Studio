@@ -61,7 +61,7 @@ class InspectorTest(TestCase):
         self.trace.subscribe()
         for code, source, reason in [
             (-98, "sdk", "invalid"), (-95, "cancelled", "cancelled"), (-96, "transport", "offline"),
-            (403, "server", "forbidden"), ("disconnected", "transport", "disconnected"),
+            (403, "local", "forbidden"), ("disconnected", "transport", "disconnected"),
             ({"document": "secret"}, "sdk", "failed"), ("Bearer secret", "sdk", "failed")
         ]:
             ident = self.begin()

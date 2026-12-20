@@ -78,7 +78,7 @@ A notification can arrive before the operation reply.
 - Both phases carry UTC `startedAt`, environment, player alias, build target,
   optional numeric `buildVersion`, service and action. The terminal phase adds
   monotonic `durationUs`, `ok`, `source`, `code` and a fixed `reason` or null.
-  Sources are server, sdk, transport, cancelled and adapter (older CLI without status).
+  Sources are local, server, sdk, transport, cancelled and adapter (older CLI without status).
 - `inspector.list` returns the last 256 completed summaries plus pending
   requests. `inspector.export` returns the same rows as `{schema: 1, requests: [...]}`.
   Both accept optional exact player and service filters. Unsubscribing stops
@@ -94,6 +94,80 @@ For Linux acceptance install matching CLI and Core source builds, install the
 project SDK, then run `python tests/inspector_smoke.py /path/to/beacon-step`.
 It copies the project, uses a disposable credential fixture and a loopback
 HTTP server, and checks success, denial, conflict, disconnect and cancellation.
+
+## Local Cloud Database
+
+Declare `cloud-database` in `requires.features` or `uses.features` of
+`game.json`. Open the project in Local. Core prepares two player aliases and
+a temporary SQLite file per project path and game ID. Data survives stopping
+a game and switching projects in this Core process. Closing Core discards it.
+The Local host worker exposes `arc::Database` through a private mailbox.
+No account, network access or changes to the game are required.
+
+The stock `database-demo` receives [sample data](arclet_studio/database-demo.json)
+unless it provides its own configuration. Start a host session and press A.
+The game reads a private revision, writes a multi-packet document and reads
+it back. Stop the session, select player 2 and repeat. Subscribe to the
+inspector first to see the three requests per player. Each SDK operation
+produces one summary across all chunks.
+
+### Project configuration
+
+Create `studio/database.json` in the project. Without explicit configuration
+other projects have no collections and receive 403. The worker imports
+version 1 Database rules on session start. Use inline rules or a path to
+the JSON output of `arclet rules export` under the same studio directory.
+
+```json
+{
+  "collections": {
+    "inventory": {
+      "scope": "private",
+      "schema": 1,
+      "rules": {
+        "version": 1,
+        "read": "isOwner",
+        "create": "isOwner",
+        "update": "isOwner",
+        "validate": {"fields":{"coins":{"type":"integer","required":true,"min":0}}}
+      },
+      "seed": [{"player":1,"key":"wallet","document":{"coins":5}}]
+    },
+    "news": {"scope":"shared","rules":"news.rules.json"}
+  }
+}
+```
+
+Private rows are partitioned by player. Shared seeds omit `player`.
+Local players have `signedIn`, never `isServer`, and have `isOwner` only for
+private rows. Omitted actions deny access. Rules support `and`, `or`, `not`
+and field constraints. Seeds are trusted initial data, validated against
+the collection fields. Changing seeds takes effect on `data.reset`, which
+also clears this project's temporary saves and inspector history. Reset
+and direct requests require an idle Local workspace.
+
+### Direct requests
+
+For repeatable tests, send `database.request` to the same Core session.
+`document` is JSON text. A direct reply contains `code`, `schema`, `revision`
+and the requested `document` text. Only the direct caller receives content.
+Inspector rows and exports omit collection names, keys and bodies.
+
+```jsonl
+{"jsonrpc":"2.0","id":20,"method":"database.request","params":{"action":"get","collection":"inventory","key":"wallet"}}
+{"jsonrpc":"2.0","id":21,"method":"database.request","params":{"action":"put","collection":"inventory","key":"wallet","schema":1,"revision":0,"document":"{\"coins\":6}"}}
+{"jsonrpc":"2.0","id":22,"method":"inspector.list","params":{"service":"database","player":"Player 1"}}
+```
+
+The seeded wallet already exists, so revision zero returns 409. Use the
+exact revision from the read to update or delete. A missing delete rule
+returns 403. A document must be an object with unique keys, at most 4096
+UTF-8 bytes before and after normalization. The SDK rejects oversized input
+with -98. Request cancellation can discard a reply after a committed write.
+
+The [same cases](tests/parity/cases.json) run in Python and against the
+pinned Network HTTP handler with disposable PostgreSQL in CI. A synthetic
+launch supplies test identity. No credentials or live deployment are involved.
 
 ## Host media v1
 

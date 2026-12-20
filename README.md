@@ -44,7 +44,7 @@ in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.0
 to rebuild it. A game with the `3d` feature runs with the SDK's software 3D driver linked
 in, the one a console loads next to it.
 The `online` action also runs matchmaking and Runtime instances without a console.
-The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
+Studio host sessions can use [Local Cloud Database](PROTOCOL.md#local-cloud-database) offline. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
 
@@ -70,8 +70,16 @@ as the CLI, without running the game. It contains SDK, minimum Arclet OS,
 ABI and declared hardware capability requirements. Rebuild pre-release
 packages with SDK 0.2.0 before running them.
 
-The host simulator reports Cloud Database and Cloud Files as unavailable
-until a trusted transport is connected. Local multiplayer does not enable them.
+Plain `arclet-studio sim` and bare simulator processes have no Cloud Data
+transport. A host game started through Core in Local mode can use SQLite
+when it declares `cloud-database`. Files and Development access remain disabled.
+
+To test the stock SDK example with two players, install Core from this
+checkout and the project SDK, then run
+
+```sh
+python tests/database_smoke.py ../Arclet-SDK/sdk/examples/database-demo
+```
 
 The host simulation executable and resources live only for the context lifetime.
 The engine implementation is a pinned host source snapshot; the ABI, assets,

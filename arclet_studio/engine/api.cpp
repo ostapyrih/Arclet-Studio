@@ -302,6 +302,8 @@ int32_t aContentSize(const char *n) { return P.content_size ? P.content_size(n) 
 int32_t aContentErase(const char *n) { return P.content_erase ? P.content_erase(n) : 0; }
 // ---- the kernel's services (service_ops.h)
 int32_t service(int32_t op, uint32_t arg, ArcLocal *info) {
+  if (op >= ARC_OP_DATABASE_BEGIN && op <= ARC_OP_DATABASE_CANCEL)
+    return P.database && info ? P.database(op, arg, info) : ARC_DATABASE_UNAVAILABLE;
   return P.service && info ? P.service(op, arg, info) : -1;
 }
 int32_t localHost(uint32_t channel, ArcLocal *s) { return service(ARC_OP_LOCAL_HOST, channel, s); }
@@ -633,7 +635,7 @@ const ArcInterface *tableOf(uint32_t id) {
     case ARC_IF_NET: return P.net_status ? &kNet.hdr : nullptr;
     case ARC_IF_LOCAL: return P.service ? &kLocal.hdr : nullptr;
     case ARC_IF_ONLINE: return P.service ? &kOnline.hdr : nullptr;
-    case ARC_IF_DATABASE: return nullptr;  // Host has no Cloud Data transport yet.
+    case ARC_IF_DATABASE: return P.database ? &kDatabase.hdr : nullptr;
     case ARC_IF_FILES: return nullptr;
     case ARC_IF_ACHIEVEMENTS: return &kAchievements.hdr;
     case ARC_IF_R3D: return &kR3d.hdr;

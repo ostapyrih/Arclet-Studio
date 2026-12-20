@@ -19,6 +19,7 @@ static arclet::Match onlineMatch;
 #include <stdlib.h>
 #include <string.h>
 #include "host_io.h"
+#include "database.h"
 #include <cerrno>
 
 #include <atomic>
@@ -671,13 +672,14 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
-  std::string mediaPath;
+  std::string mediaPath, databasePath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
     if (a == "--display") O.color = next() == "color";
     else if (a == "--window") O.window = true;
     else if (a == "--realtime") O.realtime = true;
+    else if (a == "--studio-database") databasePath = next();
     else if (a == "--studio-media") mediaPath = next();
     else if (a == "--frames") O.frames = atoi(next().c_str());
     else if (a == "--heap-kib") O.heap_bytes = heapBytes(next());
@@ -722,6 +724,10 @@ int main(int argc, char **argv) {
 #endif
 
   engine::Platform p = {};
+  if (!databasePath.empty()) {
+    if (!media || !studio_db::connect(databasePath.c_str())) return 2;
+    p.database = studio_db::service;
+  }
 #ifdef ARCLET_LOCAL_GAME
   extern int32_t simLocal(int32_t, uint32_t, ArcLocal *);
   p.service = simLocal;

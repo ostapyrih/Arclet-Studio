@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from .platform_io import pipe_read
+from .database_bridge import bridge
 import subprocess
 import sys
 import time
@@ -20,10 +21,13 @@ def host(params, emit):
     with simulation(params["root"]) as binary:
         args = [binary, "--display", params["display"], "--frames", str(params["frames"]),
                 "--realtime", "--studio-media", media, "--saves", params["saves"]]
-        with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as game:
+        with bridge(params, args, emit) as pump, subprocess.Popen(
+                args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as game:
             try:
                 with open(media, "rb", buffering=0) as frames:
                     while game.poll() is None:
+                        if pump:
+                            pump()
                         if int.from_bytes(frames.read(4), sys.byteorder):
                             emit("running", media=media)
                             break
@@ -32,7 +36,9 @@ def host(params, emit):
                 # If Core is killed outright its control pipe closes. Never
                 # leave a host game running without its owner.
                 while game.poll() is None:
-                    if pipe_read(sys.stdin, 1, .1) == b"":
+                    if pump:
+                        pump()
+                    if pipe_read(sys.stdin, 1, .005 if pump else .1) == b"":
                         return 1
                 return game.returncode
             finally:
