@@ -1,17 +1,14 @@
 """One trusted local Studio workspace, with one active operation at a time."""
 from collections import deque
-import contextlib
 import json
-import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import projects
+from . import projects, platform_io
 from .run import PROFILES, DEFAULT_PROFILE
 
 
@@ -38,7 +35,7 @@ class Job:
                 params["media"] = str(self.media)
             self.proc = subprocess.Popen([sys.executable, "-m", "arclet_studio.worker"],
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                         stderr=subprocess.DEVNULL, start_new_session=True)
+                                         stderr=subprocess.DEVNULL, **platform_io.worker_options())
             self.proc.stdin.write(json.dumps(params).encode() + b"\n")
             self.proc.stdin.flush()
         except BaseException:
@@ -74,13 +71,7 @@ class Job:
     def stop(self):
         if self.proc.poll() is None:
             self.cancelled = True
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(self.proc.pid, signal.SIGINT)
-            try:
-                self.proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(self.proc.pid, signal.SIGKILL)
+            platform_io.stop_worker(self.proc)
         self.reader.join()
 
     def input(self, buttons=None, key=None):

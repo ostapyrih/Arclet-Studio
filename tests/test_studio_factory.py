@@ -81,7 +81,7 @@ class SignedFactory(unittest.TestCase):
                 patch.object(factory, "official_factory", return_value=self.image) as fetch:
             for name in ("breadboard-mono", "h1", "kodeck-v05"):
                 profile = run.SYSTEM_PROFILES[name]
-                with run.emulator("/bin/cat", True, name, profile, official=True) as (_, proc):
+                with run.emulator(sys.executable, True, name, profile, official=True) as (_, proc):
                     self.assertTrue(any("loader,addr=0x20030000" in arg for arg in proc.args))
                     self.assertFalse(any("0x20030008" in arg for arg in proc.args))
                 flash = self.root / f"studio/flash/{name}.bin"
@@ -91,7 +91,7 @@ class SignedFactory(unittest.TestCase):
                         output.write(blob)
                 before = flash.read_bytes()
                 before_mtime = flash.stat().st_mtime_ns
-                with run.emulator("/bin/cat", True, name, profile, official=True):
+                with run.emulator(sys.executable, True, name, profile, official=True):
                     pass
                 self.assertEqual(flash.read_bytes(), before)
                 self.assertEqual(flash.stat().st_mtime_ns, before_mtime)
@@ -102,7 +102,7 @@ class SignedFactory(unittest.TestCase):
                 output.write(b"legacy")
             before = flash.read_bytes()
             with self.assertRaisesRegex(ValueError, "legacy or invalid"):
-                with run.emulator("/bin/cat", True, "breadboard-mono", run.SYSTEM_PROFILES["breadboard-mono"], official=True):
+                with run.emulator(sys.executable, True, "breadboard-mono", run.SYSTEM_PROFILES["breadboard-mono"], official=True):
                     pass
             self.assertEqual(flash.read_bytes(), before)
             self.assertEqual(fetch.call_count, 3)

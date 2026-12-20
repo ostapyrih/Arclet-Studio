@@ -3,6 +3,12 @@
 #include <cstdlib>
 #include <deque>
 #include <vector>
+#ifdef _WIN32
+#include "host_socket.h"
+using StudioSocket = host::Socket;
+#else
+using StudioSocket = int;
+#endif
 
 // Studio only. Bound the queue and use steady time independent of game frames.
 class StudioLink {
@@ -18,10 +24,14 @@ class StudioLink {
   unsigned seed=1;
   Clock::time_point start=Clock::now(), report=start;
  public:
-  int receive(int fd,uint8_t *b,int capacity) {
+  int receive(StudioSocket fd,uint8_t *b,int capacity) {
     auto now=Clock::now();
     for (int i=0;i<16;++i) {
+#ifdef _WIN32
+      int n=recv(fd,reinterpret_cast<char *>(b),capacity,0);
+#else
       int n=recv(fd,b,capacity,MSG_DONTWAIT);
+#endif
       if (n<0) break;
       received+=n;
       seed=1664525u*seed+1013904223u;
@@ -37,9 +47,9 @@ class StudioLink {
     pending.pop_front();
     return n;
   }
-  int transmit(int fd,const uint8_t *b,int n) {
+  int transmit(StudioSocket fd,const uint8_t *b,int n) {
     if (cut && Clock::now()-start>=std::chrono::seconds(cut)) {++dropped;return n;}
-    int bytes=send(fd,b,n,0);
+    int bytes=send(fd,reinterpret_cast<const char *>(b),n,0);
     if(bytes>0) sent+=bytes;
     return bytes;
   }

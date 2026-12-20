@@ -3,7 +3,8 @@ import argparse
 import json
 import mmap
 from pathlib import Path
-import select
+import os
+from arclet_studio.platform_io import pipe_read
 import shutil
 import struct
 import subprocess
@@ -18,9 +19,10 @@ class Client:
         self.ident = 0
 
     def read(self):
-        if not select.select([self.process.stdout], [], [], 100)[0]:
+        first = pipe_read(self.process.stdout, 1, 100)
+        if not first:
             raise TimeoutError("Studio stopped responding")
-        msg = json.loads(self.process.stdout.readline())
+        msg = json.loads(first + self.process.stdout.readline())
         if "method" in msg:
             self.events.append(msg["params"])
             if msg["params"]["event"] != "profile":
@@ -79,9 +81,10 @@ def exercise(client, project, native):
             call("session.stop", operation=job)
         client.wait(job, "cancelled")
         assert not media.exists()
-    if native:
+    if native or os.environ.get("ARCLET_TOOLCHAIN"):
         job = call("project.build")["operation"]
         assert Path(client.wait(job, "finished")["package"]).exists()
+    if native:
         job = call("session.start", target="qemu", profile="h1")["operation"]
         client.wait(job, "running")
         time.sleep(1)
@@ -111,8 +114,13 @@ def main():
             client.call("project.open", path=str(project))
             job = client.call("session.start")["operation"]
             media = Path(client.wait(job, "running")["media"])
-            process.terminate()
-            assert process.wait(timeout=10) == 130
+            if os.name == "nt":
+                # TerminateProcess cannot run signal handlers.
+                process.stdin.close()
+                assert process.wait(timeout=10) == 0
+            else:
+                process.terminate()
+                assert process.wait(timeout=10) == 130
             assert not media.exists()
 
 

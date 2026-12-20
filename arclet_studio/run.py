@@ -2,20 +2,16 @@
 import argparse
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
-import fcntl
+from . import platform_io
 import os
 import re
 from pathlib import Path
 from typing import NamedTuple
-import select
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
-import termios
 import time
-import tty
 
 
 
@@ -82,9 +78,9 @@ class QemuConsole:
     def readline(self):
         while b"\n" not in self.buffer:
             pipe = self.process.stdout
-            if not select.select([pipe], [], [], 0.2)[0]:
+            chunk = platform_io.pipe_read(pipe, 8192, .2)
+            if chunk is None:
                 return b""
-            chunk = os.read(pipe.fileno(), 8192)
             if not chunk:
                 raise ValueError("QEMU closed its UART.")
             self.buffer.extend(chunk)
@@ -113,7 +109,7 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
         flash = folder / f"{name}{suffix}.bin"
         lock = stack.enter_context(flash.with_suffix(".lock").open("a"))
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            platform_io.lock_flash(lock)
         except BlockingIOError:
             raise ValueError("The Studio emulator is already running.") from None
         if official:
@@ -192,7 +188,7 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 fds.append(audio.fileno())
             args += ["-device", f"loader,addr=0x20030000,data={config:#x},data-len=4"]
         proc = stack.enter_context(subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                    bufsize=0, pass_fds=tuple(fds)))
+                                                    bufsize=0, **platform_io.child_fds(fds)))
         if monitor:
             monitor.close()
         if audio is not None:
@@ -299,17 +295,12 @@ def play(session, resolve, profile=None):
     elif profile == "kodeck-v05":
         print("Kodeck: X/Y, 1/2=L/R; F/H/T/G also moves the stick.", flush=True)
     with ExitStack() as stack:
-        keyboard = sys.stdin.isatty()
-        if keyboard:
-            attrs = termios.tcgetattr(sys.stdin)
-            stack.callback(termios.tcsetattr, sys.stdin, termios.TCSADRAIN, attrs)
-            tty.setcbreak(sys.stdin)
+        read_key = platform_io.keyboard(stack)
         try:
             while session.exit_code is None:
-                if keyboard and select.select([sys.stdin], [], [], 0)[0]:
-                    key = os.read(sys.stdin.fileno(), 1).upper()
-                    if key:
-                        session.send_input(key)
+                key = read_key()
+                if key:
+                    session.send_input(key.upper())
                 line = session.poll()
                 if not line:
                     continue
@@ -494,7 +485,7 @@ def main(argv=None):
         battery = args.battery if args.battery is not None else (80 if kodeck else None)
         if kodeck and not (args.headless or args.mute or args.test_build):
             from .system_window import build_panel
-            playback, audio = socket.socketpair()
+            playback, audio = platform_io.panel_pair()
             stack.enter_context(audio)
             with playback:
                 stack.enter_context(subprocess.Popen([build_panel(), "--audio"], stdin=playback))
@@ -503,7 +494,7 @@ def main(argv=None):
         if system:
             monitor = None
             if not args.headless:
-                host, monitor = socket.socketpair()
+                host, monitor = platform_io.panel_pair()
                 stack.enter_context(host)
                 stack.enter_context(monitor)
             conn, proc = stack.enter_context(emulator(

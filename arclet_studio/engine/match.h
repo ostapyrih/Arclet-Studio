@@ -8,6 +8,8 @@
 #ifdef ESP_PLATFORM
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
+#elif defined(ARCLET_SIM_MATCH)
+#include "studio/simulator/host_socket.h"
 #else
 #include <sys/socket.h>
 #include <netdb.h>
@@ -24,8 +26,10 @@ namespace arclet {
 class Match {
 #ifdef ARCLET_SIM_MATCH
   StudioLink link;
-#endif
+  host::Socket fd = -1;
+#else
   int fd = -1;
+#endif
   uint8_t key[32]{}, id[8]{};
   uint32_t tx = 0, rx = 0, last = 0, ping = 0;
   uint8_t slot = 0, players = 0;
@@ -91,9 +95,15 @@ class Match {
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;
     char service[6];snprintf(service,sizeof service,"%u",unsigned(port));
+#ifdef ARCLET_SIM_MATCH
+    if (!host::network()) return false;
+#endif
     if (!port || getaddrinfo(host,service,&hints,&res)) { finish(); return false; }
     fd = socket(AF_INET,SOCK_DGRAM,0);
     bool ok = fd >= 0 && connect(fd,res->ai_addr,res->ai_addrlen) == 0;
+#ifdef ARCLET_SIM_MATCH
+    ok = ok && host::nonblocking(fd);
+#endif
     freeaddrinfo(res);
     if (!ok) { finish(); return false; }
     last = ping = now;
@@ -103,7 +113,11 @@ class Match {
   void finish() {
     if (active()) {
       if (!lost) emit(3);
+#ifdef ARCLET_SIM_MATCH
+      host::disconnect(fd);
+#else
       close(fd);
+#endif
     }
     *this = Match{};
   }

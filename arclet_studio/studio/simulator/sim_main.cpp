@@ -18,10 +18,8 @@ static arclet::Match onlineMatch;
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/mman.h>
-#include <fcntl.h>
-#include <unistd.h>
+#include "host_io.h"
+#include <cerrno>
 
 #include <atomic>
 #include <chrono>
@@ -192,16 +190,8 @@ size_t slotBytes = 0;
 bool mapMedia(const char *path) {
   slotBytes = 8 + g_screen.size() * 2 + kAudioSamples * 2;
   const size_t size = 8 + 2 * slotBytes;
-  int fd = open(path, O_RDWR);
-  if (fd < 0) return false;
-  struct stat st{};
-  void *p = MAP_FAILED;
-  if (!fstat(fd, &st) && size_t(st.st_size) == size)
-    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  close(fd);
-  if (p == MAP_FAILED) return false;
-  media = static_cast<uint32_t *>(p);
-  return true;
+  media = host::mapMedia(path, size);
+  return media != nullptr;
 }
 
 void publishFrame() {
@@ -404,27 +394,21 @@ int32_t pNamedDelete(const char *name) {
 int32_t pNamedBegin(const char *name, uint32_t size) {
   if (!validSaveName(name)) return ARC_SAVE_EBADNAME;
   if (saveWriter) return ARC_SAVE_EBUSY;
-  mkdir(O.saves.c_str(), 0755);
+  { std::error_code ec; std::filesystem::create_directory(O.saves, ec); }
   saveDestination = savePath(name);
   saveStage = O.saves + "/.save-stage-XXXXXX";
-  const int fd = mkstemp(saveStage.data());
-  if (fd < 0) return ARC_SAVE_EIO;
-  saveWriter = fdopen(fd, "wb");
-  if (!saveWriter) {
-    close(fd);
-    remove(saveStage.c_str());
-    return ARC_SAVE_EIO;
-  }
+  saveWriter = host::stageSave(saveStage);
+  if (!saveWriter) return ARC_SAVE_EIO;
   saveRemaining = size;
   return saveWriter ? 0 : ARC_SAVE_EIO;
 }
 
 int32_t pNamedFinish(int commit) {
   if (!saveWriter) return commit ? ARC_SAVE_EINVAL : 0;
-  const bool synced = commit && !saveRemaining && fflush(saveWriter) == 0 && fsync(fileno(saveWriter)) == 0;
+  const bool synced = commit && !saveRemaining && host::sync(saveWriter);
   const bool closed = fclose(saveWriter) == 0;
   saveWriter = nullptr;
-  if (synced && closed && rename(saveStage.c_str(), saveDestination.c_str()) == 0) return 0;
+  if (synced && closed && host::replace(saveStage.c_str(), saveDestination.c_str())) return 0;
   remove(saveStage.c_str());
   if (!commit) return 0;
   return saveRemaining ? ARC_SAVE_EINVAL : ARC_SAVE_EIO;
@@ -462,8 +446,8 @@ std::string contentPath(const char *n) { return O.saves + "/content/" + n; }
 int32_t pContentSave(const char *n, const void *d, uint32_t size) {
   if (!contentName(n)) return ARC_CONTENT_EBADNAME;
   if (size > ARC_CONTENT_QUOTA) return ARC_CONTENT_EQUOTA;
-  mkdir(O.saves.c_str(), 0755);
-  mkdir((O.saves + "/content").c_str(), 0755);
+  { std::error_code ec; std::filesystem::create_directory(O.saves, ec); }
+  { std::error_code ec; std::filesystem::create_directory((O.saves + "/content"), ec); }
   FILE *f = fopen(contentPath(n).c_str(), "wb");
   if (!f) return ARC_CONTENT_EIO;
   fwrite(d, 1, size, f);
@@ -621,7 +605,7 @@ const ArcInterface *(*arclet_sim_system_app)() = nullptr;
 
 #ifdef ARCLET_SIM_MATCH
 #include "engine/service_ops.h"
-static int sessionFD = -1;
+static host::Socket sessionFD = -1;
 static int controlAction;
 static arclet::Match runtimeCandidate;
 static bool runtimeWaiting;
@@ -634,7 +618,7 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
     memcpy(&req,msg->data,sizeof req);
     if (req.limit>128 || !arcSessionActionKnown(req.action)) return -1;
     int bytes=sizeof req+(req.action==ARC_GAME_RPC ? req.limit : req.action>=ARC_QUEUE_JOIN ? 65 : 0);
-    if (send(sessionFD,msg->data,bytes,MSG_DONTWAIT)!=bytes) return -1;
+    if (send(sessionFD,reinterpret_cast<const char *>(msg->data),bytes,host::nowait)!=bytes) return -1;
     controlAction=req.action;
     return 0;
   }
@@ -658,8 +642,8 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
   }
   struct Response {int32_t status; ArcSessionResult result; char ticket[65],host[256];} reply{};
   static_assert(sizeof(ArcSessionResult)==184 && sizeof(ArcSessionRequest)==92);
-  int n=recv(sessionFD,&reply,sizeof reply,MSG_DONTWAIT);
-  if (n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return 0;
+  int n=recv(sessionFD,reinterpret_cast<char *>(&reply),sizeof reply,host::nowait);
+  if (n<0 && host::wouldBlock()) return 0;
   int action=controlAction;
   controlAction=0;
   if (n<4) return -1;
@@ -717,7 +701,7 @@ int main(int argc, char **argv) {
   g_screen.assign(size_t(g_w) * g_h, 0);
   if (!mediaPath.empty() && (!O.realtime || O.window || !O.wav.empty() || !mapMedia(mediaPath.c_str())))
     return 2;
-  mkdir(O.out.c_str(), 0755);
+  { std::error_code ec; std::filesystem::create_directory(O.out, ec); }
   if (!O.input.empty()) {
     FILE *f = fopen(O.input.c_str(), "r");
     if (!f) { printf("[sim] cannot read %s\n", O.input.c_str()); return 2; }
@@ -744,13 +728,14 @@ int main(int argc, char **argv) {
 #endif
 #ifdef ARCLET_SIM_MATCH
   if (const char *fd = getenv("ARCLET_SESSION_FD")) {
-    sessionFD=atoi(fd);
-    unsetenv("ARCLET_SESSION_FD");
+    if (!host::network()) return 1;
+    sessionFD=static_cast<host::Socket>(strtoll(fd,nullptr,10));
+    host::clearEnv("ARCLET_SESSION_FD");
     p.service=simSession;
   } else if (const char *ticket = getenv("ARCLET_MATCH_TICKET")) {
     const char *host = getenv("ARCLET_MATCH_HOST");
     if (!onlineMatch.open(host ? host : "arclet.ostapyrih.com", ticket, pMillis())) return 1;
-    unsetenv("ARCLET_MATCH_TICKET");
+    host::clearEnv("ARCLET_MATCH_TICKET");
     p.service = [](int32_t op, uint32_t, ArcLocal *info) -> int32_t {
       return op == ARC_OP_MATCH_POLL || op == ARC_OP_MATCH_SEND ? onlineMatch.poll(op,*info,pMillis()) : -1;
     };

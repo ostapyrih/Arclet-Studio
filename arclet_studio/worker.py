@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
-import select
+from .platform_io import pipe_read
 import subprocess
 import sys
 import time
@@ -29,7 +29,7 @@ def host(params, emit):
                 # If Core is killed outright its control pipe closes. Never
                 # leave a host game running without its owner.
                 while game.poll() is None:
-                    if select.select([sys.stdin], [], [], .1)[0] and not os.read(0, 1):
+                    if pipe_read(sys.stdin, 1, .1) == b"":
                         return 1
                 return game.returncode
             finally:
@@ -43,8 +43,8 @@ def native(params, emit):
     with native_session(request) as game:
         emit("running", compatibility=game.compatibility)
         while game.exit_code is None:
-            if select.select([sys.stdin], [], [], 0)[0]:
-                key = os.read(0, 1)
+            key = pipe_read(sys.stdin, 1, 0)
+            if key is not None:
                 if not key:
                     break
                 game.send_input(key)

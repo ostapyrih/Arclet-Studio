@@ -42,7 +42,9 @@ def main():
         incs.append("-I" + os.path.join(ROOT, "os"))
         sources.append(os.path.join(ROOT, "os/kernel/loader/sha512.cpp"))
     # Returning a local's address is a hard error; clang (macOS) and GCC (Linux) name it differently.
-    is_clang = "clang" in subprocess.check_output(["c++", "--version"], text=True)
+    cxx = os.environ.get("CXX") or ("g++" if os.name == "nt" else "c++")
+    cc = os.environ.get("CC") or ("gcc" if os.name == "nt" else "cc")
+    is_clang = "clang" in subprocess.check_output([cxx, "--version"], text=True).lower()
     flags.append("-Werror=return-stack-address" if is_clang else "-Werror=return-local-addr")
     if kind == "arduboy":  # upstream sketches: their style warnings are not ours to fix
         flags += ["-Wno-deprecated-declarations", "-Wno-unknown-warning-option", "-Wno-unary-op-written-as-compound-assignment"]
@@ -50,6 +52,9 @@ def main():
     sdl = shutil.which("sdl2-config") or next(
         (p for p in (os.path.expanduser("~/.local/bin/sdl2-config"), "/opt/homebrew/bin/sdl2-config",
                      "/usr/local/bin/sdl2-config") if os.path.exists(p)), None)
+    if os.name == "nt":
+        libs += ["-lws2_32"]
+        sdl = None  # sdl2-config is a POSIX shell script
     if sdl:
         flags += ["-DARCLET_SIM_SDL=1"] + subprocess.check_output([sdl, "--cflags"], text=True).split()
         libs += subprocess.check_output([sdl, "--libs"], text=True).split()
@@ -57,11 +62,11 @@ def main():
     for i, src in enumerate(sources):
         obj = os.path.join(obj_dir, f"{i:02d}_{os.path.basename(src)}.o")
         is_c = src.endswith(".c")
-        cmd = ["cc", "-std=gnu11"] if is_c else ["c++", "-std=gnu++17"]
+        cmd = [cc, "-std=gnu11"] if is_c else [cxx, "-std=gnu++17"]
         bg.run(cmd + flags + incs + ["-c", src, "-o", obj])
         objs.append(obj)
-    out = os.path.join(bg.BUILD, "simulator")
-    bg.run(["c++", *objs, *libs, "-o", out])
+    out = os.path.join(bg.BUILD, "simulator.exe" if os.name == "nt" else "simulator")
+    bg.run([cxx, *objs, *libs, "-o", out])
     print(f"sim_build: {out}{' (window + headless)' if '-DARCLET_SIM_SDL=1' in flags else ' (headless only: SDL2 not found)'}")
 
 

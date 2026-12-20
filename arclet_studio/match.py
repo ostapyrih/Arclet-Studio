@@ -48,6 +48,7 @@ def session_action(action):
 def sessions(base, session, meta, args):
     """The game controls its own session. The parent keeps the account token."""
     import socket
+    from .platform_io import session_pair
     import struct
     major, minor, patch = map(int, meta["version"].split("."))
     version = major << 16 | minor << 8 | patch
@@ -104,11 +105,10 @@ def sessions(base, session, meta, args):
         host = page.get("matchHost") or urlparse(base).hostname
         return struct.pack("<i184s65s256s", 200, result, page.get("ticket", "").encode(), host.encode())
 
-    parent, child = socket.socketpair(type=socket.SOCK_DGRAM)
-    with parent, child:
+    with session_pair() as (parent, child, options):
         fd = child.fileno()
         env = dict(os.environ, ARCLET_SESSION_FD=str(fd))
-        with subprocess.Popen([SIM, *args], env=env, pass_fds=(fd,)) as proc:
+        with subprocess.Popen([SIM, *args], env=env, **options) as proc:
             child.close()
             parent.settimeout(.2)
             while proc.poll() is None:

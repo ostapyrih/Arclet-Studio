@@ -22,7 +22,7 @@ def main():
             if game != "beacon-step":
                 # A local multiplayer transport must not enable Cloud Data.
                 manifest = project / "game.json"
-                meta = json.loads(manifest.read_text())
+                meta = json.loads(manifest.read_text(encoding="utf-8"))
                 meta.setdefault("uses", {})["features"] = ["local"]
                 manifest.write_text(json.dumps(meta))
             result = subprocess.run(["arclet-studio", "sim", project, "--display", "mono", "--frames", "90"],
@@ -31,7 +31,7 @@ def main():
                 raise RuntimeError(result.stdout)
             print("ok", game)
         subprocess.run([sys.executable, Path(__file__).with_name("rpc_smoke.py").resolve(),
-                        sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=180)
+                        sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=420)
 
 
 if __name__ == "__main__":

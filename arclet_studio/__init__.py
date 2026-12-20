@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from .platform_io import EXE
 from .run import NativeRequest, native_session
 
 
@@ -59,7 +60,7 @@ def simulation(directory):
         subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
                        env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True)
-        yield Path(tmp) / "simulator"
+        yield Path(tmp) / ("simulator" + EXE)
 
 
 def command(action, argv):
