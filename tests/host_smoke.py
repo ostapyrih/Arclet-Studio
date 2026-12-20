@@ -1,4 +1,4 @@
-"""Exercise the installed Studio wheel with SDK 0.2.0 in an isolated home."""
+"""Exercise the installed Studio wheel with the source SDK in an isolated home."""
 import json
 import os
 from pathlib import Path
@@ -13,13 +13,16 @@ from arclet_sdk import install
 def main():
     with tempfile.TemporaryDirectory() as work:
         os.environ["ARCLET_HOME"] = work
-        sdk = install("0.2.0", source=Path(os.environ["ARCLET_SDK_SOURCE"]))
+        source = Path(os.environ["ARCLET_SDK_SOURCE"])
+        version = json.loads((source / "sdk.json").read_bytes())["version"]
+        sdk = install(version, source=source)
         for game, expected in (("beacon-step", "[sim] exit code 0 after 90 frames"),
+                               ("online-race", "[sim] exit code 0 after 90 frames"),
                                ("database-demo", "no trusted Database transport"),
                                ("files-demo", "no trusted Files transport")):
             project = Path(work) / game
             shutil.copytree(sdk / "sdk/examples" / game, project)
-            if game != "beacon-step":
+            if game in ("database-demo", "files-demo"):
                 # A local multiplayer transport must not enable Cloud Data.
                 manifest = project / "game.json"
                 meta = json.loads(manifest.read_text(encoding="utf-8"))

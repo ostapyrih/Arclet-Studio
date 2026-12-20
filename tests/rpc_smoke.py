@@ -1,4 +1,4 @@
-"""Installed Core acceptance. Pass a trusted SDK 0.2.0 project, optionally --native."""
+"""Installed Core acceptance. Pass a trusted SDK 0.2.x project, optionally --native."""
 import argparse
 import json
 import mmap
@@ -50,9 +50,9 @@ class Client:
 def exercise(client, project, native):
     call = client.call
     assert call("core.info")["protocol"] == "1.0"
-    call("project.open", path=str(project))
-    assert "0.2.0" in call("sdk.list")
-    call("sdk.select", version="0.2.0")
+    pin = call("project.open", path=str(project))["sdk"]
+    assert pin in call("sdk.list")
+    call("sdk.select", version=pin)
     assert call("project.validate")["abi"] == [1, 0]
     print(call("devices.list"), flush=True)
     assert "h1" in call("profiles.list")
