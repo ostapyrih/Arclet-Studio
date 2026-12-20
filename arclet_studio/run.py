@@ -30,6 +30,7 @@ class Profile(NamedTuple):
     machine: str
     flash_mb: int
     description: str
+    boot_profile: int = 0
 
     @property
     def build_dir(self):
@@ -42,6 +43,11 @@ PROFILES = {
     "h1": Profile("studio-h1", "esp32s3", 16, "H1 rev 1, 8 MiB octal PSRAM, color 320x240"),
     "kodeck-v05": Profile("studio-kodeck-v05", "esp32s3", 16, "Kodeck v0.5, 8 MiB octal PSRAM, color 320x240"),
     "esp32": Profile("studio-esp32", "esp32", 4, "Original Studio color 160x120"),
+}
+SYSTEM_PROFILES = {
+    "breadboard-mono": Profile("studio-s3", "esp32s3", 16, "Studio S3, Mono OLED 128x64", 2),
+    "h1": Profile("studio-s3", "esp32s3", 16, "Studio S3, H1 color 320x240", 1),
+    "kodeck-v05": Profile("studio-s3", "esp32s3", 16, "Studio S3, Kodeck color 320x240", 0),
 }
 DEFAULT_PROFILE = "breadboard-mono"
 
@@ -56,13 +62,14 @@ def console(port):
         yield conn
 
 
-def emulator_binary(profile):
+def emulator_binary(profile, *, official=False):
     binary = shutil.which(os.environ.get("ARCLET_QEMU", "qemu-system-xtensa"))
     if not binary:
         raise ValueError("Install Espressif QEMU for Xtensa and set ARCLET_QEMU to qemu-system-xtensa.")
-    factory = profile.build_dir / "firmware.factory.bin"
-    if not factory.is_file():
-        raise ValueError(f"Missing developer emulator image: {factory}. Set ARCLET_STUDIO_FIRMWARE.")
+    if not official:
+        factory = profile.build_dir / "firmware.factory.bin"
+        if not factory.is_file():
+            raise ValueError(f"Missing developer emulator image: {factory}. Set ARCLET_STUDIO_FIRMWARE.")
     return binary
 
 
@@ -92,44 +99,56 @@ class QemuConsole:
 
 @contextmanager
 def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, filesystem=None, icount=False,
-             sd_card=None, battery=None, audio=None):
+             sd_card=None, battery=None, audio=None, official=False):
     if filesystem is not None and not isolated:
         raise ValueError("A seeded filesystem requires isolated emulator flash.")
     from arclet_sdk import home
     folder = home() / "studio/flash"
     folder.mkdir(parents=True, exist_ok=True)
-    factory = (profile.build_dir / "firmware.factory.bin").read_bytes()
     capacity = profile.flash_mb << 20
     with ExitStack() as stack:
         if isolated:
             folder = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="arclet-test-")))
-        flash = folder / f"{name}.bin"
+        suffix = "" if official or isolated else "-local"
+        flash = folder / f"{name}{suffix}.bin"
         lock = stack.enter_context(flash.with_suffix(".lock").open("a"))
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("The Studio emulator is already running.") from None
-        # Both partition layouts start NVS at 0x9000 and OTA data at 0xe000.
-        # Update only boot code, OTA data and system_a, keeping games and saves.
-        if not flash.exists():
-            flash.write_bytes(b"\xff" * capacity)
-        system_b = 0x310000 if profile.machine == "esp32s3" else 0x190000
-        if flash.stat().st_size != capacity or not 0x10000 < len(factory) <= system_b:
-            raise ValueError(f"Invalid emulator flash layout: {flash}")
-        with flash.open("r+b") as image:
-            image.seek(0x8000)
-            if b"games\0" in image.read(4096) and b"fs\0" in factory[0x8000:0x9000]:
-                raise ValueError(f"Back up and migrate {flash} first. See os/STORAGE.md")
-            image.seek(0)
-            image.write(factory[:0x9000])
-            image.seek(0xe000)
-            image.write(factory[0xe000:])
-            if filesystem is not None:
-                offset, contents = filesystem
-                if offset < system_b or offset + len(contents) > capacity:
-                    raise ValueError("The filesystem does not fit in emulator flash.")
-                image.seek(offset)
-                image.write(contents)
+        if official:
+            from .studio_factory import atomic_write, check_layout, official_factory
+            if flash.exists():
+                if not check_layout(flash):
+                    raise ValueError(f"{flash} has a legacy or invalid layout; it was not changed. "
+                                     "Back up and migrate it before using the signed Studio firmware.")
+            else:
+                root_key = Path(__file__).with_name("studio-project.pub")
+                seed = official_factory(home() / "studio/factories", root_key)
+                atomic_write(flash, seed + b"\xff" * (capacity - len(seed)))
+        else:
+            factory = (profile.build_dir / "firmware.factory.bin").read_bytes()
+            # Both partition layouts start NVS at 0x9000 and OTA data at 0xe000.
+            # Update only boot code, OTA data and system_a, keeping games and saves.
+            if not flash.exists():
+                flash.write_bytes(b"\xff" * capacity)
+            system_b = 0x310000 if profile.machine == "esp32s3" else 0x190000
+            if flash.stat().st_size != capacity or not 0x10000 < len(factory) <= system_b:
+                raise ValueError(f"Invalid emulator flash layout: {flash}")
+            with flash.open("r+b") as image:
+                image.seek(0x8000)
+                if b"games\0" in image.read(4096) and b"fs\0" in factory[0x8000:0x9000]:
+                    raise ValueError(f"Back up and migrate {flash} first. See os/STORAGE.md")
+                image.seek(0)
+                image.write(factory[:0x9000])
+                image.seek(0xe000)
+                image.write(factory[0xe000:])
+                if filesystem is not None:
+                    offset, contents = filesystem
+                    if offset < system_b or offset + len(contents) > capacity:
+                        raise ValueError("The filesystem does not fit in emulator flash.")
+                    image.seek(offset)
+                    image.write(contents)
         args = [binary, "-M", profile.machine, "-monitor", "none", "-serial", "stdio",
                  "-nic", "none" if isolated else "user,model=open_eth",
                 "-drive", f"file={flash},if=mtd,format=raw", "-no-reboot"]
@@ -154,9 +173,9 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
         if monitor:
             args += ["-chardev", f"socket,id=studio,fd={monitor.fileno()}", "-mon", "chardev=studio,mode=control"]
             fds.append(monitor.fileno())
-        if profile.env == "studio-kodeck-v05":
+        if profile.env in ("studio-s3", "studio-kodeck-v05"):
             # Matches studio_peripherals.h. Load just beyond the visible framebuffer.
-            config = 0x41430000 | (0xff if battery is None else battery)
+            config = 0x41430000 | (profile.boot_profile << 12) | (0xff if battery is None else battery)
             if sd_card is not None:
                 try:
                     with sd_card.open("xb") as image:
@@ -172,6 +191,11 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 args += ["-chardev", f"socket,id=pcm,fd={audio.fileno()}", "-serial", "chardev:pcm"]
                 fds.append(audio.fileno())
             args += ["-device", f"loader,addr=0x20030000,data={config:#x},data-len=4"]
+            if official:
+                epoch = int(time.time())
+                if 1_700_000_000 < epoch < 4_102_444_800:
+                    clock = (0x41525443 << 32) | epoch
+                    args += ["-device", f"loader,addr=0x20030008,data={clock:#x},data-len=8,data-be=off"]
         proc = stack.enter_context(subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                     bufsize=0, pass_fds=tuple(fds)))
         if monitor:
@@ -411,6 +435,8 @@ def main(argv=None):
     parser.add_argument("--profiles", action="store_true", help="List emulator boards and exit")
     parser.add_argument("--profile", choices=PROFILES, help=f"Emulator board (default: {DEFAULT_PROFILE})")
     parser.add_argument("--headless", action="store_true", help="QEMU without a display window")
+    parser.add_argument("--local-firmware", action="store_true",
+                        help="Use explicit prebuilt developer firmware for a system launch")
     parser.add_argument("--test-build", action="store_true", help="Test a downloaded game in fresh offline Studio flash")
     parser.add_argument("--sd-card", metavar="IMAGE", type=Path, help="Kodeck: mount a FAT image or create a 64 MiB card")
     parser.add_argument("--battery", metavar="PERCENT", type=int, help="Kodeck: set battery level (default: 80)")
@@ -419,7 +445,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.profiles:
         for name, profile in PROFILES.items():
-            print(f"{name:17} {profile.machine}, {profile.flash_mb} MiB flash: {profile.description}")
+            target = SYSTEM_PROFILES.get(name)
+            if target:
+                print(f"{name:17} {target.machine}, {target.flash_mb} MiB flash: {target.description}")
+            else:
+                print(f"{name:17} {profile.machine}, {profile.flash_mb} MiB flash: {profile.description} (developer only)")
         return 0
     if args.port and args.profile:
         parser.error("--profile selects an emulator; --port selects a physical board.")
@@ -444,7 +474,12 @@ def main(argv=None):
     if args.test_build and (not path or args.port):
         parser.error("--test-build requires a game and runs only in the Studio emulator.")
     name = args.profile or DEFAULT_PROFILE
-    profile = PROFILES[name]
+    official = system and not args.local_firmware
+    if official and name not in SYSTEM_PROFILES:
+        parser.error("This profile is developer-only; use --local-firmware with a prebuilt image.")
+    if args.local_firmware and not system:
+        parser.error("--local-firmware selects the developer image only for a system launch.")
+    profile = (SYSTEM_PROFILES if official else PROFILES)[name]
     kodeck = name == "kodeck-v05"
     if not kodeck and (args.sd_card is not None or args.battery is not None or args.mute):
         parser.error("--sd-card, --battery and --mute require --profile kodeck-v05.")
@@ -471,11 +506,12 @@ def main(argv=None):
                 stack.enter_context(host)
                 stack.enter_context(monitor)
             conn, proc = stack.enter_context(emulator(
-                emulator_binary(profile), True, name, profile, monitor,
-                sd_card=args.sd_card, battery=battery, audio=audio))
+                emulator_binary(profile, official=official), True, name, profile, monitor,
+                sd_card=args.sd_card, battery=battery, audio=audio, official=official))
             ready = studio_reply(conn, proc, 90, terminal_log)
             if ready != b"ready " + profile.env.encode():
-                raise ValueError(f"Unexpected Studio greeting: {ready!r}")
+                raise ValueError(f"Unexpected Studio greeting: {ready!r}; do not overwrite existing flash. "
+                                 "Check that it was created by this Studio target before migrating.")
             if monitor is not None:
                 from .system_window import show_system
                 return show_system(host, conn, proc, name)
