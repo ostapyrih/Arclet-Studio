@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+        os: [windows-2022, ubuntu-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -37,9 +37,12 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: desktop
         run: |
+          flutter doctor -v
           flutter pub get
           flutter analyze
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           flutter test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           flutter build windows --release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item build/windows/x64/runner/Release ../dist/ArcletStudio
