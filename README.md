@@ -199,3 +199,5 @@ when using the same Python/build toolchain.
 Each release also has `arclet-studio-os-<version>.zip` with only the host support
 sources consumed by Arclet OS and their license. OS builds extract that archive;
 they do not install Studio, Qt or a GUI.
+
+New virtual consoles use the signed Studio S3 manifest in the [Arclet OS release](https://github.com/ostapyrih/Arclet/releases/latest). Existing virtual flash is kept. While the first combined release is pending, the launcher can still read the previous signed Studio channel.
