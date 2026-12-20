@@ -81,8 +81,9 @@ class SignedFactory(unittest.TestCase):
                 patch.object(factory, "official_factory", return_value=self.image) as fetch:
             for name in ("breadboard-mono", "h1", "kodeck-v05"):
                 profile = run.SYSTEM_PROFILES[name]
-                with run.emulator("/bin/cat", True, name, profile, official=True):
-                    pass
+                with run.emulator("/bin/cat", True, name, profile, official=True) as (_, proc):
+                    self.assertTrue(any("loader,addr=0x20030000" in arg for arg in proc.args))
+                    self.assertFalse(any("0x20030008" in arg for arg in proc.args))
                 flash = self.root / f"studio/flash/{name}.bin"
                 with flash.open("r+b") as output:
                     for offset, blob in ((0xE000, b"ota-state"), (0x310000, b"new-os"), (0x610000, b"save")):
