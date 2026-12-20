@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from arclet_sdk import install
@@ -29,6 +30,8 @@ def main():
             if expected not in result.stdout:
                 raise RuntimeError(result.stdout)
             print("ok", game)
+        subprocess.run([sys.executable, Path(__file__).with_name("rpc_smoke.py").resolve(),
+                        sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=180)
 
 
 if __name__ == "__main__":

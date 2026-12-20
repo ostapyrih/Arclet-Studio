@@ -1,0 +1,270 @@
+"""One trusted local Studio workspace, with one active operation at a time."""
+from collections import deque
+import contextlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+import arclet_sdk as sdk
+from . import projects
+from .run import PROFILES, DEFAULT_PROFILE
+
+
+class Busy(ValueError):
+    pass
+
+
+class Job:
+    def __init__(self, number, params, notify):
+        self.number = number
+        self.target = params.get("target")
+        self.notify = notify
+        self.cancelled = False
+        self.running = False
+        self.work = tempfile.TemporaryDirectory(prefix="studio-job-")
+        self.media = Path(self.work.name) / "media"
+        self.dimensions = None
+        try:
+            if self.target == "host":
+                width, height = (128, 64) if params["display"] == "mono" else (320, 240)
+                self.dimensions = dict(width=width, height=height)
+                with self.media.open("xb") as file:
+                    file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
+                params["media"] = str(self.media)
+            self.proc = subprocess.Popen([sys.executable, "-m", "arclet_studio.worker"],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, start_new_session=True)
+            self.proc.stdin.write(json.dumps(params).encode() + b"\n")
+            self.proc.stdin.flush()
+        except BaseException:
+            if hasattr(self, "proc"):
+                self.proc.kill()
+                self.proc.wait()
+            self.work.cleanup()
+            raise
+        self.reader = threading.Thread(target=self.monitor)
+        self.reader.start()
+
+    def monitor(self):
+        result = dict(event="failed", reason="Worker exited unexpectedly")
+        try:
+            with self.proc.stdout:
+                for line in self.proc.stdout:
+                    data = json.loads(line)
+                    if data["event"] in ("finished", "failed"):
+                        result = data
+                    elif not self.cancelled:
+                        if data["event"] == "running":
+                            self.running = True
+                            if self.dimensions:
+                                data.update(self.dimensions)
+                        self.notify(data)
+        finally:
+            self.proc.wait()
+            self.running = False
+            self.proc.stdin.close()
+            self.work.cleanup()
+            self.notify(dict(event="cancelled") if self.cancelled else result)
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.cancelled = True
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(self.proc.pid, signal.SIGINT)
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+        self.reader.join()
+
+    def input(self, buttons=None, key=None):
+        if not self.running:
+            raise Busy("Wait for running")
+        if self.target == "host":
+            if type(buttons) is not int or not 0 <= buttons <= 65535 or key is not None:
+                raise ValueError("Expected a 16-bit buttons mask")
+            with self.media.open("r+b", buffering=0) as file:
+                file.seek(4)
+                file.write(buttons.to_bytes(4, sys.byteorder))
+        else:
+            if not isinstance(key, str) or len(key) != 1 or key not in "UDLRABQ" or buttons is not None:
+                raise ValueError("Expected U/D/L/R/A/B/Q")
+            self.proc.stdin.write(key.encode())
+            self.proc.stdin.flush()
+
+
+class Core:
+    def __init__(self, notify):
+        self.notify = notify
+        self.root = self.job = None
+        self.number = 0
+        self.environment = "Local"
+        self.players = [1]
+        self.player = 1
+        self.logs = deque(maxlen=256)
+        self.lock = threading.Lock()
+        self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
+
+    def close(self):
+        if self.job:
+            self.job.stop()
+        self.data.cleanup()
+
+    def idle(self):
+        if self.job and self.job.reader.is_alive():
+            if self.job.proc.poll() is None:
+                raise Busy("Cancel the active operation first")
+            self.job.reader.join()
+
+    def local(self):
+        if self.environment != "Local":
+            raise ValueError("Only available in Local")
+
+    def project(self):
+        if not self.root:
+            raise ValueError("Open a project first")
+        return self.root
+
+    def state(self):
+        return dict(environment=self.environment, players=self.players if self.environment == "Local" else [],
+                    player=self.player if self.environment == "Local" else None,
+                    operation=self.job.number if self.job and self.job.reader.is_alive() else None)
+
+    def open(self, path):
+        self.idle()
+        root = Path(path).resolve()
+        result = projects.describe(root)
+        if self.root != root:
+            self.data.cleanup()
+            self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
+            self.players, self.player = [1], 1
+            self.logs.clear()
+        self.root = root
+        return result
+
+    def environment_set(self, name):
+        if name not in ("Local", "Development"):
+            raise ValueError("Expected Local or Development")
+        if name != self.environment:
+            if self.job:
+                self.job.stop()
+            self.logs.clear()
+            self.environment = name
+        return self.state()
+
+    def add(self):
+        self.local()
+        self.idle()
+        self.players.append(len(self.players) + 1)
+        return self.state()
+
+    def choose(self, player):
+        self.local()
+        self.idle()
+        if type(player) is not int or player not in self.players:
+            raise ValueError("Unknown player")
+        self.player = player
+        return self.state()
+
+    def reset(self):
+        self.local()
+        self.idle()
+        self.data.cleanup()
+        self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
+        self.logs.clear()
+        return self.state()
+
+    def start(self, method, **params):
+        self.idle()
+        root = self.project()
+        self.number += 1
+        tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
+
+        def event(data):
+            message = dict(tags, **data)
+            with self.lock:
+                self.logs.append({k: v for k, v in message.items()
+                                  if k in ("operation", "environment", "player", "event", "metrics", "exitCode")})
+            self.notify(message)
+
+        self.job = Job(self.number, dict(method=method, root=str(root), **params), event)
+        return tags
+
+    def sync(self, prefer=None, network=None):
+        if not projects.provider():
+            raise ValueError("Install the Arclet CLI network adapter")
+        if prefer not in (None, "local", "remote") or (network is not None and not isinstance(network, str)):
+            raise ValueError("Invalid sync options")
+        if self.environment == "Development" and not network:
+            raise ValueError("Specify the Development server explicitly")
+        return self.start("project.sync", prefer=prefer, network=network)
+
+    def launch(self, target="host", display="mono", frames=0, profile=None, port=None):
+        self.local()  # No unverified session can claim Development.
+        root = self.project()
+        project = sdk.Project.open(root)
+        if target == "host":
+            if display not in ("mono", "color") or type(frames) is not int or not 0 <= frames <= 2147483647 or port or profile:
+                raise ValueError("Invalid host options")
+            saves = Path(self.data.name) / str(self.player) / project.id
+            saves.mkdir(parents=True, exist_ok=True)
+            return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves))
+        if frames or display != "mono":
+            raise ValueError("frames and display apply only to the host simulator")
+        if target == "usb":
+            if profile is not None or port not in projects.devices()["ports"]:
+                raise ValueError("Choose a detected USB port")
+        elif target == "qemu":
+            profile = profile or DEFAULT_PROFILE
+            if port is not None or profile not in PROFILES:
+                raise ValueError("Choose a QEMU profile")
+        else:
+            raise ValueError("Unknown target")
+        package = root / "build" / (project.id + ".arc")
+        if not package.is_file():
+            raise ValueError("Run project.build first")
+        return self.start("session.start", target=target, profile=profile, port=port, package=str(package))
+
+    def active(self, operation):
+        if type(operation) is not int or not self.job or operation != self.job.number:
+            raise ValueError("Unknown operation")
+        return self.job
+
+    def cancel(self, operation):
+        self.active(operation).stop()
+        return self.state()
+
+    def input(self, operation, buttons=None, key=None):
+        self.active(operation).input(buttons, key)
+
+    def log_list(self):
+        with self.lock:
+            return list(self.logs)
+
+    def select(self, version):
+        self.idle()
+        return projects.select(self.project(), version)
+
+    def methods(self):
+        return {
+            "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
+            "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
+            "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
+            "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
+            "sdk.select": self.select, "devices.list": projects.devices,
+            "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},
+            "session.start": self.launch, "session.input": self.input, "session.stop": self.cancel,
+            "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
+            "data.reset": self.reset, "logs.list": self.log_list,
+        }
+
+    def info(self):
+        return dict(protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
+                    developmentLaunch=False, usb=projects.devices()["usb"], media="mmap-v1",
+                    byteOrder=sys.byteorder, audioRate=22050)

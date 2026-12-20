@@ -3,8 +3,8 @@
 Studio Core is the headless runtime for Arclet tools. It supports fast host
 simulation, prebuilt developer firmware in Espressif QEMU, USB deployment,
 profiling, console logs and the SDL console panel. **The graphical project
-editor is not included yet.** Core does not import Arclet CLI or implement a
-second game compiler.
+editor is not included yet.** Core delegates builds to the SDK. Explicit remote sync uses the optional
+network adapter registered by Arclet CLI.
 
 **[Studio Core guide](https://ostapyrih.github.io/Arclet-Docs/studio/) · [Installation](https://ostapyrih.github.io/Arclet-Docs/cli-install/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/studio/)
 
@@ -25,7 +25,7 @@ arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
 
-The CLI is used here only to install the SDK; Core does not depend on it.
+The local simulator works without the CLI.
 The host simulator needs a C++17 compiler and zlib development headers.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
 in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.0
@@ -37,6 +37,12 @@ The `online` action also runs matchmaking and Runtime instances without a consol
 The host simulator does not connect games to Cloud Data. For native builds, use the [SDK toolchain](https://github.com/ostapyrih/Arclet-SDK).
 A project built through Studio and [CLI](https://github.com/ostapyrih/Arclet-CLI)
 uses the same SDK, signing configuration and output directory.
+
+## Local Studio protocol
+
+Run `arclet-studio serve --stdio` or `arclet serve --stdio` from matching
+source builds. Start with `core.info`. See [protocol 1.0](PROTOCOL.md) for
+project operations, session events, cancellation and binary media.
 
 ## Core API
 

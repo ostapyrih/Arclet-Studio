@@ -63,6 +63,9 @@ def simulation(directory):
 
 
 def command(action, argv):
+    if action == "serve":
+        from .rpc import serve
+        return serve(argv)
     if action == "run":
         from .run import main as run
         return run(argv)
@@ -97,7 +100,7 @@ def command(action, argv):
 
 def main():
     parser = argparse.ArgumentParser(prog="arclet-studio", description=__doc__)
-    parser.add_argument("command", choices=["build", "inspect", "sim", "run", "usb", "online"])
+    parser.add_argument("command", choices=["build", "inspect", "sim", "run", "usb", "online", "serve"])
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:

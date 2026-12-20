@@ -19,6 +19,8 @@ static arclet::Match onlineMatch;
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -181,9 +183,46 @@ uint32_t pRandom() {  // deterministic in headless runs
 }
 void pLog(const char *m) { printf("[game] %s\n", m); fflush(stdout); }
 
+// Studio owns a private mapping for the lifetime of one host session.
+// Word 0 publishes the last complete slot. Word 1 holds the button mask.
+constexpr size_t kAudioSamples = 4096;
+uint32_t *media = nullptr;
+size_t slotBytes = 0;
+
+bool mapMedia(const char *path) {
+  slotBytes = 8 + g_screen.size() * 2 + kAudioSamples * 2;
+  const size_t size = 8 + 2 * slotBytes;
+  int fd = open(path, O_RDWR);
+  if (fd < 0) return false;
+  struct stat st{};
+  void *p = MAP_FAILED;
+  if (!fstat(fd, &st) && size_t(st.st_size) == size)
+    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  close(fd);
+  if (p == MAP_FAILED) return false;
+  media = static_cast<uint32_t *>(p);
+  return true;
+}
+
+void publishFrame() {
+  const uint32_t seq = uint32_t(g_frame);
+  auto *slot = reinterpret_cast<uint8_t *>(media + 2) + (seq & 1) * slotBytes;
+  const uint32_t now = pMillis();
+  const uint64_t due = uint64_t(now) * engine::mixer::kRate / 1000;
+  const uint32_t samples = uint32_t(std::min<uint64_t>(kAudioSamples, due - g_audio_done));
+  g_audio_done = due;
+  memcpy(slot, &now, 4);
+  memcpy(slot + 4, &samples, 4);
+  memcpy(slot + 8, g_screen.data(), g_screen.size() * 2);
+  if (samples)
+    engine::mixer::render(reinterpret_cast<int16_t *>(slot + 8 + g_screen.size() * 2), int(samples));
+  __atomic_store_n(media, seq, __ATOMIC_RELEASE);
+}
+
 void advanceFrame();
 
 uint16_t pButtons() {
+  if (media) return uint16_t(__atomic_load_n(media + 1, __ATOMIC_ACQUIRE));
 #ifdef ARCLET_SIM_LAUNCHER
   // Count the preceding UI tick even if HOME kept its previous picture.
   // Process input only after accounting for that tick's final picture.
@@ -255,6 +294,7 @@ void advanceFrame() {
   g_last_frame_us.store(uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
       std::chrono::steady_clock::now() - g_start).count()), std::memory_order_relaxed);
   g_frame++;
+  if (media) publishFrame();
   if (O.snaps.count(g_frame)) {
     uint32_t h = 2166136261u;
     for (uint16_t p : g_screen) h = (h ^ p) * 16777619u;
@@ -647,12 +687,14 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
+  std::string mediaPath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
     if (a == "--display") O.color = next() == "color";
     else if (a == "--window") O.window = true;
     else if (a == "--realtime") O.realtime = true;
+    else if (a == "--studio-media") mediaPath = next();
     else if (a == "--frames") O.frames = atoi(next().c_str());
     else if (a == "--heap-kib") O.heap_bytes = heapBytes(next());
     else if (a == "--psram-kib") O.psram_bytes = heapBytes(next());
@@ -673,6 +715,8 @@ int main(int argc, char **argv) {
 #endif
   if (!O.color) { g_w = 128; g_h = 64; O.scale *= 2; }
   g_screen.assign(size_t(g_w) * g_h, 0);
+  if (!mediaPath.empty() && (!O.realtime || O.window || !O.wav.empty() || !mapMedia(mediaPath.c_str())))
+    return 2;
   mkdir(O.out.c_str(), 0755);
   if (!O.input.empty()) {
     FILE *f = fopen(O.input.c_str(), "r");

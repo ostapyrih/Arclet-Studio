@@ -54,6 +54,24 @@ class NativeTransportTest(TestCase):
                         self.fail("unexpected launch")
             emulator.assert_not_called()
 
+    def test_usb_cleanup_on_interrupt(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from arclet_studio import NativeRequest, native_session
+
+        with TemporaryDirectory() as work, patch("arclet_compat.parse", autospec=True), \
+                patch("arclet_studio.devconsole.boot"), patch("arclet_studio.run.console") as port:
+            path = Path(work) / "game.arc"
+            path.write_bytes(b"test")
+            conn = port.return_value.__enter__.return_value
+            conn.readline.side_effect = [b"[studio] ready studio-h1\n", b"[studio] send 0 4\n",
+                                         b"[studio] launch test\n"]
+            with self.assertRaises(KeyboardInterrupt):
+                with native_session(NativeRequest(path, port="test-port")):
+                    raise KeyboardInterrupt
+            conn.write.assert_called_with(b"qO")
+            port.return_value.__exit__.assert_called_once()
+
     def test_native_session_is_the_owner_of_transport(self):
         from contextlib import contextmanager
         from arclet_studio import NativeRequest, native_session
