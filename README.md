@@ -61,8 +61,19 @@ installed SDK. The host simulator is not a physical performance benchmark.
 
 ## Emulator and USB
 
-Set `ARCLET_QEMU` to Espressif's qemu-system-xtensa and `ARCLET_STUDIO_FIRMWARE`
-to a directory containing `studio-<profile>/firmware.factory.bin` for each board.
+Set `ARCLET_QEMU` to Espressif's qemu-system-xtensa. To boot the Arclet OS
+launcher, run `arclet-studio run --profile h1` (or `kodeck-v05` or
+`breadboard-mono`). First boot fetches and verifies one official Studio S3
+factory image. It needs no Arclet source or PlatformIO. Later launches keep
+existing flash and OTA updates intact; incompatible legacy flash is left
+untouched. Back it up before migrating.
+
+Game uploads, installed-ID launch and `--test-build` use **developer**
+firmware. For that mode, set `ARCLET_STUDIO_FIRMWARE` to a directory
+with a `studio-<profile>/firmware.factory.bin` for each board.
+`--local-firmware` also opts in to a developer *system* launch.
+Developer flash uses a separate `-local.bin` so it cannot overwrite
+normal Studio flash.
 Use **developer emulator** images, not production updates. Build them separately
 in the matching [OS workspace](https://github.com/ostapyrih/Arclet) with
 `./arclet bootstrap-toolchain` once, then
