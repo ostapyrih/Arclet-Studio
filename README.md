@@ -8,6 +8,13 @@ network adapter registered by Arclet CLI.
 
 **[Studio Core guide](https://ostapyrih.github.io/Arclet-Docs/studio/) · [Installation](https://ostapyrih.github.io/Arclet-Docs/cli-install/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/studio/)
 
+## Desktop
+
+The [Flutter desktop client](desktop/README.md) lives in `desktop/` alongside
+the Python and C++ Core in `arclet_studio/`. Desktop calls the local protocol.
+The Core wheel and CLI work without Flutter. Core uses `vX.Y.Z` release tags.
+Desktop releases will use `desktop-vX.Y.Z` in this repository.
+
 ## Install from source
 
 Use Python 3.10+ on Linux or macOS. To install released wheels instead, follow the

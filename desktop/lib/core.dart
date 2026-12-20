@@ -1,0 +1,120 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ffi';
+import 'dart:typed_data';
+import 'package:ffi/ffi.dart';
+
+typedef Json = Map<String, dynamic>;
+
+class Core {
+  final Process process;
+  final void Function(Json) event;
+  final _pending = <int, Completer<dynamic>>{};
+  int _id = 0;
+
+  Core(this.process, this.event) {
+    process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            final Json message = jsonDecode(line);
+            if (message['method'] == 'studio.event') {
+              event(message['params']);
+              return;
+            }
+            final pending = _pending.remove(message['id']);
+            if (message.containsKey('error')) {
+              pending?.completeError(StateError(message['error']['message']));
+            } else {
+              pending?.complete(message['result']);
+            }
+          },
+          onDone: () {
+            for (final c in _pending.values) {
+              c.completeError(StateError('Studio Core closed'));
+            }
+            _pending.clear();
+            event({'event': 'disconnected'});
+          },
+        );
+    process.stderr.drain<void>();
+  }
+
+  static Future<Core> connect(void Function(Json) event) async {
+    return Core(
+      await Process.start('arclet-studio', ['serve', '--stdio']),
+      event,
+    );
+  }
+
+  Future<dynamic> call(String method, [Json params = const {}]) {
+    final id = ++_id;
+    final c = _pending[id] = Completer<dynamic>();
+    process.stdin.writeln(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': method,
+        'params': params,
+      }),
+    );
+    return c.future.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        _pending.remove(id);
+        throw TimeoutException(method);
+      },
+    );
+  }
+
+  Future<void> close() async {
+    await process.stdin.close();
+    await process.exitCode;
+  }
+}
+
+final _lib = DynamicLibrary.process();
+final _map = _lib
+    .lookupFunction<
+      Pointer<Void> Function(Pointer<Utf8>, Int32),
+      Pointer<Void> Function(Pointer<Utf8>, int)
+    >('studio_map');
+final _read = _lib
+    .lookupFunction<
+      Uint32 Function(Pointer<Void>, Uint32, Pointer<Uint8>),
+      int Function(Pointer<Void>, int, Pointer<Uint8>)
+    >('studio_frame');
+final _unmap = _lib
+    .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
+      'studio_unmap',
+    );
+
+class Video {
+  final int width, height;
+  late final Pointer<Void> handle;
+  late final Pointer<Uint8> data;
+  late final Uint8List pixels;
+  int sequence = 0;
+  int get time => data.cast<Uint32>()[0];
+  Video(String path, this.width, this.height) {
+    final name = path.toNativeUtf8();
+    handle = _map(name, width * height);
+    malloc.free(name);
+    if (handle == nullptr) throw StateError('Cannot open Core frame buffer');
+    data = malloc<Uint8>(width * height * 4 + 8);
+    pixels = (data + 8).asTypedList(width * height * 4);
+  }
+  bool update() {
+    final n = _read(handle, sequence, data);
+    if (n == 0) return false;
+    sequence = n;
+    return true;
+  }
+
+  void dispose() {
+    _unmap(handle);
+    malloc.free(data);
+  }
+}
