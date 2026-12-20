@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ffi';
 import 'dart:typed_data';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:ffi/ffi.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -43,10 +44,34 @@ class Core {
   }
 
   static Future<Core> connect(void Function(Json) event) async {
-    return Core(
-      await Process.start('arclet-studio', ['serve', '--stdio']),
-      event,
+    final home = File(Platform.resolvedExecutable).parent;
+    final bundle = Directory('${home.path}/core');
+    final bundled = bundle.existsSync();
+    final python = Platform.isWindows ? 'python.exe' : 'bin/python3';
+    final process = await Process.start(
+      bundled ? '${bundle.path}/python/$python' : 'arclet-studio',
+      [
+        if (bundled) ...['-IB', '-m', 'arclet_studio'],
+        'serve',
+        '--stdio',
+      ],
     );
+    return Core(process, event);
+  }
+
+  static Future<void> checkCompatibility(Json info) async {
+    final Json spec = jsonDecode(
+      await rootBundle.loadString('compatibility.json'),
+    );
+    final methods = info['methods'];
+    if (!spec['protocols'].contains(info['protocol']) ||
+        spec['media'] != info['media'] ||
+        methods is! List ||
+        !methods.toSet().containsAll(spec['methods'])) {
+      throw StateError(
+        'Incompatible Studio Core. Check the protocol, media and required methods.',
+      );
+    }
   }
 
   Future<dynamic> call(String method, [Json params = const {}]) {
@@ -75,7 +100,9 @@ class Core {
   }
 }
 
-final _lib = DynamicLibrary.process();
+final _lib = Platform.isWindows
+    ? DynamicLibrary.executable()
+    : DynamicLibrary.process();
 final _map = _lib
     .lookupFunction<
       Pointer<Void> Function(Pointer<Utf8>, Int32),

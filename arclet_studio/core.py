@@ -1,6 +1,7 @@
 """One trusted local Studio workspace, with one active operation at a time."""
 from collections import deque
 import json
+from importlib.metadata import version
 from pathlib import Path
 import subprocess
 import sys
@@ -256,6 +257,6 @@ class Core:
         }
 
     def info(self):
-        return dict(protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
+        return dict(version=version("arclet-studio-core"), protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
                     developmentLaunch=False, usb=projects.devices()["usb"], media="mmap-v1",
                     byteOrder=sys.byteorder, audioRate=22050)

@@ -1,0 +1,5 @@
+{
+  "protocols": ["1.0"],
+  "media": "mmap-v1",
+  "methods": ["core.info", "project.open", "project.validate", "session.start", "session.stop", "session.input"]
+}

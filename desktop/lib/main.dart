@@ -80,12 +80,19 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   Future<void> connect() async {
     try {
       final c = await Core.connect(event);
-      core = c;
-      final info = await c.call('core.info');
-      if (!info['protocol'].startsWith('1.') || info['media'] != 'mmap-v1') {
-        throw StateError('Incompatible protocol');
+      late final Json info;
+      try {
+        info = await c.call('core.info');
+        await Core.checkCompatibility(info);
+      } catch (_) {
+        await c.close();
+        rethrow;
       }
-      note('Studio Core connected   /   API ${info["protocol"]}', 'Ready');
+      core = c;
+      note(
+        'Studio Core ${info["version"] ?? ""} connected   /   API ${info["protocol"]}',
+        'Ready',
+      );
       if (path.text.isNotEmpty) {
         await start();
       } else {
@@ -532,7 +539,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 Text(status, style: small),
                 const Spacer(),
                 Text(
-                  'SDK $sdk      /      Core API 1.0      /      Linux',
+                  'SDK $sdk      /      Core API 1.0      /      ${Platform.operatingSystem}',
                   style: small,
                 ),
               ],

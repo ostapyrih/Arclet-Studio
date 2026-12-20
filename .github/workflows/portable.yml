@@ -1,0 +1,54 @@
+name: Portable Studio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ostapyrih/Arclet-SDK
+          ref: 3ce4ac343725f1d59ee9a8e2a52b8dc5400b9f38
+          path: sdk-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/portable.py sdk-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Core-${{ matrix.os }}
+          path: dist/core-*.*
+          if-no-files-found: error
+      - uses: subosito/flutter-action@v2
+        if: runner.os == 'Windows'
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+      - name: Build Windows preview
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Move-Item build/windows/x64/runner/Release ../dist/ArcletStudio
+          Move-Item ../dist/core ../dist/ArcletStudio/core
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: ArcletStudio-Windows-x64-preview
+          path: dist/ArcletStudio/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
