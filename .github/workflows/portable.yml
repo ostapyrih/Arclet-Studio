@@ -44,6 +44,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item build/windows/x64/runner/Release ../dist/ArcletStudio
           Move-Item ../dist/core ../dist/ArcletStudio/core
+      - name: Launch bundled Studio, check RPC and native frame
+        if: runner.os == 'Windows'
+        run: |
+          $exe = (Resolve-Path dist/ArcletStudio/ArcletStudio.exe).Path
+          $app = Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP -ArgumentList '--smoke-core' -PassThru
+          if (!$app.WaitForExit(60000)) { $app.Kill(); throw "Studio timed out" }
+          if ($app.ExitCode -ne 0) { throw "Studio exited with $($app.ExitCode)" }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

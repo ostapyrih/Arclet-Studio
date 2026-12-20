@@ -7,8 +7,19 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 import 'panels.dart';
+import 'smoke.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
+  if (args.length == 1 && args.single == '--smoke-core') {
+    WidgetsFlutterBinding.ensureInitialized();
+    try {
+      await smoke().timeout(const Duration(seconds: 40));
+      exit(0);
+    } catch (error) {
+      debugPrint(error.toString());
+      exit(1);
+    }
+  }
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
