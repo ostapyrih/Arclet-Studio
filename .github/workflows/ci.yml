@@ -43,12 +43,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ostapyrih/Arclet-Network
-          ref: 3789e566c4a1143afdb45725f3871112bbdfbe03ba6e47ff119f0d8eefd694b3
-          path: network
-          persist-credentials: false
+      - name: Fetch pinned Network sources (SHA-256 repository)
+        run: |
+          revision=3789e566c4a1143afdb45725f3871112bbdfbe03ba6e47ff119f0d8eefd694b3
+          git init --object-format=sha256 network
+          git -C network fetch --depth=1 --no-tags https://github.com/ostapyrih/Arclet-Network.git "$revision"
+          git -C network checkout --detach "$revision"
       - uses: actions/setup-go@v6
         with:
           go-version-file: network/go.mod
