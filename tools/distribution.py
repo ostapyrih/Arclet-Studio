@@ -51,6 +51,12 @@ def stage(folder, component):
             found = True
     if not found:
         raise ValueError("Missing portable archives")
+    if component == "desktop":
+        # Installers are for people. The updater reads only the archives above.
+        for name, system in ((f"ArcletStudio-Setup-{version}.exe", "windows"),
+                             (f"arclet-studio_{version}_amd64.deb", "linux")):
+            if (folder / name).exists():
+                info["assets"][name] = asset(folder / name, system, "x64")
     (folder / "release.json").write_bytes((json.dumps(info, sort_keys=True, indent=2) + "\n").encode())
     check_files(folder, info)
     files = sorted([*info["assets"], "release.json"])

@@ -106,14 +106,11 @@ extension StudioTheme on BuildContext {
 class Logo extends StatelessWidget {
   const Logo({super.key});
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Image.asset(
+    'installer/icon.png',
     width: 30,
     height: 30,
-    decoration: BoxDecoration(
-      color: context.c.mint,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Icon(Icons.change_history_rounded, color: context.c.panel, size: 23),
+    filterQuality: FilterQuality.medium,
   );
 }
 

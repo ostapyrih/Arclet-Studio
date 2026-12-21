@@ -106,12 +106,12 @@ const strings = <String, (String, String)>{
     'Компілятор C++ не знайдено: {0}. Без нього ігри не запустяться.',
   ),
   'compilerWindows': (
-    'Install MSYS2, run "pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib" in its terminal, add C:\\msys64\\ucrt64\\bin to PATH and restart Studio.',
-    'Встанови MSYS2, виконай у його терміналі «pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib», додай C:\\msys64\\ucrt64\\bin у PATH і перезапусти Studio.',
+    'The compiler comes with the installer. Download ArcletStudio-Setup from the releases page and run it: projects and settings stay.',
+    'Компілятор іде разом з інсталятором. Завантаж ArcletStudio-Setup зі сторінки релізів і запусти: проєкти й налаштування лишаться.',
   ),
   'compilerLinux': (
-    'Install g++ and the zlib development package, then check again.',
-    'Встанови g++ і пакет zlib для розробки, тоді перевір ще раз.',
+    'Run "sudo apt install g++ zlib1g-dev", or install the same packages of your system, then check again.',
+    'Виконай «sudo apt install g++ zlib1g-dev» або встанови ці пакети своєї системи, тоді перевір ще раз.',
   ),
   'runtimeOk': (
     'Server Runtime tools found',

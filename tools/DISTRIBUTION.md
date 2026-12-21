@@ -14,11 +14,23 @@ when approved. It signs the manifest containing the four portable archives
 and publishes vX.Y.Z. Run Desktop release on main with that exact signed
 Core version. Test the candidate first, then enable publication to create
 desktop-vX.Y.Z. Bump desktop/pubspec.yaml before each new Desktop release.
+Rewrite desktop/RELEASE_NOTES.md too.
 Use a fresh release for any correction. The Ed25519 signatures authenticate
 the update manifests. Windows Authenticode is separate.
 
-Download the first signed Desktop archive from the official repository.
-Its bootstrap carries the trusted public key. Unsigned previews require
+People install `ArcletStudio-Setup-X.Y.Z.exe` or `arclet-studio_X.Y.Z_amd64.deb`.
+`tools/make_installer.py` builds both from the same bundle as the archives. The
+Windows installer adds the C++ compiler and zlib from MSYS2 with their licences
+in `toolchain/`, installs for the current user without administrator rights and
+replaces an older version in place. The `.deb` depends on `g++` and
+`zlib1g-dev`. The workflow installs each one, creates and runs a game, and
+uninstalls it before anything is published. The archives are only what the
+in-app updater downloads.
+
+A newer installer wins over older versions downloaded by the updater. The Windows
+uninstaller removes those downloads and keeps projects, saves and SDKs.
+
+The bootstrap carries the trusted public key. Unsigned previews require
 manual replacement. Keep the original folder in place. Installed versions
 are stored per base path in ~/.arclet/studio/installs. The updater checks
 the manifest signature, platform, byte count and SHA-256 before extraction.

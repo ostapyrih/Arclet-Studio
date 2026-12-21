@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.ostapyrih" "\0"
-            VALUE "FileDescription", "ArcletStudio" "\0"
+            VALUE "CompanyName", "Arclet" "\0"
+            VALUE "FileDescription", "Arclet Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "ArcletStudio" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.ostapyrih. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Arclet contributors. GPL-3.0-or-later." "\0"
             VALUE "OriginalFilename", "ArcletStudio.exe" "\0"
-            VALUE "ProductName", "ArcletStudio" "\0"
+            VALUE "ProductName", "Arclet Studio" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Arclet Studio
+Comment=Create and run Arclet games
+Comment[uk]=Створюй і запускай ігри для Arclet
+Exec=/opt/arclet-studio/arclet_studio_ui
+Icon=arclet-studio
+Categories=Development;
+StartupWMClass=com.ostapyrih.arclet_studio_ui

@@ -13,7 +13,7 @@ network adapter registered by Arclet CLI.
 The [Flutter desktop client](desktop/README.md) lives in `desktop/` alongside
 the Python and C++ Core in `arclet_studio/`. Desktop calls the local protocol.
 The Core wheel and CLI work without Flutter. Core uses `vX.Y.Z` release tags.
-Desktop releases will use `desktop-vX.Y.Z` in this repository.
+Install it from a `desktop-vX.Y.Z` release: `ArcletStudio-Setup` for Windows or the `.deb` for Linux.
 
 ## Install from source
 

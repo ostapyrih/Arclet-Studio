@@ -51,6 +51,10 @@ class Core {
     final home = File(Platform.resolvedExecutable).parent;
     final bundle = Directory('${home.path}/core');
 
+    // The Windows installer brings a compiler for games. A downloaded Desktop
+    // update runs from another folder, so look in the installed one.
+    final base = Platform.environment['ARCLET_STUDIO_BASE'] ?? home.path;
+    final tools = Directory('$base/toolchain/ucrt64/bin').absolute;
     final python = Platform.isWindows ? 'python.exe' : 'bin/python3';
     final process = await Process.start(
       local ? 'arclet-studio' : interpreter ?? '${bundle.path}/python/$python',
@@ -59,6 +63,12 @@ class Core {
         'serve',
         '--stdio',
       ],
+      environment: tools.existsSync()
+          ? {
+              'PATH':
+                  '${tools.path.replaceAll('/', r'\')};${Platform.environment['PATH'] ?? ''}',
+            }
+          : null,
     );
     return Core(process, event);
   }

@@ -97,13 +97,21 @@ class Manager:
 
     def pair(self):
         # A removed download must not keep Studio from starting: step back to the
-        # previous pair, then to the bundled one.
+        # previous pair, then to the bundled one. A newer installer wins over older downloads.
+        bundled = self.config["pair"]
+
+        def usable(name, item):
+            if "dir" not in item:
+                return item["version"] == bundled[name]["version"]
+            return (version(item["version"]) >= version(bundled[name]["version"])
+                    and (self.store / item["dir"]).is_dir())
+
         if self.state.is_file():
             state = json.loads(self.state.read_bytes())
             for pair in (state["current"], state["previous"]):
-                if all((self.store / pair[c]["dir"]).is_dir() for c in PREFIX if "dir" in pair[c]):
+                if all(usable(name, pair[name]) for name in PREFIX):
                     return pair
-        return self.config["pair"]
+        return bundled
 
     def prune(self):
         """Keep the current and previous pair. A ticket for any older pair can no longer commit."""
@@ -283,6 +291,9 @@ class Manager:
 if __name__ == "__main__":
     try:
         manager = Manager(Path(__file__).resolve().parents[1])
+        if sys.argv[1] == "forget":  # the uninstaller removes the downloaded versions
+            shutil.rmtree(manager.store, ignore_errors=True)
+            sys.exit()
         print(json.dumps(manager.command(sys.argv[1], json.load(sys.stdin.buffer))))
     except Exception as exc:
         sys.exit(str(exc) or type(exc).__name__)

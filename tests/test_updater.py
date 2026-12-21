@@ -97,6 +97,20 @@ class UpdatesTest(unittest.TestCase):
             shutil.rmtree(m.store / m.pair()["studio"]["dir"])
             self.assertEqual(m.command("resolve", {})["versions"]["studio"], expected)
 
+    def test_newer_installer_replaces_older_downloads(self):
+        m = self.manager
+        self.add("studio")
+        with patch.object(m, "probe"):
+            staged = m.prepare({"studio": "1.1.0"})
+        m.commit(staged["token"], staged["versions"])
+        for bundled, expected in (("1.0.0", "1.1.0"), ("1.2.0", "1.2.0")):
+            pair = {**self.original, "studio": dict(version=bundled, spec=spec("1"))}
+            m.config["pair"] = pair
+            self.assertEqual(m.pair()["studio"]["version"], expected)
+        # The Desktop in the base folder is no longer the one the download was paired with.
+        m.config["pair"] = {**self.original, "desktop": dict(version="1.0.1", spec=spec("1"))}
+        self.assertEqual(m.pair(), m.config["pair"])
+
     def test_store_with_symlinked_parent(self):
         link = self.root / "alias"
         try:

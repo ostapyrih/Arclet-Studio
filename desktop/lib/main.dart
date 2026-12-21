@@ -20,12 +20,17 @@ import 'updates.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (args.length == 1 && args.single == '--smoke-core') {
+  if (args.length == 1 && args.single.startsWith('--smoke-')) {
     try {
-      await smoke().timeout(const Duration(seconds: 40));
+      if (args.single == '--smoke-game') {
+        await smokeGame().timeout(const Duration(minutes: 5));
+      } else {
+        await smoke().timeout(const Duration(seconds: 40));
+      }
       exit(0);
     } catch (error) {
-      debugPrint(error.toString());
+      stderr.writeln(error);
+      await stderr.flush();
       exit(1);
     }
   }

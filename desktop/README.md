@@ -24,24 +24,23 @@ to give it the keyboard. Layout and recent projects are kept in
 `lib/studio.dart` holds the state and talks to Core. Widgets only read it.
 Visible text lives in `lib/strings.dart` in both languages, colours in `lib/theme.dart`.
 
-## Software updates
+## Install
 
-For signed releases on Windows and Linux x64, keep the full extracted directory together. Open **Settings** to check stable versions, review release notes and apply compatible Core or Desktop updates. Start the original executable again after closing Studio. It resolves the active versions locally, even offline. The project SDK is downloaded separately on confirmation. See [release setup](../tools/DISTRIBUTION.md).
+Open [Releases](https://github.com/ostapyrih/Arclet-Studio/releases) and take the newest `desktop-v` release.
 
-## Windows x64 preview
+- **Windows 10 and 11, x64:** run `ArcletStudio-Setup-X.Y.Z.exe`. It needs no
+  administrator rights and brings the C++ compiler for games. The program has no
+  Microsoft certificate yet, so SmartScreen may ask: **More info → Run anyway**.
+- **Ubuntu 22.04+ and Debian 12+, x64:** `sudo apt install ./arclet-studio_X.Y.Z_amd64.deb`.
+  This also installs g++ and zlib.
 
-Open a successful [Portable Studio run](https://github.com/ostapyrih/Arclet-Studio/actions/workflows/portable.yml)
-and download **ArcletStudio-Windows-x64-preview** while signed into GitHub.
-Extract the entire ZIP into a writable folder and run **ArcletStudio.exe**.
-Keep the DLLs, data, updater and core directories together. The preview is unsigned.
-The Microsoft Visual C++ x64 runtime may be needed on a clean Windows system.
-Use `ArcletStudio.exe --smoke-core` to check the embedded Core and native frame
-reader without a game. The process exits with code zero on success.
+Later versions install from **Settings**, which checks their signature. The
+project SDK is downloaded separately on confirmation. The `desktop-*` archives in
+a release are for the updater. See [packaging](../tools/DISTRIBUTION.md).
 
-The preview includes its own Python and SDK manager. Running games still
-requires a trusted project, its pinned SDK, and a host C++ compiler with zlib
-on PATH (UCRT64 on Windows). The SDK page shows what is missing.
-See [portable packaging](../tools/DISTRIBUTION.md).
+`--smoke-core` checks the embedded Core and the native frame reader, and
+`--smoke-game` also installs the SDK, creates a game and runs it. Both exit with
+code zero on success.
 
 ## Linux source build
 
