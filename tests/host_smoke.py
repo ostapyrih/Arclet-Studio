@@ -18,6 +18,8 @@ def main():
         version = json.loads((source / "sdk.json").read_bytes())["version"]
         sdk = install(version, source=source)
         if os.environ.get("ARCLET_INSPECTOR_SMOKE") == "1":
+            subprocess.run([sys.executable, Path(__file__).with_name("services.py").resolve(),
+                            "--via", "cli", "--service", "database"], cwd=work, check=True, timeout=180)
             subprocess.run([sys.executable, Path(__file__).with_name("inspector_smoke.py").resolve(),
                             sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=60)
         subprocess.run([sys.executable, Path(__file__).with_name("database_smoke.py").resolve(),
@@ -32,7 +34,7 @@ def main():
             # Exercise the installed WASM helper directly as worker stderr is private.
             from arclet_studio.wasm import Engine
             with ExitStack() as stack:
-                vm = Engine(stack, dict(root=Path(__file__).resolve().with_name("runtime-demo"),
+                vm = Engine(stack, dict(root=sdk / "sdk/examples/runtime-demo",
                                         media=str(Path(work) / "media")))
                 vm.call(1, "start")
                 assert vm.call(1, "arc_instance", 1, data=b"a")[0] == 1

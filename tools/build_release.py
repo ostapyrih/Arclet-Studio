@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = "studio"
@@ -57,8 +58,18 @@ def build_release(destination):
         # Preserve the host source export's baseline; the Python manager can
         # inspect and build newer, separately pinned game SDKs.
         compatibility.update(json.loads((source / "desktop/compatibility.json").read_bytes()))
-        compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.0",
+        compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.1",
+                             service_checks={"sdk": "0.2.1", "cli": "0.2.2", "os": "0.2.11",
+                                             "network_commit": "00bf3761e7e47140dab051f8ae693593e66f3d67362c6064a91c2e46c89c94ea"},
                              arclet_abi="1.0", os_source_layout=1)
+        checks = ["services.py", "storage_game.cpp"] + [
+            f"{name}_smoke.py" for name in ("rpc", "database", "storage", "achievements",
+                                            "matchmaking", "runtime", "profile")]
+        with zipfile.ZipFile(stage / f"studio-service-checks-{version}.zip", "w") as archive:
+            for name in checks:
+                archive.writestr(zipfile.ZipInfo(name), (source / "tests" / name).read_bytes())
+            for name in ("PROTOCOL.md", "LICENSE"):
+                archive.writestr(zipfile.ZipInfo(name), (source / name).read_bytes())
         files = sorted(stage.iterdir())
         entries = {p.name: {"os": "any", "arch": "any", "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "size": p.stat().st_size}
                    for p in files}

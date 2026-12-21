@@ -35,3 +35,30 @@ including file sizes and digests. It does not extract files. These commands
 prepare offline candidates. They do not publish or change the wheel release
 workflow. Production trust provisioning and integration with Studio updates
 are still pending.
+
+## Core 0.2.3 service acceptance
+
+Check the SDK 0.2.1 payload and manager, CLI 0.2.2 wheel and Core 0.2.3
+wheel against the trusted candidate manifests. Install the three wheels
+in one clean environment. Extract the service check ZIP to another directory.
+Run the following outside all checkouts. Substitute the absolute paths and
+the SDK ZIP digest from the verified SDK manifest.
+
+```sh
+arclet sdk install 0.2.1 --archive /path/to/arclet-sdk-0.2.1.zip --archive-sha256 DIGEST
+python /path/to/checks/services.py --via core
+python /path/to/checks/services.py --via cli
+```
+
+Each command runs six SDK projects in Local mode with fresh session state.
+Use `--service database` to run a single scenario. Other choices are
+`storage`, `achievements`, `matchmaking`, `runtime` and `profile`. The two
+WASM projects also require Node.js, clang++ with wasm32 support and wasm-ld.
+A C++17 host compiler and zlib are required for host games. See the included
+PROTOCOL.md for expected events. For a portable archive, extract it to a
+clean folder and use its Python interpreter for the Core command.
+
+CLI 0.2.1 lacks the stdio entry point. CLI 0.2.2 continues to default new
+projects to SDK 0.2.0. Service examples explicitly select SDK 0.2.1.
+The OS source export retains its SDK 0.2.0 baseline. The candidate records
+the OS and Network revisions used for compatibility checks.

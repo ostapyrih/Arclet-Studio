@@ -90,14 +90,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: 16870b240d955cb65e6a47cdb47ffb54431212f9
+          ref: 80b1d231371db28794522c81f464c39d5a40f7cd
           path: sdk-source
           persist-credentials: false
       - uses: actions/checkout@v4
         if: runner.os == 'Linux'
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 6e44dadcc21715b9a6b056715307c81bbed3c63f
+          ref: 0df6720464adcf3e064f94f6b48309d9495d0fcb
           path: cli-source
           persist-credentials: false
       - run: python -m pip install --no-deps ./cli-source

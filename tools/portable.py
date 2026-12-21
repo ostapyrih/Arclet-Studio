@@ -69,8 +69,14 @@ def build(sdk):
             shutil.copy2(license_file, bundle)
         bundle.rename(dist / "core")
     smoke(dist / "core")
-    shutil.make_archive(str(dist / ("core-" + triple)), "zip" if os.name == "nt" else "gztar",
-                        dist, "core")
+    archive = shutil.make_archive(str(dist / ("core-" + triple)), "zip" if os.name == "nt" else "gztar",
+                                  dist, "core")
+    with tempfile.TemporaryDirectory() as checkout:
+        if os.name == "nt":
+            shutil.unpack_archive(archive, checkout)
+        else:
+            shutil.unpack_archive(archive, checkout, filter="data")
+        smoke(Path(checkout) / "core")
 
 
 if __name__ == "__main__":

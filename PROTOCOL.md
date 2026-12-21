@@ -313,7 +313,7 @@ developer image to exercise build, native launch and HOME.
 ## Local matchmaking
 
 Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.1 installed.
-The [queue demo](tests/queue-demo) uses `arc::Matchmaking`, `arc::match` and
+The [queue demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/queue-demo) uses `arc::Matchmaking`, `arc::match` and
 `arc::Sessions::leave`. Core builds once and runs two game processes with
 separate screens, inputs and temporary saves. Each pair gets a private UDP
 relay on loopback. No Network account or remote queue is involved.
@@ -321,7 +321,7 @@ relay on loopback. No Network account or remote queue is involved.
 Open the demo in Local and start a paired host operation.
 
 ```jsonl
-{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/queue-demo"}}
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/installed-sdk/sdk/examples/queue-demo"}}
 {"jsonrpc":"2.0","id":2,"method":"session.start","params":{"players":[1,2]}}
 ```
 
@@ -354,7 +354,7 @@ process closes both clients and discards the queue.
 
 Run `python tests/runtime_smoke.py` from the Studio checkout with Core,
 SDK 0.2.1, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
-The [demo](tests/runtime-demo) runs automatically. The C++ client verifies
+The [demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/runtime-demo) runs automatically. The C++ client verifies
 both servers' replies and exits with code zero on success.
 
 For your own project, set `server` to a C++ source inside `server/` and
@@ -362,7 +362,7 @@ declare a WASM Sessions policy in `game.json`. Check `core.info.localRuntime`
 for protocol support. Select the Local player before launch.
 
 ```jsonl
-{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/runtime-demo"}}
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/installed-sdk/sdk/examples/runtime-demo"}}
 {"jsonrpc":"2.0","id":2,"method":"session.start","params":{"service":"runtime"}}
 {"jsonrpc":"2.0","id":3,"method":"inspector.list","params":{"service":"runtime","player":"Player 1"}}
 ```
@@ -396,13 +396,13 @@ events on the timeline and do not measure WASM CPU time.
 
 ## Runtime profiler
 
-Open [profile-demo](tests/profile-demo) in Local with the tools listed under
+Open [profile-demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/profile-demo) in Local with the tools listed under
 [Local Runtime](#local-runtime). The same methods work over the CLI and the
 Core stdio server. The GUI can render the returned series without reading
 a process, database or API directly.
 
 ```jsonl
-{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/profile-demo"}}
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/installed-sdk/sdk/examples/profile-demo"}}
 {"jsonrpc":"2.0","id":2,"method":"profile.start"}
 {"jsonrpc":"2.0","id":3,"method":"session.start","params":{"service":"runtime","players":[1,2]}}
 {"jsonrpc":"2.0","id":4,"method":"profile.read","params":{"run":1}}

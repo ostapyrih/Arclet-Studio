@@ -1,14 +1,14 @@
 """Run an SDK client, actual server WASM and two Local UDP admissions."""
 import json
-from pathlib import Path
 import subprocess
 
+from arclet_sdk import sdk_root
 from rpc_smoke import Client
 
 
-def exercise(client):
+def exercise(client, project):
     call = client.call
-    call("project.open", path=str(Path(__file__).resolve().with_name("runtime-demo")))
+    call("project.open", path=str(project.resolve()))
     op = call("session.start", service="runtime")["operation"]
     client.wait(op, "running")
     result = client.wait(op, "finished")
@@ -32,7 +32,7 @@ if __name__ == "__main__":
     with subprocess.Popen(["arclet-studio", "serve", "--stdio"], bufsize=0,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            exercise(Client(process))
+            exercise(Client(process), sdk_root("0.2.1") / "sdk/examples/runtime-demo")
         finally:
             process.stdin.close()
             assert process.wait(timeout=10) == 0

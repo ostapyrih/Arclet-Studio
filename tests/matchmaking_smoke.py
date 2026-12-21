@@ -3,12 +3,13 @@ from pathlib import Path
 import subprocess
 import time
 
+from arclet_sdk import sdk_root
 from rpc_smoke import Client
 
 
-def exercise(client):
+def exercise(client, project):
     call = client.call
-    call("project.open", path=str(Path(__file__).resolve().with_name("queue-demo")))
+    call("project.open", path=str(project.resolve()))
     op = call("session.start", players=[1, 2])["operation"]
     screens = client.wait(op, "running")["clients"]
     assert [s["player"] for s in screens] == [1, 2]
@@ -58,7 +59,7 @@ if __name__ == "__main__":
     with subprocess.Popen(["arclet-studio", "serve", "--stdio"], bufsize=0,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            exercise(Client(process))
+            exercise(Client(process), sdk_root("0.2.1") / "sdk/examples/queue-demo")
         finally:
             process.stdin.close()
             assert process.wait(timeout=10) == 0
