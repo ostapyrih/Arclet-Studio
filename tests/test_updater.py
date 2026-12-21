@@ -80,6 +80,18 @@ class UpdatesTest(unittest.TestCase):
             offline = u.Manager(self.root, m.store, Mock(side_effect=OSError))
             self.assertEqual(offline.command("resolve", {})["versions"], staged["versions"])
 
+    def test_store_with_symlinked_parent(self):
+        link = self.root / "alias"
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+        except OSError:
+            self.skipTest("Directory symlinks unavailable")
+        manager = u.Manager(self.root, link / "state", self.fetch)
+        self.add("desktop")
+        with patch.object(manager, "probe"):
+            staged = manager.prepare({"desktop": "1.1.0"})
+        self.assertTrue(Path(staged["desktop"]).is_file())
+
     def test_pair_only_and_failed_launch(self):
         self.add("studio", "2")
         self.add("desktop", "2")

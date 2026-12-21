@@ -159,7 +159,7 @@ class Manager:
             unpacked.mkdir()
             extract(archive, unpacked)
             entry = "core/" + PYTHON if name == "studio" else self.config["executable"]
-            require((unpacked / entry).is_file() and (unpacked / entry).resolve().is_relative_to(unpacked),
+            require((unpacked / entry).is_file() and (unpacked / entry).resolve().is_relative_to(unpacked.resolve()),
                     "Missing executable")
             dest = name + "-" + item["version"] + "-" + secrets.token_hex(6)
             unpacked.rename(self.store / dest)
