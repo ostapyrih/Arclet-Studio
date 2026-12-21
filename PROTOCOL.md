@@ -109,9 +109,8 @@ Use the same Network origin as the firmware for login, upload and grants.
 Install the USB extra for Core and close other serial monitors.
 
 1. Copy SDK 0.2.1 `database-demo` to an owned developer project. Set the
-   project ID, open it and run `project.build`. Upload that exact file
-   with `arclet upload build/my-game.arc` (replace my-game with your ID).
-   Rebuilding can change its digest. Enable Database in Development and
+   project ID and send it with `arclet upload .`. When both targets are built,
+   download the ESP32 build from Builds and run that exact file. Enable Database in Development and
    create a private `diagnostics` collection with owner
    read/create/update/delete. Create a shared `notice` collection with
    signed-in read and server-only writes, and add a `news` record to it.
