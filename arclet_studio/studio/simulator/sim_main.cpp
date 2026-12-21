@@ -606,6 +606,7 @@ const ArcInterface *(*arclet_sim_system_app)() = nullptr;
 
 #ifdef ARCLET_SIM_MATCH
 #include "engine/service_ops.h"
+static uint16_t relayPort = 8788;
 static host::Socket sessionFD = -1;
 static int controlAction;
 static arclet::Match runtimeCandidate;
@@ -665,7 +666,7 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
     runtimeWaiting=true;controlAction=action;
     return 0;
   }
-  if (reply.ticket[0] && !onlineMatch.open(reply.host,reply.ticket,pMillis())) return -1;
+  if (reply.ticket[0] && !onlineMatch.open(reply.host,reply.ticket,pMillis(),relayPort)) return -1;
   if (action==ARC_SESSION_LEAVE || action==ARC_ROOM_LEAVE) onlineMatch.finish();
   memcpy(msg->data,&reply.result,sizeof reply.result);
   return 200;
@@ -740,6 +741,10 @@ int main(int argc, char **argv) {
     if (!host::network()) return 1;
     sessionFD=static_cast<host::Socket>(strtoll(fd,nullptr,10));
     host::clearEnv("ARCLET_SESSION_FD");
+    if (const char *port = getenv("ARCLET_LOCAL_RELAY_PORT")) {
+      relayPort = static_cast<uint16_t>(atoi(port));
+      host::clearEnv("ARCLET_LOCAL_RELAY_PORT");
+    }
     p.service=simSession;
   } else if (const char *ticket = getenv("ARCLET_MATCH_TICKET")) {
     const char *host = getenv("ARCLET_MATCH_HOST");

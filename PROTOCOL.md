@@ -309,3 +309,43 @@ From the repository with matching installed packages and the SDK pinned locally,
 run `python tests/rpc_smoke.py ../Arclet-SDK/sdk/examples/beacon-step`.
 Append `--native` with an Xtensa toolchain, Espressif QEMU and a local H1
 developer image to exercise build, native launch and HOME.
+
+## Local matchmaking
+
+Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.1 installed.
+The [queue demo](tests/queue-demo) uses `arc::Matchmaking`, `arc::match` and
+`arc::Sessions::leave`. Core builds once and runs two game processes with
+separate screens, inputs and temporary saves. Each pair gets a private UDP
+relay on loopback. No Network account or remote queue is involved.
+
+Open the demo in Local and start a paired host operation.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/queue-demo"}}
+{"jsonrpc":"2.0","id":2,"method":"session.start","params":{"players":[1,2]}}
+```
+
+Wait for `running`. Its `clients` array has one `{player, media}` entry per
+player. Map each file using [Host media v1](#host-media-v1). Use the returned
+operation number and specify the player on every input, including releases.
+
+```jsonl
+{"jsonrpc":"2.0","id":3,"method":"session.input","params":{"operation":1,"player":1,"buttons":16}}
+{"jsonrpc":"2.0","id":4,"method":"session.input","params":{"operation":1,"player":1,"buttons":0}}
+{"jsonrpc":"2.0","id":5,"method":"inspector.list","params":{"service":"matchmaking","player":"Player 1"}}
+```
+
+Hold each button for several frames. Press A (16) to join and B (32) to
+cancel while waiting. Rejoin, then press A on player 2. Look for `matched`,
+a single `create`, both `connect` events and the first `relay` in each
+direction. B leaves once the demo confirms a round trip. The peer sees
+`disconnect`. A late cancellation after assignment returns `assigned`.
+Refresh the ticket to obtain admission. Queue tickets, room codes, UDP keys
+and packets stay outside inspector records.
+
+The pair requires two distinct Local players and a project with
+`sessions.relay` enabled and `sessions.max_players` of at least two.
+Queue assignment works with `player_create` disabled. The Local transport
+handles queue join, poll, cancel and session leave. It does not run WASM or
+implement manual room creation. Stopping the operation or exiting either
+process closes both clients and discards the queue.

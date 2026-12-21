@@ -1,0 +1,9 @@
+{
+  "sdk": "0.2.1",
+  "id": "queue-demo", "version": "0.1.0", "type": "native",
+  "author": "Arclet", "license": "MIT",
+  "name": {"en": "Queue Demo", "uk": "Черга"},
+  "display": ["mono", "color"],
+  "requires": {"buttons": ["a", "b"], "features": ["match"]},
+  "sessions": {"max_players": 2, "player_create": false, "relay": true, "wasm": false}
+}

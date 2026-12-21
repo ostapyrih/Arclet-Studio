@@ -10,7 +10,7 @@ ACTIONS = {
     "database": ("get", "put", "delete"),
     "storage": ("get", "put", "delete"),
     "achievements": ("list", "progress", "unlock", "sync", "connection"),
-    "matchmaking": ("join", "leave", "poll"),
+    "matchmaking": ("join", "leave", "poll", "cancel", "matched", "create", "connect", "relay", "disconnect", "unsupported"),
     "runtime": ("start", "connect", "transfer", "stop"),
 }
 # ArcDatabaseApi terminal errors, in ABI order.
@@ -95,7 +95,7 @@ class Inspector:
                 record, _ = self.pending[ident]
                 record.update(sentBytes=byte_count(sent), receivedBytes=byte_count(received))
 
-    def finish(self, ident, code, *, achievement=None):
+    def finish(self, ident, code, *, achievement=None, queue_state=None):
         with self.lock:
             item = self.pending.pop(ident, None)
             if item is None:  # Late completion after cancellation or reset.
@@ -105,8 +105,10 @@ class Inspector:
                 for key in ("index", "goal", "progress", "duplicate", "pending", "applied", "online"):
                     if type(achievement.get(key)) in (int, bool):
                         record[key] = achievement[key]
+            if record["service"] == "matchmaking" and queue_state in ("waiting", "assigned", "cancelled", "expired", "ended"):
+                record["state"] = queue_state
             source, status, reason = outcome(code)
-            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage", "achievements"):
+            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage", "achievements", "matchmaking"):
                 source = "local"
             record.update(phase="finished", durationUs=(monotonic_ns() - start) // 1000,
                           source=source, code=status, ok=reason is None, reason=reason)

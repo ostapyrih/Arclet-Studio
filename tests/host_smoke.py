@@ -25,6 +25,8 @@ def main():
                         sdk / "sdk/examples/files-demo"], cwd=work, check=True, timeout=180)
         subprocess.run([sys.executable, Path(__file__).with_name("achievements_smoke.py").resolve(),
                         sdk / "sdk/examples/achievements"], cwd=work, check=True, timeout=180)
+        subprocess.run([sys.executable, Path(__file__).with_name("matchmaking_smoke.py").resolve()],
+                       cwd=work, check=True, timeout=180)
         for game, expected in (("beacon-step", "[sim] exit code 0 after 90 frames"),
                                ("online-race", "[sim] exit code 0 after 90 frames"),
                                ("database-demo", "no trusted Database transport"),

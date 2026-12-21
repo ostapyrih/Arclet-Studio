@@ -1,4 +1,6 @@
 """One disposable process group per operation. Only emit() writes to the parent."""
+from contextlib import ExitStack
+from .matchmaking import Queue
 import inspect
 import json
 from urllib.error import HTTPError, URLError
@@ -11,7 +13,6 @@ from .database_bridge import bridge
 from .achievements import bridge as award_bridge
 import subprocess
 import sys
-import time
 
 from . import build_info, native_session, NativeRequest, simulation
 from .projects import provider, validate
@@ -19,37 +20,49 @@ from .run import DevelopmentError
 
 
 def host(params, emit):
-    media = params["media"]
-    with simulation(params["root"]) as binary:
-        args = [binary, "--display", params["display"], "--frames", str(params["frames"]),
-                "--realtime", "--studio-media", media, "--saves", params["saves"]]
-        with bridge(params, args, emit) as cloud, award_bridge(params, args, emit) as awards, subprocess.Popen(
-                args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as game:
-            def pump():
-                if cloud:
-                    cloud()
-                if awards:
-                    awards()
-
-            try:
-                with open(media, "rb", buffering=0) as frames:
-                    while game.poll() is None:
-                        pump()
-                        if int.from_bytes(frames.read(4), sys.byteorder):
-                            emit("running", media=media)
-                            break
-                        frames.seek(0)
-                        time.sleep(.005)
-                # If Core is killed outright its control pipe closes. Never
-                # leave a host game running without its owner.
-                while game.poll() is None:
-                    pump()
-                    if pipe_read(sys.stdin, 1, .005 if cloud or awards else .1) == b"":
-                        return 1
-                return game.returncode
-            finally:
-                if game.poll() is None:
-                    game.kill()
+    with simulation(params["root"]) as binary, ExitStack() as stack:
+        queue = Queue(stack, emit) if "clients" in params else None
+        games, screens, pumps = [], [], []
+        for client in params.get("clients", [{}]):
+            opts = {**params, **client}
+            media = opts["media"]
+            args = [binary, "--display", params["display"], "--frames", str(params["frames"]),
+                    "--realtime", "--studio-media", media, "--saves", opts["saves"]]
+            notify = emit
+            launch = {}
+            if queue:
+                child, launch = queue.attach(stack, client["player"])
+                def notify(event, player=client["player"], **data):
+                    emit(event, player=player, **data)
+            for service in (bridge, award_bridge):
+                pump = stack.enter_context(service(opts, args, notify))
+                if pump:
+                    pumps.append(pump)
+            game = stack.enter_context(subprocess.Popen(
+                args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, **launch))
+            stack.callback(game.kill)
+            if queue:
+                child.close()
+            games.append(game)
+            screens.append(stack.enter_context(open(media, "rb", buffering=0)))
+        if queue:
+            pumps.append(queue.pump)
+        ready = False
+        while all(game.poll() is None for game in games):
+            for pump in pumps:
+                pump()
+            if not ready:
+                for screen in screens:
+                    screen.seek(0)
+                if all(int.from_bytes(s.read(4), sys.byteorder) for s in screens):
+                    ready = True
+                    if queue:
+                        emit("running", clients=[dict(player=c["player"], media=c["media"]) for c in params["clients"]])
+                    else:
+                        emit("running", media=media)
+            if pipe_read(sys.stdin, 1, .005 if pumps or not ready else .1) == b"":
+                return 1
+        return next(game.returncode for game in games if game.returncode is not None)
 
 
 def native(params, emit):

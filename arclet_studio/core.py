@@ -33,13 +33,20 @@ class Job:
         self.work = tempfile.TemporaryDirectory(prefix="studio-job-")
         self.media = Path(self.work.name) / "media"
         self.dimensions = None
+        self.screens = {}
         try:
             if self.target == "host":
                 width, height = (128, 64) if params["display"] == "mono" else (320, 240)
                 self.dimensions = dict(width=width, height=height)
-                with self.media.open("xb") as file:
-                    file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
-                params["media"] = str(self.media)
+                for client in params.get("clients", [params]):
+                    path = self.media
+                    if "clients" in params:
+                        path = path.parent / str(client["player"]) / "media"
+                        path.parent.mkdir()
+                        self.screens[client["player"]] = path
+                    with path.open("xb") as file:
+                        file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
+                    client["media"] = str(path)
             self.proc = subprocess.Popen([sys.executable, "-m", "arclet_studio.worker"],
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, **platform_io.worker_options())
@@ -81,13 +88,16 @@ class Job:
             platform_io.stop_worker(self.proc)
         self.reader.join()
 
-    def input(self, buttons=None, key=None):
+    def input(self, buttons=None, key=None, player=None):
+        if self.screens or player is not None:
+            if type(player) is not int or player not in self.screens:
+                raise ValueError("Select a player in this paired session")
         if not self.running:
             raise Busy("Wait for running")
         if self.target == "host":
             if type(buttons) is not int or not 0 <= buttons <= 65535 or key is not None:
                 raise ValueError("Expected a 16-bit buttons mask")
-            with self.media.open("r+b", buffering=0) as file:
+            with self.screens.get(player, self.media).open("r+b", buffering=0) as file:
                 file.seek(4)
                 file.write(buttons.to_bytes(4, sys.byteorder))
         else:
@@ -142,7 +152,7 @@ class Core:
         root = Path(path).resolve()
         result = projects.describe(root)
         if self.root != root:
-            multiplayer = bool(self.services(root) or declarations(root))
+            multiplayer = bool(self.services(root) or declarations(root) or sdk.metadata(root).get("sessions"))
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
             self.players, self.player = [1, 2] if multiplayer else [1], 1
@@ -277,13 +287,18 @@ class Core:
             nonlocal request
             if data["event"] == "running" and params.get("development"):
                 tags["player"] = data["player"]
+            source = dict(tags, player=data["player"]) if "clients" in params and "player" in data else tags
+            if data["event"] == "matchmaking":
+                ident = self.inspector.begin(source, "host", "matchmaking", data["action"], params["version"])
+                self.inspector.finish(ident, data["code"], queue_state=data["state"])
+                return
             if data["event"] == "achievement":
                 action = "unlock" if data["status"] == 1 else "progress"
-                ident = self.inspector.begin(tags, "host", "achievements", action, params["version"])
+                ident = self.inspector.begin(source, "host", "achievements", action, params["version"])
                 self.inspector.finish(ident, 400 if data["status"] < 0 else 204, achievement=data)
                 return
             if data["event"] in ("database.begin", "storage.begin"):
-                request = self.inspector.begin(tags, params["target"], data["event"].split(".")[0], data["action"], params["version"])
+                request = self.inspector.begin(source, params["target"], data["event"].split(".")[0], data["action"], params["version"])
                 return
             if data["event"] in ("database.end", "storage.end"):
                 self.inspector.transfer(request, data["sent"], data["received"])
@@ -321,8 +336,16 @@ class Core:
             raise ValueError("Specify the Development server explicitly")
         return self.start("project.sync", prefer=prefer, network=network)
 
-    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None):
+    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None, players=None):
         development = self.environment == "Development"
+        if players is not None:
+            self.local()
+            if (target != "host" or type(players) is not list or len(players) != 2 or
+                    any(type(p) is not int or p not in self.players for p in players) or players[0] == players[1]):
+                raise ValueError("Expected two distinct Local host players")
+            policy = sdk.metadata(self.project()).get("sessions") or {}
+            if not policy.get("relay") or policy.get("max_players", 0) < 2:
+                raise ValueError("Local matchmaking requires two relay seats")
         if not development and service is not None:
             raise ValueError("Service selection requires Development")
         if development and target != "usb":
@@ -332,8 +355,10 @@ class Core:
         if target == "host":
             if display not in ("mono", "color") or type(frames) is not int or not 0 <= frames <= 2147483647 or port or profile:
                 raise ValueError("Invalid host options")
-            saves = Path(self.data.name) / str(self.player) / project.id
-            saves.mkdir(parents=True, exist_ok=True)
+            def saves_for(player):
+                path = Path(self.data.name) / str(player) / project.id
+                path.mkdir(parents=True, exist_ok=True)
+                return str(path)
             options = {}
             for name in self.services(root):
                 configuration(root, name)
@@ -342,7 +367,12 @@ class Core:
             if declarations(root):
                 options.update(awards=str(self.database_path("achievements")), player=self.player,
                                version=sdk.metadata(root).get("version"))
-            return self.start("session.start", target=target, display=display, frames=frames, saves=str(saves), **options)
+            if players:
+                options.update(clients=[dict(player=p, saves=saves_for(p)) for p in players],
+                               version=sdk.metadata(root).get("version"))
+            else:
+                options.update(saves=saves_for(self.player))
+            return self.start("session.start", target=target, display=display, frames=frames, **options)
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
@@ -377,8 +407,8 @@ class Core:
         self.active(operation).stop()
         return self.state()
 
-    def input(self, operation, buttons=None, key=None):
-        self.active(operation).input(buttons, key)
+    def input(self, operation, buttons=None, key=None, player=None):
+        self.active(operation).input(buttons, key, player)
 
     def log_list(self):
         with self.lock:
