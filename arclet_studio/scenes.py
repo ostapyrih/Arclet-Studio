@@ -71,7 +71,10 @@ class Index:
         if files is None:
             files = documents(root)
         data = files["studio.json"]
-        fields(data, "studio.json", ("schema", "start", "assets"))
+        fields(data, "studio.json", ("schema", "start", "assets"), ("runtime",))
+        self.runtime = None
+        if "runtime" in data:
+            self.runtime = self.settings(data["runtime"])
         version(data, pin, "studio.json")
         self.start = data["start"]
         self.ref(self.start, "scene", "studio.json/start")
@@ -93,6 +96,35 @@ class Index:
             check(ready, next(iter(remaining)), "prefab nesting cycle")
             for doc in ready:
                 del remaining[doc]
+
+    def source(self, source, at):
+        check(isinstance(source, str) and source.startswith("scripts/") and source.endswith(".cpp")
+              and "\\" not in source and ".." not in source.split("/")
+              and (self.root / source).resolve().is_relative_to(self.root)
+              and (self.root / source).is_file(), at, "expected project scripts/*.cpp")
+
+    def settings(self, settings):
+        at = "studio.json/runtime"
+        fields(settings, at, (), ("scripts", "spare", "metrics"))
+        spare = settings.get("spare", 0)
+        check(type(spare) is int and 0 <= spare <= 65535, at + "/spare", "expected uint16")
+        check(type(settings.get("metrics", False)) is bool, at + "/metrics", "expected boolean")
+        scripts = settings.get("scripts", {})
+        check(isinstance(scripts, dict), at, "expected script registry")
+        types = set()
+        for source, spec in scripts.items():
+            where = at + "/scripts/" + source
+            self.source(source, where)
+            fields(spec, where, ("type", "fields"))
+            name = spec["type"]
+            check(isinstance(name, str) and re.fullmatch(r"[a-zA-Z_]\w*", name, re.ASCII)
+                  and name not in types, where, "invalid or duplicate C++ type")
+            types.add(name)
+            check(isinstance(spec["fields"], dict), where, "expected field map")
+            for key, kind in spec["fields"].items():
+                check(re.fullmatch(r"[a-zA-Z_]\w*", key, re.ASCII) and kind in ("int", "bool", "object"),
+                      where, "expected int, bool or object field")
+        return scripts
 
     def add(self, ident, kind, where, scope=None):
         check(isinstance(ident, str) and ID.fullmatch(ident), where, "invalid ID")
@@ -146,6 +178,10 @@ class Index:
             if "prefab" in obj:
                 self.ref(obj["prefab"], "prefab", at + "/prefab")
                 self.includes.setdefault(doc, set()).add(obj["prefab"])
+            if self.runtime is not None:
+                for single in ("Sprite", "Script"):
+                    check(sum(isinstance(c, dict) and c.get("type") == single for c in obj["components"]) <= 1,
+                          at + "/components", f"only one {single} per object")
             for j, component in enumerate(obj["components"]):
                 self.component(component, f"{at}/components/{j}", doc, kind)
 
@@ -153,7 +189,7 @@ class Index:
         types = {"Position2D": ("x", "y"), "Sprite": ("asset",), "Script": ("source",), "Transition": ("button", "target")}
         name = c.get("type") if isinstance(c, dict) else None
         check(isinstance(name, str) and name in types, at, "unknown component")
-        fields(c, at, ("id", "type", *types[name]))
+        fields(c, at, ("id", "type", *types[name]), ("values",) if name == "Script" and self.runtime is not None else ())
         self.add(c["id"], "component", at, doc)
         if name == "Position2D":
             for key in ("x", "y"):
@@ -162,10 +198,21 @@ class Index:
             self.ref(c["asset"], "asset", at + "/asset")
         elif name == "Script":
             source = c["source"]
-            check(isinstance(source, str) and source.startswith("scripts/") and source.endswith(".cpp")
-                  and "\\" not in source and ".." not in source.split("/")
-                  and (self.root / source).resolve().is_relative_to(self.root)
-                  and (self.root / source).is_file(), at + "/source", "expected project scripts/*.cpp")
+            self.source(source, at + "/source")
+            if self.runtime is not None:
+                check(source in self.runtime, at + "/source", "unregistered script")
+                spec = self.runtime[source]["fields"]
+                values = c.get("values", {})
+                fields(values, at + "/values", spec)
+                for key, field_type in spec.items():
+                    value = values[key]
+                    where = at + "/values/" + key
+                    if field_type == "object":
+                        self.ref(value, "object", where, doc)
+                    elif field_type == "bool":
+                        check(type(value) is bool, where, "expected bool")
+                    else:
+                        check(type(value) is int and -2147483648 <= value <= 2147483647, where, "expected int32")
         else:
             check(kind == "scene" and c["button"] in BUTTONS, at, "expected scene button")
             key = doc, c["button"]

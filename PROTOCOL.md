@@ -526,10 +526,37 @@ palette and converter content. Source files are never moved by undo.
 A `Script` component has an ID and a `source` pointing to an existing
 `scripts/*.cpp` file. The temporary host preview shows the selected scene
 ID, transforms, sprites, prefab instances and button transitions. It uses
-isolated saves and leaves the author's game entry point untouched. Script
-execution and device runtime generation are separate SDK work.
+isolated saves and leaves the author's game entry point untouched. Without
+`studio.json.runtime` the preview is visual only. With it, the SDK generates
+the entry point for the simulator and native builds. Use a trusted project.
+The editor stages the draft in a temporary project and selects the requested
+start scene there. The SDK compiles the project's C++ sources, including
+`scripts/*.cpp`. Do not define another game_main in this mode.
 
 Each accepted group updates the recovery journal under
 `ARCLET_HOME/studio/editor`. Saves replace individual files atomically. If a
 process stops mid-save, recover before continuing. Undo history is local to
 the current process. The journal and conversion cache stay outside the game.
+
+
+## Executable scenes
+
+Use [Scene Run](https://github.com/ostapyrih/Arclet-SDK/tree/4fc994e/sdk/examples/scene-run).
+The project opts in with `studio.json.runtime`. Each entry in `runtime.scripts`
+maps a source path to a C++ type and a map of field names to `int`, `bool` or
+`object`. A Script component's `values` must match that declaration.
+`project.validate` returns the declarations under `scenes.scripts` for the
+Inspector. Use these changes in `editor.apply` to register a new type in a
+runtime-enabled project or change a value in Scene Run, respectively.
+
+```jsonl
+{"op":"register","id":"Coin","source":"scripts/coin.cpp","fields":{"points":"int"}}
+{"op":"field","id":"control","field":"speed","value":2}
+```
+
+Object references must stay inside the same scene or prefab. Use
+`editor.references` to locate incoming field links. For the installed SDK
+and Core pair, run `python tests/scene_game_smoke.py` from the checkout.
+Add `--qemu h1` for a developer emulator configured with ARCLET_QEMU and
+ARCLET_STUDIO_FIRMWARE. The test replays A, A, B, A, B and checks the
+score, fresh level, memory counter recovery and HOME exit.

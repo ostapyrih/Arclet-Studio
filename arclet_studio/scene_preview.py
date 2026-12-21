@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import shutil
 import sys
 import tempfile
 
@@ -93,6 +94,22 @@ def prepare(editor, folder, selected):
     docs = {d["id"]: d for k, d in files.items() if k.endswith((".scene.json", ".prefab.json"))}
     order = [d for d in docs if index.items[d]["kind"] == "scene"]
     check(selected in order, "scene", "unknown scene")
+    if index.runtime is not None:
+        check((sdk.sdk_root(editor.pin) / "sdk/tools/scene_build.py").is_file(),
+              "studio.json/runtime", "selected SDK lacks scene compiler")
+        # Use the same compiler as a normal build, changing only the draft start.
+        ignored = {"build", ".git", ".pio", ".venv", "__pycache__", "scenes", "prefabs"}
+        def skip(directory, names):
+            return [n for n in names if (Path(directory) == editor.root and n in ignored)
+                    or (Path(directory) / n).is_symlink() or n.endswith(".key")]
+        shutil.copytree(editor.root, folder, ignore=skip, dirs_exist_ok=True)
+        for name, value in files.items():
+            if name == "studio.json":
+                value = dict(value, start=selected)
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(encode(value), encoding="utf-8")
+        return
     source = ['#include <arclet/arclet_2d.h>', '#include <arclet/game_ui.h>']
     art = {}
     draw = []

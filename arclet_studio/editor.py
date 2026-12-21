@@ -78,11 +78,21 @@ def change(files, op):
         check(re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", entry["name"]), "assets.json/name", "expected SDK symbol")
         bindings[ident] = entry["name"]
         files.setdefault("assets.json", []).append(entry)
+    elif action == "register":
+        runtime = files["studio.json"].get("runtime")
+        check(isinstance(runtime, dict), "studio.json/runtime", "enable scene runtime first")
+        registry = runtime.setdefault("scripts", {})
+        check(op["source"] not in registry, "studio.json/runtime/scripts", "already registered")
+        registry[op["source"]] = dict(type=ident, fields=op["fields"])
     elif action == "start":
         files["studio.json"]["start"] = ident
     else:
         item, siblings = find(files, ident)
-        if action == "set":
+        if action == "field" and item.get("type") == "Script":
+            key = op["field"]
+            check(key in item.get("values", {}), ident, "unknown script field")
+            item["values"][key] = op["value"]
+        elif action == "set":
             key = op["field"]
             check(key not in ("id", "type", "schema", "objects", "components")
                   and (key in item or key in ("prefab", "parent")), ident, "invalid field")

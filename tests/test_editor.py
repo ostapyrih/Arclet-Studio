@@ -122,3 +122,21 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(m["scene.trace"](["a"]), ["menu", "level"])
         self.assertEqual(len(m["editor.references"]("extra")["uses"]), 1)
         self.assertEqual(m["editor.references"]("level")["uses"], [])
+
+    def test_typed_script_registration(self):
+        import json
+        path = self.root / "studio.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_bytes()), runtime={})))
+        (self.root / "scripts").mkdir(exist_ok=True)
+        (self.root / "scripts/coin.cpp").write_text("// fixture")
+        changes = [dict(op="register", id="Coin", source="scripts/coin.cpp",
+                        fields=dict(points="int", ready="bool", owner="object")),
+                   dict(op="add", id="goal", value=dict(id="reward", type="Script",
+                        source="scripts/coin.cpp", values=dict(points=1, ready=True, owner="world")))]
+        self.assertTrue(self.rpc["editor.apply"](changes)["applied"])
+        self.assertTrue(any(x.endswith("/values/owner") for x in self.rpc["editor.references"]("world")["uses"]))
+        for key, value in [("points", True), ("ready", 1), ("owner", "play")]:
+            result = self.rpc["editor.apply"]([dict(op="field", id="reward", field=key, value=value)])
+            self.assertFalse(result["applied"])
+            self.assertEqual(result["diagnostic"]["object"], "goal")
+        self.assertTrue(self.rpc["editor.apply"]([dict(op="field", id="reward", field="points", value=5)])["applied"])

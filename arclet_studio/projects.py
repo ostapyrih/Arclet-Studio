@@ -55,6 +55,10 @@ except (ValueError, KeyError, TypeError, AttributeError) as e:
         from .scenes import Index
         index = Index(root, pin)
         result["scenes"] = dict(start=index.start, items=index.items)
+        if index.runtime is not None:
+            if not (path / "sdk/tools/scene_build.py").is_file():
+                raise ValueError("Selected SDK lacks the scene compiler")
+            result["scenes"]["scripts"] = index.runtime
     return result
 
 
