@@ -59,7 +59,7 @@ class Core {
     final process = await Process.start(
       local ? 'arclet-studio' : interpreter ?? '${bundle.path}/python/$python',
       [
-        if (!local) ...['-IB', '-m', 'arclet_studio'],
+        if (!local) ...['-X', 'utf8', '-IB', '-m', 'arclet_studio'],
         'serve',
         '--stdio',
       ],

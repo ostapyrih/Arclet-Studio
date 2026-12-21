@@ -102,7 +102,7 @@ except (ValueError, KeyError, TypeError, AttributeError) as e:
     with tempfile.TemporaryDirectory() as work:
         source = Path(work) / "game.json"
         source.write_text(json.dumps(data), encoding="utf-8")
-        check = subprocess.run([sys.executable, "-IB", "-c", script, path / "sdk/tools",
+        check = subprocess.run([sys.executable, "-X", "utf8", "-IB", "-c", script, path / "sdk/tools",
                                 sdk.game_id(data.get("id")), source], capture_output=True, timeout=10)
         if check.returncode:
             raise ValueError("Invalid game.json: " + check.stderr.decode(errors="replace").strip().split("\n")[-1][:300])

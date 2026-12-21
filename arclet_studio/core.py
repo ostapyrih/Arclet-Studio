@@ -4,6 +4,7 @@ from contextlib import closing
 import base64
 import hashlib
 import json
+import os
 from importlib.metadata import version
 from pathlib import Path
 import subprocess
@@ -56,7 +57,9 @@ class Job:
                     with path.open("xb") as file:
                         file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
                     client["media"] = str(path)
-            self.proc = subprocess.Popen([sys.executable, "-m", "arclet_studio.worker"],
+            # Windows still gives Python a legacy code page; paths and sources are UTF-8.
+            self.proc = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "arclet_studio.worker"],
+                                         env=dict(os.environ, PYTHONUTF8="1"),
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, **platform_io.worker_options())
             self.proc.stdin.write(json.dumps(params).encode() + b"\n")

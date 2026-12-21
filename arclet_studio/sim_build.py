@@ -4,12 +4,29 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 
 ROOT = str(Path(__file__).resolve().parent)
 sys.path.insert(0, str(Path(sys.argv[1]) / "sdk/tools"))
 import build_game as bg
+
+
+def utf8_manifest(folder):
+    """An object that makes Windows pass UTF-8 paths to the game process, whatever the system language."""
+    text = (b'<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><application><windowsSettings>'
+            b'<activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>'
+            b"</windowsSettings></application></assembly>")
+    text += b" " * (-len(text) % 4)
+
+    def entry(kind, name, data, flags=0, language=0):
+        return struct.pack("<IIHHHHIHHII", len(data), 32, 0xffff, kind, 0xffff, name, 0, flags, language, 0, 0) + data
+
+    # A ready .res file: compiling a script would start the preprocessor, which fails on paths with spaces.
+    (Path(folder) / "manifest.res").write_bytes(entry(0, 0, b"") + entry(24, 1, text, 0x1030, 0x409))
+    bg.run(["windres", "-J", "res", "-O", "coff", "-i", "manifest.res", "-o", "manifest.o"], cwd=folder)
+    return "manifest.o"
 
 
 def main():
@@ -68,6 +85,8 @@ def main():
         cmd = [cc, "-std=gnu11"] if is_c else [cxx, "-std=gnu++17"]
         bg.run(cmd + flags + incs + ["-c", os.path.abspath(src), "-o", obj], **here)
         objs.append(obj)
+    if os.name == "nt":
+        objs.append(utf8_manifest(obj_dir))
     out = os.path.join(bg.BUILD, "simulator.exe" if os.name == "nt" else "simulator")
     bg.run([cxx, *objs, *libs, "-o", os.path.relpath(out, obj_dir)], **here)
     print(f"sim_build: {out}{' (window + headless)' if '-DARCLET_SIM_SDL=1' in flags else ' (headless only: SDL2 not found)'}")

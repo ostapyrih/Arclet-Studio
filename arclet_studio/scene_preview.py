@@ -47,7 +47,7 @@ def convert(editor, files, ident, *, header=False):
                 (folder / name).write_bytes(data)
             (folder / "assets.json").write_text(encode(manifest), encoding="utf-8")
             output = folder / "art.h"
-            command = [sys.executable, "-IB", "-c",
+            command = [sys.executable, "-X", "utf8", "-IB", "-c",
                        "import sys; sys.path.insert(0,sys.argv[1]); import arcasset; arcasset.build(*sys.argv[2:])",
                        tools, folder, output]
             proc = subprocess.run(command, capture_output=True, timeout=30)

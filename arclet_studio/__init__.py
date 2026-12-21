@@ -61,7 +61,7 @@ def simulation(directory, capture=False):
     with TemporaryDirectory(prefix="arclet-sim-") as tmp:
         output = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
                       errors="replace") if capture else {}
-        subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
+        subprocess.run([sys.executable, "-X", "utf8", "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
                        env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True, **output)
         yield Path(tmp) / ("simulator" + EXE)
