@@ -19,6 +19,9 @@ class SceneTest(unittest.TestCase):
         self.rpc = self.core.methods()
         self.level = self.root / "scenes/level.scene.json"
 
+    def test_equivalent_project_path(self):
+        self.assertEqual(scenes.index(self.root / "assets" / "..").start, "menu")
+
     def test_move_and_rename(self):
         self.level = self.level.rename(self.level.with_name("stage.scene.json"))
         data = scenes.read(self.level)

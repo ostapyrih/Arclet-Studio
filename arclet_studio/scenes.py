@@ -64,6 +64,7 @@ def acyclic(edges):
 
 class Index:
     def __init__(self, root, pin):
+        root = root.resolve()
         self.items, self.uses, self.transitions = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
         data = read(root / "studio.json")
@@ -179,6 +180,7 @@ def index(root):
 
 
 def initialize(root, confirm=None):
+    root = root.resolve()
     raw = (root / "game.json").read_bytes()
     version({"schema": 1}, sdk.metadata(root).get("sdk"), "game.json")
     check(not list(paths(root)), root, "existing scene or prefab")
