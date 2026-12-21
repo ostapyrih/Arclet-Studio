@@ -7,7 +7,7 @@ void main() {
     tester,
   ) async {
     final install = Installation('/does-not-exist', false)..version = '0.1.0';
-    final updates = Updates(install, (key) => key)..coreVersion = '0.2.3';
+    final updates = Updates(install, (key) => key)..coreVersion = '0.2.4';
     for (final name in ['desktop', 'studio']) {
       updates.available[name] = {
         'version': '1.0.0',
