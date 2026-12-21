@@ -58,15 +58,18 @@ def main():
     if sdl:
         flags += ["-DARCLET_SIM_SDL=1"] + subprocess.check_output([sdl, "--cflags"], text=True).split()
         libs += subprocess.check_output([sdl, "--libs"], text=True).split()
+    # The GNU assembler and linker on Windows cannot open every Unicode path, so
+    # they work in the build folder and see only plain relative names.
+    here = dict(cwd=obj_dir, env=dict(os.environ, TMPDIR=".", TMP=".", TEMP="."))
     objs = []
     for i, src in enumerate(sources):
-        obj = os.path.join(obj_dir, f"{i:02d}_{os.path.basename(src)}.o")
+        obj = f"{i:02d}_{os.path.basename(src)}.o"
         is_c = src.endswith(".c")
         cmd = [cc, "-std=gnu11"] if is_c else [cxx, "-std=gnu++17"]
-        bg.run(cmd + flags + incs + ["-c", src, "-o", obj])
+        bg.run(cmd + flags + incs + ["-c", os.path.abspath(src), "-o", obj], **here)
         objs.append(obj)
     out = os.path.join(bg.BUILD, "simulator.exe" if os.name == "nt" else "simulator")
-    bg.run([cxx, *objs, *libs, "-o", out])
+    bg.run([cxx, *objs, *libs, "-o", os.path.relpath(out, obj_dir)], **here)
     print(f"sim_build: {out}{' (window + headless)' if '-DARCLET_SIM_SDL=1' in flags else ' (headless only: SDL2 not found)'}")
 
 

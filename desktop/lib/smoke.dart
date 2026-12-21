@@ -42,7 +42,9 @@ Future<void> smokeGame() async {
   Future<Json> wait(int operation, String kind) =>
       events.stream.firstWhere((e) {
         if (e['operation'] != operation) return false;
-        if (e['event'] == 'failed') throw StateError(e['reason']);
+        if (e['event'] == 'failed') {
+          throw StateError([e['reason'], ...?e['output'] as List?].join('\n'));
+        }
         return e['event'] == kind;
       });
   final dir = Directory.systemTemp.createTempSync('Studio гра ');

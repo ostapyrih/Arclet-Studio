@@ -44,7 +44,7 @@ def _host_status(games, drain_runtime):
 
 
 def host(params, emit):
-    with simulation(params["root"]) as binary, ExitStack() as stack:
+    with simulation(params["root"], capture=True) as binary, ExitStack() as stack:
         paired = "clients" in params
         queue = Queue(stack, emit) if paired and "runtime" not in params else None
         transport = Runtime(stack, emit, params) if "runtime" in params else queue
@@ -96,6 +96,13 @@ def host(params, emit):
                         emit("running", media=media)
             if pipe_read(sys.stdin, 1, .005 if pumps or not ready else .1) == b"":
                 return 1
+
+
+def compiler_errors(output):
+    """The first error with what follows it, short enough for a console."""
+    lines = (output or "").splitlines()
+    first = next((i for i, line in enumerate(lines) if re.search(r"error|Error|cannot|undefined", line)), 0)
+    return [line[:400] for line in lines[max(0, first - 2):first + 30]]
 
 
 def native(params, emit):
@@ -211,8 +218,9 @@ def main():
         emit("finished", **result)
     except KeyboardInterrupt:
         pass
-    except subprocess.CalledProcessError:
-        emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.")
+    except subprocess.CalledProcessError as exc:
+        emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.",
+             output=compiler_errors(exc.output))
     except DevelopmentError as exc:
         emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:

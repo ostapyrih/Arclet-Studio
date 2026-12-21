@@ -48,8 +48,10 @@ def game_abi(sdk):
 
 
 @contextmanager
-def simulation(directory):
-    """Compile for the host with the project's pinned SDK; keep resources until exit."""
+def simulation(directory, capture=False):
+    """Compile for the host with the project's pinned SDK; keep resources until exit.
+
+    With capture the compiler's messages are kept in CalledProcessError.output."""
     from arclet_sdk import Project
     project = Project.open(directory)
     abi = game_abi(project.sdk)
@@ -57,9 +59,11 @@ def simulation(directory):
         raise ValueError(f"This Studio runs games for ABI {ENGINE_ABI[0]}.{ENGINE_ABI[1]}; the game's SDK "
                          f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.2.0 in game.json and rebuild.")
     with TemporaryDirectory(prefix="arclet-sim-") as tmp:
+        output = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
+                      errors="replace") if capture else {}
         subprocess.run([sys.executable, "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
-                       env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True)
+                       env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True, **output)
         yield Path(tmp) / ("simulator" + EXE)
 
 

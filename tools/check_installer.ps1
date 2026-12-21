@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $setup = (Get-ChildItem $PSScriptRoot/../dist/ArcletStudio-Setup-*.exe).FullName
 $app = "$env:RUNNER_TEMP\Студія тест"
 $env:ARCLET_HOME = "$env:RUNNER_TEMP\Дані Arclet"
+$env:TEMP = $env:TMP = "$env:RUNNER_TEMP\Тимчасове"
+$null = New-Item -ItemType Directory $env:TEMP
 # No compiler, Python or MSYS2 of the runner may help.
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:CXX = $env:CC = $null

@@ -391,6 +391,9 @@ class Studio extends ChangeNotifier {
     } else if (terminal) {
       _release();
       if (kind == 'failed') {
+        for (final line in e['output'] as List? ?? const []) {
+          note(line);
+        }
         failure(e['reason'] ?? 'Session failed');
       } else {
         note(t('logClosed'), 'ready');

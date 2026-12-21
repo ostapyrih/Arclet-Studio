@@ -57,7 +57,8 @@ interleave with replies. Correlate by operation number, independent of request I
 One operation can run at a time. A session emits `running` when ready and
 may emit `profile` with numerical fields in `metrics` from the native profiler.
 Each operation ends with `finished` (game `exitCode`, build result or sync
-settings), `failed` with `reason`, or `cancelled`. Release mappings on terminal
+settings), `failed` with `reason` (and the compiler's messages as a list of lines in
+`output` when a build failed), or `cancelled`. Release mappings on terminal
 events. Closing stdin cancels work and releases session resources.
 
 Standard errors include parse (-32700), invalid request (-32600), method
