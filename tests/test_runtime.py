@@ -64,3 +64,24 @@ class RuntimeTest(unittest.TestCase):
         core.environment_set("Development")
         with self.assertRaisesRegex(ValueError, "Local"):
             core.launch(service="runtime")
+
+
+class RuntimeCompletionTest(unittest.TestCase):
+    def test_delayed_peer_keeps_pumping_and_reports_failure(self):
+        from unittest.mock import Mock
+        from arclet_studio.worker import _host_status
+        for result in (0, 7):
+            first, delayed = Mock(), Mock()
+            first.poll.return_value = 0
+            delayed.poll.side_effect = [None, None, result]
+            self.assertEqual(list(_host_status([first, delayed], True)), [None, None, result])
+
+    def test_runtime_grace_is_bounded_and_excludes_queue(self):
+        from unittest.mock import Mock
+        from arclet_studio.worker import _host_status
+        first, delayed = Mock(), Mock()
+        first.poll.return_value = 0
+        delayed.poll.return_value = None
+        self.assertEqual(list(_host_status([first, delayed], False)), [0])
+        with patch("arclet_studio.worker.time.monotonic", side_effect=[0, 0, 3]):
+            self.assertEqual(list(_host_status([first, delayed], True)), [None, 0])

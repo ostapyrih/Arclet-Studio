@@ -14,10 +14,33 @@ from .database_bridge import bridge
 from .achievements import bridge as award_bridge
 import subprocess
 import sys
+import time
 
 from . import build_info, native_session, NativeRequest, simulation
 from .projects import provider, validate
 from .run import DevelopmentError
+
+
+def _host_status(games, drain_runtime):
+    # A Runtime peer may still be waiting for the last RPC or instance tick.
+    # Keep pumping while it finishes, without waiting forever on an open game.
+    deadline = None
+    while True:
+        codes = [game.poll() for game in games]
+        failure = next((code for code in codes if code), None)
+        if failure is not None:
+            yield failure
+            return
+        if 0 in codes:
+            if not drain_runtime or None not in codes:
+                yield 0
+                return
+            if deadline is None:
+                deadline = time.monotonic() + 2
+            if time.monotonic() >= deadline:
+                yield 0
+                return
+        yield None
 
 
 def host(params, emit):
@@ -41,7 +64,7 @@ def host(params, emit):
             for service in (bridge, award_bridge):
                 pump = stack.enter_context(service(opts, args, notify))
                 if pump:
-                    pumps.append(pump)
+                    pumps.append((opts.get("player"), pump))
             game = stack.enter_context(subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, **launch))
             stack.callback(game.kill)
@@ -50,11 +73,18 @@ def host(params, emit):
             games.append(game)
             screens.append(stack.enter_context(open(media, "rb", buffering=0)))
         if transport:
-            pumps.append(transport.pump)
+            pumps.append((None, transport.pump))
         ready = False
-        while all(game.poll() is None for game in games):
-            for pump in pumps:
-                pump()
+        for status in _host_status(games, paired and "runtime" in params):
+            if status is not None:
+                return status
+            if paired:
+                for game, client in zip(games, params["clients"]):
+                    if game.returncode is not None:
+                        transport.links.pop(client["player"], None)
+            for player, pump in pumps:
+                if not paired or player is None or player in transport.links:
+                    pump()
             if not ready:
                 for screen in screens:
                     screen.seek(0)
@@ -66,7 +96,6 @@ def host(params, emit):
                         emit("running", media=media)
             if pipe_read(sys.stdin, 1, .005 if pumps or not ready else .1) == b"":
                 return 1
-        return next(game.returncode for game in games if game.returncode is not None)
 
 
 def native(params, emit):
