@@ -3,25 +3,35 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // Protocol advertised by 27be03c before Core reported a package version.
-  const previous = {
+  // Core 0.2.3, the first release this Desktop is published with.
+  const current = {
     'protocol': '1.0',
     'media': 'mmap-v1',
     'methods': [
       'core.info',
+      'core.state',
       'project.open',
+      'project.create',
       'project.validate',
       'session.start',
       'session.stop',
       'session.input',
+      'sdk.catalog',
+      'sdk.install',
+      'sdk.select',
+      'tools.check',
+      'data.reset',
+      'player.add',
+      'player.select',
+      'inspector.subscribe',
     ],
   };
 
-  test('accepts the previous protocol and additional methods', () async {
-    await Core.checkCompatibility(previous);
+  test('accepts the current protocol and additional methods', () async {
+    await Core.checkCompatibility(current);
     await Core.checkCompatibility({
-      ...previous,
-      'methods': [...previous['methods'] as List, 'future.method'],
+      ...current,
+      'methods': [...current['methods'] as List, 'future.method'],
     });
   });
   test('rejects protocol, media and method mismatches independently', () async {
@@ -33,7 +43,7 @@ void main() {
       },
     ]) {
       await expectLater(
-        Core.checkCompatibility({...previous, ...patch}),
+        Core.checkCompatibility({...current, ...patch}),
         throwsStateError,
       );
     }

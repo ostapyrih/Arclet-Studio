@@ -10,7 +10,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 280,
-            child: Inspector(
+            child: Telemetry(
               intervals: const [33, 34, 32],
               seq: 100,
               lost: 1,

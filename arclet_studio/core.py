@@ -172,7 +172,22 @@ class Core:
             self.inspector.clear()
             self.profiler.clear()
         self.root = root
-        return result
+        return dict(result, features=self.features(root))
+
+    def create(self, path, title=None, sdk=None):
+        self.idle()
+        return self.open(projects.create(path, title, sdk))
+
+    def features(self, root):
+        """What the game declares, so a client can offer only launches that Core accepts."""
+        meta = sdk.metadata(root)
+        policy = meta.get("sessions")
+        policy = policy if isinstance(policy, dict) else {}
+        seats = policy.get("max_players")
+        seats = seats if type(seats) is int else 0
+        runtime = bool(meta.get("server")) and policy.get("wasm") is True and 1 <= seats <= 32
+        return dict(services=sorted(self.services(root)), achievements=bool(declarations(root)), runtime=runtime,
+                    pair=seats >= 2 and (runtime or bool(policy.get("relay"))))
 
     def environment_set(self, name):
         if name not in ("Local", "Development"):
@@ -290,7 +305,7 @@ class Core:
 
     def start(self, method, **params):
         self.idle()
-        root = self.project()
+        root = Path.cwd() if method == "sdk.install" and not self.root else self.project()
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
 
@@ -486,8 +501,8 @@ class Core:
         with self.lock:
             return list(self.logs)
 
-    def install_project_sdk(self):
-        pin = sdk.metadata(self.project()).get("sdk")
+    def install_sdk(self, version=None):
+        pin = sdk.metadata(self.project()).get("sdk") if version is None else version
         if not isinstance(pin, str) or pin not in sdk.RELEASES:
             raise ValueError("This SDK is not in the signed Core release catalog")
         return self.start("sdk.install", pin=pin)
@@ -562,7 +577,8 @@ class Core:
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
-            "sdk.install": self.install_project_sdk,
+            "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
+            "project.create": self.create, "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "devices.list": projects.devices,
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},

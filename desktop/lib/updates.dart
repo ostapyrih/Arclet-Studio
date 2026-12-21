@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core.dart';
+import 'strings.dart';
+import 'theme.dart';
 
 class Installation {
   Installation(this.base, this.local);
@@ -73,13 +75,14 @@ class Installation {
 
 class Updates extends ChangeNotifier {
   final Installation install;
-  Updates(this.install);
+  final String Function(String key) translate;
+  Updates(this.install, this.translate);
   Json available = {}, errors = {};
   String message = '';
   String coreVersion = '—';
   bool checking = false, applying = false;
-  void report(String text) {
-    message = text;
+  void report(String key, [String details = '']) {
+    message = [translate(key), if (details.isNotEmpty) details].join('\n');
     notifyListeners();
   }
 
@@ -89,15 +92,16 @@ class Updates extends ChangeNotifier {
   Future<void> check() async {
     if (!enabled || checking || applying) return;
     checking = true;
-    message = 'Checking stable releases…';
-    notifyListeners();
+    report('updChecking');
     try {
       final result = await install.invoke('check');
       available = result['updates'];
       errors = result['errors'];
-      message = available.isEmpty && errors.isEmpty ? 'Up to date' : '';
+      message = available.isEmpty && errors.isEmpty
+          ? translate('updCurrent')
+          : '';
     } catch (e) {
-      message = 'Check failed. The installed versions remain available.\n$e';
+      report('updCheckFailed', '$e');
     } finally {
       checking = false;
       notifyListeners();
@@ -105,8 +109,8 @@ class Updates extends ChangeNotifier {
   }
 }
 
-class UpdateDialog extends StatelessWidget {
-  const UpdateDialog(this.model, this.apply, {super.key});
+class UpdatePanel extends StatelessWidget {
+  const UpdatePanel(this.model, this.apply, {super.key});
   final Updates model;
   final Future<void> Function(Json) apply;
 
@@ -122,102 +126,98 @@ class UpdateDialog extends StatelessWidget {
       Widget component(String id, String label, String current) {
         final Json? offer = model.available[id];
         final alone = offer?['alone'] == true;
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    Text('Installed  $current'),
-                  ],
+                Expanded(child: Text(label, style: context.heading)),
+                Text(
+                  context.t('installedVersion', [current]),
+                  style: context.small,
                 ),
-                if (model.errors[id] != null) Text(model.errors[id]),
-                if (offer != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Available  ${offer["version"]}    ·    ${(offer["size"] / 1048576).toStringAsFixed(1)} MiB',
-                  ),
-                  Text(
-                    alone
-                        ? 'Compatible with the installed pair'
-                        : both
-                        ? 'Requires the other update for protocol, media or API compatibility.'
-                        : 'No compatible pair available.',
-                  ),
-                  if (offer['notes'] != '')
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: SelectableText(offer['notes']),
-                    ),
-                  if (alone)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => apply({id: offer['version']}),
-                      child: Text('Update $label'),
-                    ),
-                ],
               ],
             ),
-          ),
+            if (model.errors[id] != null)
+              Text(
+                model.errors[id],
+                style: context.small.copyWith(color: context.c.rose),
+              ),
+            if (offer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                context.t('availableVersion', [
+                  offer['version'],
+                  (offer['size'] / 1048576).toStringAsFixed(1),
+                ]),
+              ),
+              Text(
+                context.t(
+                  alone
+                      ? 'updAlone'
+                      : both
+                      ? 'updBoth'
+                      : 'updNone',
+                ),
+                style: context.small,
+              ),
+              if (offer['notes'] != '')
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: SelectableText(offer['notes']),
+                ),
+              if (alone)
+                OutlinedButton(
+                  onPressed: busy ? null : () => apply({id: offer['version']}),
+                  child: Text(context.t('updateOne', [label])),
+                ),
+            ],
+          ],
         );
       }
 
-      return AlertDialog(
-        title: const Text('Software updates'),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                component('desktop', 'Studio', install.version),
-                component(
-                  'studio',
-                  'Core',
-                  install.active['versions']?['studio'] ?? model.coreVersion,
-                ),
-                const SizedBox(height: 12),
-                if (!model.enabled)
-                  Text(
-                    install.local
-                        ? 'External Core selected. Updates are disabled.'
-                        : 'This preview has no trusted update channel.',
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          component('desktop', 'Studio', install.version),
+          const Divider(height: 24),
+          component(
+            'studio',
+            'Core',
+            install.active['versions']?['studio'] ?? model.coreVersion,
+          ),
+          const SizedBox(height: 14),
+          if (!model.enabled)
+            Text(
+              context.t(install.local ? 'updExternal' : 'updPreview'),
+              style: context.small,
+            ),
+          if (busy) const LinearProgressIndicator(),
+          if (model.message.isNotEmpty)
+            SelectableText(model.message, style: context.small),
+          if (model.enabled || both)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Wrap(
+                spacing: 10,
+                children: [
+                  OutlinedButton(
+                    onPressed: busy ? null : model.check,
+                    child: Text(context.t('checkNow')),
                   ),
-                if (busy) const LinearProgressIndicator(),
-                if (model.message.isNotEmpty) Text(model.message),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-          if (model.enabled)
-            OutlinedButton(
-              onPressed: busy ? null : model.check,
-              child: const Text('Check now'),
-            ),
-          if (both)
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () => apply({
-                      for (final e in model.available.entries)
-                        e.key: e.value['version'],
-                    }),
-              child: const Text('Update both'),
+                  if (both)
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () => apply({
+                              for (final e in model.available.entries)
+                                e.key: e.value['version'],
+                            }),
+                      child: Text(context.t('updateBoth')),
+                    ),
+                ],
+              ),
             ),
         ],
       );

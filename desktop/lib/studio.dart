@@ -1,0 +1,495 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/widgets.dart';
+
+import 'core.dart';
+import 'prefs.dart';
+import 'strings.dart';
+import 'updates.dart';
+
+/// One simulated console. Its frames come from Core through shared memory.
+class Screen {
+  final int player;
+  final Video video;
+  final image = ValueNotifier<ui.Image?>(null);
+  final intervals = <int>[], ages = <int>[];
+  int seq = 0, lastMs = 0, lost = 0, drawn = 0, buttons = 0;
+  bool _decoding = false, _closed = false;
+  Screen(this.player, this.video);
+
+  /// Decodes a new frame, if any, and reports when it reaches the screen.
+  bool tick(int now, VoidCallback shown) {
+    if (_closed || _decoding || !video.update()) return false;
+    if (seq != 0) {
+      intervals.add(video.time - lastMs);
+      if (intervals.length > 100) intervals.removeAt(0);
+      lost += video.sequence - seq - 1;
+    }
+    seq = video.sequence;
+    lastMs = video.time;
+    ages.add(now);
+    ages.removeWhere((value) => now - value >= 1000);
+    _decoding = true;
+    ui.decodeImageFromPixels(
+      video.pixels,
+      video.width,
+      video.height,
+      ui.PixelFormat.rgba8888,
+      (frame) {
+        _decoding = false;
+        if (_closed) {
+          frame.dispose();
+          video.dispose();
+          return;
+        }
+        _replace(frame);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_closed || image.value != frame) return;
+          drawn++;
+          shown();
+        });
+      },
+    );
+    return true;
+  }
+
+  void _replace(ui.Image? value) {
+    final previous = image.value;
+    image.value = value;
+    if (previous == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _replace(null);
+    if (!_decoding) video.dispose();
+  }
+}
+
+/// The open project, its session and everything Core reported about them.
+class Studio extends ChangeNotifier {
+  final Prefs prefs;
+  final Installation install;
+  late final Updates updates = Updates(install, t);
+  final time = Stopwatch()..start();
+  final telemetry = ValueNotifier<int>(0);
+  final lines = <String>[];
+
+  Core? core;
+  int _generation = 0;
+  String status = 'connecting';
+  String coreVersion = '';
+  Json? project, tools;
+  Json features = const {};
+  List<Json> catalog = const [];
+  final requests = <int, Json>{};
+  List<int> players = const [1];
+  int player = 1;
+  bool paired = false;
+
+  List<Screen> screens = const [];
+  int focused = 0;
+  int? operation;
+  String? lastError;
+  String? installing;
+  bool loading = false, switching = false, closed = false;
+  Timer? _ticker, _pulse;
+  int _started = 0;
+  final _waiting = <int, Completer<Json>>{};
+  final _ended = <int, Json>{};
+
+  /// Set by the window: asks before a download.
+  Future<bool> Function(String pin)? confirmSdk;
+
+  /// Set by the benchmark to observe each new and each displayed frame.
+  void Function(Screen screen, int now)? onFrame;
+  void Function(Screen screen)? onShown;
+  void Function(Object error)? onFailure;
+
+  Studio(this.prefs, this.install) {
+    prefs.addListener(notifyListeners);
+    _pulse = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (live) telemetry.value++;
+    });
+  }
+
+  String t(String key, [List<Object> args = const []]) =>
+      translate(prefs.code, key, args);
+  bool get live => screens.isNotEmpty;
+  bool get busy =>
+      operation != null || loading || switching || installing != null;
+  Screen? get screen =>
+      screens.isEmpty ? null : screens[focused.clamp(0, screens.length - 1)];
+  String? get path => project?['path'];
+
+  void note(String text, [String? state]) {
+    if (closed) return;
+    status = state ?? status;
+    lines.add(
+      '${(time.elapsedMilliseconds / 1000).toStringAsFixed(2).padLeft(7)}  $text',
+    );
+    if (lines.length > 500) lines.removeAt(0);
+    notifyListeners();
+  }
+
+  void failure(Object error) {
+    final text = error is StateError ? error.message : error.toString();
+    lastError = text;
+    note(text, 'error');
+    onFailure?.call(error);
+  }
+
+  // Connection
+
+  Future<void> attach(String? python, [String token = '']) async {
+    final session = ++_generation;
+    final c = await Core.connect(
+      (data) {
+        if (session == _generation) event(data);
+      },
+      interpreter: python,
+      local: install.local,
+    );
+    try {
+      final Json info = await c.call('core.info');
+      await Core.checkCompatibility(info);
+      final String version = info['version'] ?? 'unknown';
+      if (token.isNotEmpty) {
+        await WidgetsBinding.instance.endOfFrame;
+        await install.confirm(token, version);
+      }
+      await c.call('inspector.subscribe');
+      core = c;
+      coreVersion = updates.coreVersion = version;
+      requests.clear();
+      note(t('logConnected', [version]), 'ready');
+      await refreshSdk();
+    } catch (_) {
+      ++_generation;
+      await c.close();
+      rethrow;
+    }
+  }
+
+  /// Core keeps no state between processes, so the project is opened again.
+  Future<void> _reconnect() async {
+    if (core != null) return;
+    await attach(install.interpreter);
+    if (path case final String current) await _open(current);
+  }
+
+  Future<void> _guard(Future<void> Function() work) async {
+    if (busy || closed) return;
+    loading = true;
+    notifyListeners();
+    try {
+      await _reconnect();
+      await work();
+    } catch (e) {
+      failure(e);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Runs an asynchronous Core operation to its terminal event.
+  Future<Json> _job(String method, Json params) async {
+    final int id = (await core!.call(method, params))['operation'];
+    final early = _ended.remove(id);
+    final result = early ?? await (_waiting[id] = Completer<Json>()).future;
+    if (result['event'] != 'finished') {
+      throw StateError(result['reason'] ?? 'Operation cancelled');
+    }
+    return result;
+  }
+
+  // Project and SDK
+
+  Future<void> _open(String folder) async {
+    final Json result = await core!.call('project.open', {'path': folder});
+    if (project?['path'] != result['path']) {
+      requests.clear();
+      paired = false;
+    }
+    project = result;
+    features = result['features'];
+    if (features['pair'] != true) paired = false;
+    _state(await core!.call('core.state'));
+    prefs.remember(result['path']);
+  }
+
+  void _state(Json state) {
+    players = List<int>.from(state['players']);
+    player = state['player'] ?? 1;
+    notifyListeners();
+  }
+
+  Future<void> open(String folder) => _guard(() async {
+    await _open(folder);
+    note(t('logOpened', [project!['id'], project!['sdk'] ?? '—']), 'ready');
+  });
+
+  Future<bool> create(String folder, String title, String sdk) async {
+    var done = false;
+    await _guard(() async {
+      final Json result = await core!.call('project.create', {
+        'path': folder,
+        'title': title,
+        'sdk': sdk,
+      });
+      await _open(result['path']);
+      note(t('logOpened', [project!['id'], sdk]), 'ready');
+      done = true;
+    });
+    return done;
+  }
+
+  Future<void> refreshSdk() async {
+    final rows = await core!.call('sdk.catalog');
+    catalog = List<Json>.from(rows);
+    tools = await core!.call('tools.check');
+    notifyListeners();
+  }
+
+  Future<void> _install(String version) async {
+    installing = version;
+    note(t('logInstalling', [version]), 'preparing');
+    try {
+      await _job('sdk.install', {'version': version});
+      await refreshSdk();
+      note(t('logInstalled', [version]), 'ready');
+    } finally {
+      installing = null;
+    }
+  }
+
+  Future<void> installSdk(String version) => _guard(() => _install(version));
+  Future<void> checkTools() => _guard(refreshSdk);
+
+  Future<void> selectSdk(String version) => _guard(() async {
+    await core!.call('sdk.select', {'version': version});
+    await _open(path!);
+    note(t('logOpened', [project!['id'], version]), 'ready');
+  });
+
+  // Session
+
+  Future<void> start() => _guard(() async {
+    if (project == null) return;
+    note(project!['path'], 'preparing');
+    await _open(path!);
+    await refreshSdk();
+    if (project!['sdk'] case final String pin
+        when !catalog.any((r) => r['version'] == pin && r['installed'])) {
+      if (await confirmSdk?.call(pin) != true) {
+        throw StateError(t('sdkRequired', [pin]));
+      }
+      await _install(pin);
+    }
+    await core!.call('project.validate');
+    note(t('logBuilding', [prefs.display]), 'compiling');
+    final result = await core!.call('session.start', {
+      'display': prefs.display,
+      if (features['runtime'] == true) 'service': 'runtime',
+      if (paired) 'players': players.take(2).toList(),
+    });
+    final int id = result['operation'];
+    if (_ended.remove(id) == null) operation = id;
+  });
+
+  Future<void> stop() async {
+    final id = operation;
+    if (id == null || status == 'stopping') return;
+    note(t('stopping'), 'stopping');
+    try {
+      await core!.call('session.stop', {'operation': id});
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  void press(int bit, bool down) =>
+      send(down ? screen!.buttons | bit : screen!.buttons & ~bit);
+
+  void send(int mask) {
+    final target = screen;
+    if (target == null || target.buttons == mask) return;
+    target.buttons = mask;
+    core!
+        .call('session.input', {
+          'operation': operation,
+          'buttons': mask,
+          if (screens.length > 1) 'player': target.player,
+        })
+        .catchError((Object e) {
+          if (live) failure(e);
+        });
+  }
+
+  void focus(int index) {
+    if (index == focused || index >= screens.length) return;
+    send(0);
+    focused = index;
+    notifyListeners();
+  }
+
+  // Test players and data
+
+  Future<void> addPlayer() =>
+      _guard(() async => _state(await core!.call('player.add')));
+  Future<void> selectPlayer(int number) => _guard(
+    () async => _state(await core!.call('player.select', {'player': number})),
+  );
+  Future<void> resetData() => _guard(() async {
+    _state(await core!.call('data.reset'));
+    requests.clear();
+    note(t('logReset'), 'ready');
+  });
+
+  // Events
+
+  void event(Json e) {
+    if (closed) return;
+    final kind = e['event'];
+    if (kind == 'inspector') {
+      requests[e['requestId']] = e;
+      if (requests.length > 256) requests.remove(requests.keys.first);
+      notifyListeners();
+      return;
+    }
+    if (kind == 'disconnected') {
+      core = null;
+      _release();
+      for (final waiting in _waiting.values) {
+        waiting.complete({'event': 'failed', 'reason': t('offline')});
+      }
+      _waiting.clear();
+      _ended.clear();
+      note(t('logDisconnected'), 'offline');
+      return;
+    }
+    final int? id = e['operation'];
+    final terminal = const ['finished', 'failed', 'cancelled'].contains(kind);
+    if (terminal && _waiting.containsKey(id)) {
+      _waiting.remove(id)!.complete(e);
+      return;
+    }
+    // A fast operation can end before the reply that names it.
+    if (terminal && operation != id && loading) {
+      _ended[id!] = e;
+      if (installing != null) return;
+    } else if (operation != null && operation != id) {
+      return;
+    }
+    if (kind == 'running') {
+      operation = id;
+      _run(e);
+    } else if (terminal) {
+      _release();
+      if (kind == 'failed') {
+        failure(e['reason'] ?? 'Session failed');
+      } else {
+        note(t('logClosed'), 'ready');
+      }
+    }
+  }
+
+  void _run(Json e) {
+    try {
+      final List clients =
+          e['clients'] ??
+          [
+            {'player': e['player'], 'media': e['media']},
+          ];
+      final opened = <Screen>[];
+      screens = opened;
+      for (final client in clients) {
+        opened.add(
+          Screen(
+            client['player'] ?? 1,
+            Video(client['media'], e['width'], e['height']),
+          ),
+        );
+      }
+      focused = 0;
+      _started = time.elapsedMilliseconds;
+      _ticker = Timer.periodic(const Duration(milliseconds: 5), (_) {
+        final now = time.elapsedMilliseconds - _started;
+        for (final item in screens) {
+          if (item.tick(now, () => onShown?.call(item))) {
+            onFrame?.call(item, now);
+          }
+        }
+      });
+      note(t('logStarted', [e['operation']]), 'running');
+    } catch (error) {
+      stop();
+      failure(error);
+    }
+  }
+
+  void _release() {
+    _ticker?.cancel();
+    final old = screens;
+    screens = const [];
+    operation = null;
+    for (final item in old) {
+      item.close();
+    }
+  }
+
+  // Updates
+
+  Future<void> update(Json choices) async {
+    if (updates.applying) return;
+    updates.applying = true;
+    updates.report('updDownloading');
+    try {
+      final staged = await install.invoke('prepare', {'choices': choices});
+      updates.report('updWaiting');
+      while (busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (closed) return;
+      }
+      switching = true;
+      notifyListeners();
+      final previous = install.interpreter;
+      ++_generation;
+      await core?.close();
+      core = null;
+      try {
+        if (choices.containsKey('desktop')) {
+          await install.restart(staged['token'], {'path': path ?? ''});
+          exit(0);
+        }
+        await attach(staged['python'], staged['token']);
+      } catch (_) {
+        await attach(previous);
+        rethrow;
+      } finally {
+        if (core != null && path != null) await _open(path!);
+      }
+      updates.available.remove('studio');
+      updates.report('updDone');
+    } catch (e) {
+      updates.report('updFailed', '$e');
+    } finally {
+      updates.applying = false;
+      updates.refresh();
+      switching = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> shutdown() async {
+    if (closed) return;
+    closed = true;
+    _ticker?.cancel();
+    _pulse?.cancel();
+    await core?.close();
+  }
+}

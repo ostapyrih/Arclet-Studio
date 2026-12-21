@@ -1,194 +1,126 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
-const base = Color(0xff101318),
-    panel = Color(0xff191e26),
-    line = Color(0xff303641),
-    muted = Color(0xff96a3b6),
-    mint = Color(0xff59e1be),
-    rose = Color(0xffff8890),
-    blue = Color(0xff98aeff);
-const small = TextStyle(color: muted, fontSize: 12),
-    heading = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
-const mono = TextStyle(
-  fontFamily: 'DejaVu Sans Mono',
-  color: muted,
-  fontSize: 12,
-);
-
-class Logo extends StatelessWidget {
-  const Logo({super.key});
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 30,
-    height: 30,
-    decoration: BoxDecoration(
-      color: mint,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: const Icon(Icons.change_history_rounded, color: base, size: 23),
-  );
-}
-
-class Tag extends StatelessWidget {
-  final String label;
-  final Color color;
-  const Tag(this.label, this.color, {super.key});
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(6),
-      color: color.withValues(alpha: .10),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.circle, color: color, size: 7),
-        const SizedBox(width: 7),
-        Text(
-          label,
-          style: small.copyWith(color: color, fontWeight: FontWeight.w600),
-        ),
-      ],
-    ),
-  );
-}
-
-class DividerHandle extends StatelessWidget {
-  final bool vertical;
-  final ValueChanged<double> resize;
-  const DividerHandle(this.resize, {super.key, this.vertical = true});
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: vertical
-        ? SystemMouseCursors.resizeColumn
-        : SystemMouseCursors.resizeRow,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: vertical ? (d) => resize(d.delta.dx) : null,
-      onVerticalDragUpdate: vertical ? null : (d) => resize(d.delta.dy),
-      child: Container(
-        color: base,
-        width: vertical ? 5 : null,
-        height: vertical ? null : 5,
-        child: Center(
-          child: Container(
-            width: vertical ? 2 : 34,
-            height: vertical ? 34 : 2,
-            color: line,
-          ),
-        ),
-      ),
-    ),
-  );
-}
+import 'strings.dart';
+import 'studio.dart';
+import 'theme.dart';
 
 class Stage extends StatelessWidget {
-  final ValueNotifier<ui.Image?> image;
-  final String mode, status;
-  final VoidCallback? onOpen;
-  const Stage({
-    super.key,
-    required this.image,
-    required this.mode,
-    required this.status,
-    this.onOpen,
-  });
+  final Studio studio;
+  const Stage(this.studio, {super.key});
+
+  Widget console(BuildContext context, int index) {
+    final item = studio.screens[index];
+    final many = studio.screens.length > 1;
+    final active = many && index == studio.focused;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: GestureDetector(
+            onTap: () => studio.focus(index),
+            child: AspectRatio(
+              aspectRatio: item.video.width / item.video.height,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .3),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                  border: Border.all(
+                    color: active ? context.c.mint : context.c.line,
+                    width: 2,
+                  ),
+                ),
+                child: RepaintBoundary(
+                  child: ValueListenableBuilder<ui.Image?>(
+                    valueListenable: item.image,
+                    builder: (_, frame, _) => RawImage(
+                      image: frame,
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (many)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              context.t('player', [item.player]),
+              style: context.small.copyWith(
+                color: active ? context.c.mint : null,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Container(
-        height: 44,
-        color: panel,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            const Icon(Icons.videogame_asset_outlined, size: 20, color: mint),
-            const SizedBox(width: 10),
-            const Text('Game view', style: heading),
-            const Spacer(),
-            Text(mode == 'mono' ? '128 × 64' : '320 × 240', style: mono),
-            const SizedBox(width: 20),
-            const Text('RGB565', style: mono),
-          ],
-        ),
-      ),
       Expanded(
-        child: CustomPaint(
-          painter: Dots(),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: ValueListenableBuilder(
-                valueListenable: image,
-                builder: (ctx, frame, _) {
-                  if (frame == null) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (onOpen == null)
-                          const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: mint,
-                          )
-                        else
-                          TextButton.icon(
-                            onPressed: onOpen,
-                            icon: const Icon(Icons.folder_open),
-                            label: const Text('Open project'),
-                          ),
-                        const SizedBox(height: 14),
-                        Text(status, style: small),
-                      ],
-                    );
-                  }
-                  return AspectRatio(
-                    aspectRatio: frame.width / frame.height,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: .46),
-                            blurRadius: 28,
-                            offset: const Offset(0, 8),
-                          ),
+        child: SizedBox.expand(
+          child: CustomPaint(
+            painter: Dots(context.c.dots),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: studio.live
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < studio.screens.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 24),
+                            Flexible(child: console(context, i)),
+                          ],
                         ],
-                        border: Border.all(color: line, width: 2),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (studio.busy)
+                            const CircularProgressIndicator(strokeWidth: 2)
+                          else if (studio.project != null)
+                            FilledButton.icon(
+                              onPressed: studio.start,
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: Text(context.t('run')),
+                            )
+                          else
+                            Text(context.t('openHint'), style: context.small),
+                          const SizedBox(height: 14),
+                          Text(context.t(studio.status), style: context.small),
+                        ],
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: RepaintBoundary(
-                          child: RawImage(
-                            image: frame,
-                            fit: BoxFit.fill,
-                            filterQuality: FilterQuality.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
               ),
             ),
           ),
         ),
       ),
-      const SizedBox(
-        height: 38,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [Text('←  →   Move       Z   A       X   B', style: mono)],
-        ),
+      SizedBox(
+        height: 36,
+        child: Center(child: Text(context.t('controls'), style: context.mono)),
       ),
     ],
   );
 }
 
 class Dots extends CustomPainter {
+  final Color color;
+  const Dots(this.color);
   @override
   void paint(Canvas canvas, Size size) {
-    final pen = Paint()..color = const Color(0xff252c36);
+    final pen = Paint()..color = color;
     for (double x = 10; x < size.width; x += 20) {
       for (double y = 10; y < size.height; y += 20) {
         canvas.drawCircle(Offset(x, y), .9, pen);
@@ -197,41 +129,42 @@ class Dots extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(Dots oldDelegate) => false;
+  bool shouldRepaint(Dots oldDelegate) => oldDelegate.color != color;
 }
 
-class Inspector extends StatelessWidget {
+class Telemetry extends StatelessWidget {
   final List<int> intervals;
   final int seq, lost, fps, buttons;
   final bool left;
   final VoidCallback onSwap;
-  const Inspector({
+  const Telemetry({
     super.key,
-    required this.intervals,
-    required this.seq,
-    required this.lost,
-    required this.fps,
-    required this.buttons,
+    this.intervals = const [],
+    this.seq = 0,
+    this.lost = 0,
+    this.fps = 0,
+    this.buttons = 0,
     required this.left,
     required this.onSwap,
   });
-  Widget row(String name, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      children: [
-        Text(name, style: small),
-        const Spacer(),
-        Text(value, style: mono.copyWith(color: Colors.white)),
-      ],
-    ),
-  );
+
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     final mean = intervals.isEmpty
         ? 0.0
         : intervals.reduce((a, b) => a + b) / intervals.length;
+    Widget row(String name, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(child: Text(name, style: context.small)),
+          Text(value, style: context.mono.copyWith(color: c.text)),
+        ],
+      ),
+    );
     return ColoredBox(
-      color: panel,
+      color: c.panel,
       child: Column(
         children: [
           SizedBox(
@@ -239,28 +172,28 @@ class Inspector extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: 17),
-                const Icon(Icons.insights, size: 19, color: mint),
+                Icon(Icons.insights, size: 19, color: c.mint),
                 const SizedBox(width: 10),
-                const Text('Telemetry', style: heading),
+                Text(context.t('telemetry'), style: context.heading),
                 const Spacer(),
                 IconButton(
                   onPressed: onSwap,
-                  tooltip: left ? 'Dock right' : 'Dock left',
+                  tooltip: context.t(left ? 'dockRight' : 'dockLeft'),
                   icon: Icon(
                     left ? Icons.vertical_split : Icons.view_sidebar_outlined,
                     size: 19,
-                    color: muted,
+                    color: c.muted,
                   ),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: line),
+          const Divider(),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                const Text('Frame rate', style: small),
+                Text(context.t('frameRate'), style: context.small),
                 const SizedBox(height: 5),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -268,48 +201,47 @@ class Inspector extends StatelessWidget {
                   children: [
                     Text(
                       '$fps',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 37,
-                        color: mint,
+                        color: c.mint,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const Text('  FPS', style: mono),
+                    Text('  FPS', style: context.mono),
                     const Spacer(),
                     Text(
                       '${mean.toStringAsFixed(1)} ms',
-                      style: mono.copyWith(color: Colors.white),
+                      style: context.mono.copyWith(color: c.text),
                     ),
                   ],
                 ),
                 const SizedBox(height: 20),
-                const Text('Frame interval', style: heading),
+                Text(context.t('frameInterval'), style: context.heading),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 126,
-                  child: CustomPaint(painter: Plot(List.of(intervals))),
+                  child: CustomPaint(painter: Plot(List.of(intervals), c)),
                 ),
                 const SizedBox(height: 10),
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('100 frames', style: small),
-                    Text('Now', style: small),
+                    Text(context.t('hundredFrames'), style: context.small),
+                    Text(context.t('now'), style: context.small),
                   ],
                 ),
-                const Divider(height: 36, color: line),
-                const Text('Frame delivery', style: heading),
+                const Divider(height: 36),
+                Text(context.t('frameDelivery'), style: context.heading),
                 const SizedBox(height: 10),
-                row('Latest frame', '$seq'),
-                row('Skipped by viewer', '$lost'),
-                row('Buffer', 'Double'),
-                const Divider(height: 36, color: line),
-                const Text('Input', style: heading),
+                row(context.t('latestFrame'), '$seq'),
+                row(context.t('skipped'), '$lost'),
+                const Divider(height: 36),
+                Text(context.t('input'), style: context.heading),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    for (final pair in {
+                    for (final pair in const {
                       1: '↑',
                       2: '↓',
                       4: '←',
@@ -322,14 +254,14 @@ class Inspector extends StatelessWidget {
                         height: 30,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: buttons & pair.key == 0 ? base : mint,
+                          color: buttons & pair.key == 0 ? c.base : c.mint,
                           borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           pair.value,
-                          style: mono.copyWith(
+                          style: context.mono.copyWith(
                             fontSize: 15,
-                            color: buttons & pair.key == 0 ? muted : base,
+                            color: buttons & pair.key == 0 ? c.muted : c.panel,
                           ),
                         ),
                       ),
@@ -346,17 +278,25 @@ class Inspector extends StatelessWidget {
 
 class Plot extends CustomPainter {
   final List<int> values;
-  Plot(this.values);
+  final Palette palette;
+  Plot(this.values, this.palette);
   @override
-  void paint(Canvas c, Size s) {
-    final w = s.width - 40, h = s.height - 12;
+  void paint(Canvas canvas, Size size) {
+    final w = size.width - 40, h = size.height - 12;
     for (final ms in [0, 16, 32, 48]) {
       final y = 6 + h * (1 - ms / 48);
-      c.drawLine(Offset(0, y), Offset(w, y), Paint()..color = line);
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(w, y),
+        Paint()..color = palette.line,
+      );
       (TextPainter(
-        text: TextSpan(text: '$ms ms', style: small.copyWith(fontSize: 10)),
+        text: TextSpan(
+          text: '$ms ms',
+          style: TextStyle(color: palette.muted, fontSize: 10),
+        ),
         textDirection: TextDirection.ltr,
-      )..layout()).paint(c, Offset(w + 7, y - 6));
+      )..layout()).paint(canvas, Offset(w + 7, y - 6));
     }
     if (values.isEmpty) return;
     final path = Path();
@@ -370,25 +310,12 @@ class Plot extends CustomPainter {
         path.lineTo(x, y);
       }
     }
-    c.drawPath(
+    canvas.drawPath(
       path,
       Paint()
-        ..color = mint
+        ..color = palette.mint
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.8,
-    );
-    path
-      ..lineTo(w, h + 6)
-      ..lineTo(start, h + 6)
-      ..close();
-    c.drawPath(
-      path,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x5559e1be), Color(0x0059e1be)],
-        ).createShader(Offset.zero & s),
     );
   }
 
@@ -401,80 +328,67 @@ class LogView extends StatelessWidget {
   final VoidCallback clear;
   const LogView(this.lines, this.clear, {super.key});
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: panel,
-    child: Column(
-      children: [
-        Row(
-          children: [
-            const SizedBox(width: 16),
-            const Icon(Icons.terminal, size: 18, color: mint),
-            const SizedBox(width: 10),
-            const Text('Console', style: heading),
-            const SizedBox(width: 12),
-            Text('${lines.length}', style: mono),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Show full console',
-              icon: const Icon(Icons.open_in_full, size: 16, color: muted),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Console'),
-                  content: SingleChildScrollView(
-                    child: SelectableText(lines.join('\n'), style: mono),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Close'),
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ColoredBox(
+      color: c.panel,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: 16),
+              Icon(Icons.terminal, size: 18, color: c.mint),
+              const SizedBox(width: 10),
+              Text(context.t('console'), style: context.heading),
+              const SizedBox(width: 12),
+              Text('${lines.length}', style: context.mono),
+              const Spacer(),
+              IconButton(
+                tooltip: context.t('fullConsole'),
+                icon: Icon(Icons.open_in_full, size: 16, color: c.muted),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(context.t('console')),
+                    content: SingleChildScrollView(
+                      child: SelectableText(
+                        lines.join('\n'),
+                        style: context.mono,
+                      ),
                     ),
-                  ],
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(context.t('close')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            IconButton(
-              onPressed: clear,
-              tooltip: 'Clear console',
-              icon: const Icon(Icons.delete_outline, size: 18, color: muted),
-            ),
-          ],
-        ),
-        const Divider(height: 1, color: line),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (ctx, bounds) {
-              final count = ((bounds.maxHeight - 8) / 21).floor().clamp(
-                0,
-                lines.length,
-              );
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 4,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (int i = lines.length - count; i < lines.length; i++)
-                      SizedBox(
-                        height: 21,
-                        child: Text(
-                          lines[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono.copyWith(
-                            color: i == lines.length - 1 ? mint : muted,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
+              IconButton(
+                onPressed: clear,
+                tooltip: context.t('clearConsole'),
+                icon: Icon(Icons.delete_outline, size: 18, color: c.muted),
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
+          const Divider(),
+          Expanded(
+            child: ListView.builder(
+              reverse: true,
+              itemExtent: 21,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              itemCount: lines.length,
+              itemBuilder: (_, i) => Text(
+                lines[lines.length - 1 - i].replaceAll('\n', ' '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.mono.copyWith(color: i == 0 ? c.mint : null),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

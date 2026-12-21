@@ -1,0 +1,166 @@
+import 'dart:io';
+import 'package:arclet_studio_ui/main.dart';
+import 'package:arclet_studio_ui/prefs.dart';
+import 'package:arclet_studio_ui/strings.dart';
+import 'package:arclet_studio_ui/studio.dart';
+import 'package:arclet_studio_ui/updates.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Studio fake([Prefs? prefs]) => Studio(
+  (prefs ?? Prefs(null))..language = 'en',
+  Installation('/does-not-exist', false)..version = '0.1.0',
+);
+
+Map<String, dynamic> request(int id, String service, int code) => {
+  'event': 'inspector',
+  'requestId': id,
+  'player': 'Player 1',
+  'service': service,
+  'action': 'get',
+  'phase': 'finished',
+  'code': code,
+  'ok': code == 200,
+  'durationUs': 1500,
+};
+
+void main() {
+  test('every string has both languages and the same arguments', () {
+    final slot = RegExp(r'\{\d\}');
+    for (final entry in strings.entries) {
+      final (en, uk) = entry.value;
+      expect(en.trim(), isNotEmpty, reason: entry.key);
+      expect(uk.trim(), isNotEmpty, reason: entry.key);
+      expect(
+        slot.allMatches(uk).map((m) => m[0]).toSet(),
+        slot.allMatches(en).map((m) => m[0]).toSet(),
+        reason: entry.key,
+      );
+    }
+  });
+
+  test('preferences survive a restart and a damaged file', () {
+    final dir = Directory.systemTemp.createTempSync('prefs');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/studio/desktop.json');
+    Prefs(file)
+      ..remember('/a')
+      ..remember('/b')
+      ..remember('/a')
+      ..change(() {})
+      ..theme = ThemeMode.light
+      ..language = 'uk'
+      ..save();
+    final again = Prefs(file);
+    expect(again.recent, ['/a', '/b']);
+    expect(again.theme, ThemeMode.light);
+    expect(again.code, 'uk');
+    file.writeAsStringSync('{"recent": 5, "page');
+    expect(Prefs(file).recent, isEmpty);
+    file.writeAsStringSync('{"recent": 5, "panelWidth": 9999}');
+    expect(Prefs(file).panelWidth, 480);
+  });
+
+  testWidgets('shell switches pages, language and theme', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake();
+    await tester.pumpWidget(StudioApp(studio));
+    expect(find.text('New game'), findsOneWidget);
+    for (final page in ['Game', 'Services', 'SDK', 'Settings']) {
+      await tester.tap(find.text(page).first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.text('Українська'));
+    await tester.pumpAndSettle();
+    expect(find.text('Налаштування'), findsWidgets);
+    await tester.tap(find.text('Світла'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Світла'))).brightness,
+      Brightness.light,
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(studio.prefs.page, 'sdk');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('smallest window keeps every page usable', (tester) async {
+    tester.view.physicalSize = const Size(760, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake()
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.0'}
+      ..features = {
+        'pair': true,
+        'services': ['database'],
+      }
+      ..tools = {
+        'compiler': false,
+        'compilerName': 'g++',
+        'runtime': {'node': false},
+      }
+      ..catalog = [
+        {
+          'version': '0.2.0',
+          'installed': true,
+          'published': true,
+          'compatible': true,
+        },
+      ];
+    studio.event(request(1, 'database', 200));
+    for (final language in ['en', 'uk']) {
+      studio.prefs.language = language;
+      await tester.pumpWidget(StudioApp(studio));
+      for (final page in pages.keys) {
+        studio.prefs.change(() => studio.prefs.page = page);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$language $page');
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('inspector filters by result and shows details', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake()..project = {'path': '/game', 'id': 'game'};
+    studio.prefs.page = 'services';
+    studio
+      ..event(request(1, 'database', 200))
+      ..event(request(2, 'storage', 404));
+    await tester.pumpWidget(StudioApp(studio));
+    expect(find.text('Cloud Database · get'), findsOneWidget);
+    await tester.tap(find.text('All results'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Failed').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Cloud Database · get'), findsNothing);
+    await tester.tap(find.text('Cloud Files · get'));
+    await tester.pumpAndSettle();
+    expect(find.text('requestId'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('losing Core ends the session and keeps the project', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final studio = fake()
+      ..project = {'path': '/game', 'id': 'game'}
+      ..operation = 4;
+    studio.event({'event': 'finished', 'operation': 3});
+    expect(studio.operation, 4);
+    studio.event({'event': 'disconnected'});
+    expect(studio.operation, isNull);
+    expect(studio.status, 'offline');
+    expect(studio.path, '/game');
+    expect(studio.busy, isFalse);
+    await studio.shutdown();
+  });
+}

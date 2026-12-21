@@ -1,5 +1,7 @@
 {
   "protocols": ["1.0"],
   "media": "mmap-v1",
-  "methods": ["core.info", "project.open", "project.validate", "session.start", "session.stop", "session.input"]
+  "methods": ["core.info", "project.open", "project.validate", "session.start", "session.stop", "session.input",
+              "project.create", "sdk.catalog", "sdk.install", "sdk.select", "tools.check", "core.state", "data.reset",
+              "player.add", "player.select", "inspector.subscribe"]
 }

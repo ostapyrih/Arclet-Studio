@@ -1,13 +1,17 @@
 """Project operations shared by Studio clients. Only sync contacts the network."""
 from importlib.metadata import entry_points
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, game_abi
+
+FIRST_COMPATIBLE = (0, 2, 0)  # the first published SDK with ENGINE_ABI
 
 
 def provider():
@@ -20,6 +24,51 @@ def devices():
     except ImportError:
         return {"usb": False, "ports": []}
     return {"usb": True, "ports": sorted(p.device for p in comports())}
+
+
+def number(pin):
+    return tuple(map(int, sdk.version(pin).split(".")))
+
+
+def catalog():
+    """Installed and published SDKs, newest first, with the host simulator's verdict."""
+    folder = sdk.home() / "sdks"
+    installed = {p.parent.name: p.parent for p in folder.glob("*/sdk.json") if p.parent.name[:1].isdigit()}
+    rows = []
+    for pin in sorted(installed.keys() | sdk.RELEASES.keys(), key=number, reverse=True):
+        if pin in installed:
+            try:
+                fits = game_abi(installed[pin]) == ENGINE_ABI
+            except ValueError:
+                fits = False
+        else:
+            fits = number(pin) >= FIRST_COMPATIBLE
+        rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits))
+    return rows
+
+
+def create(path, title=None, version=None):
+    if not isinstance(path, str) or title is not None and not isinstance(title, str):
+        raise ValueError("Expected a folder and an optional title")
+    root = Path(path)
+    if not root.is_absolute() or not root.parent.is_dir():
+        raise ValueError("Choose an existing parent folder")
+    rows = [r for r in catalog() if r["installed"] and r["compatible"]]
+    if version is None and rows:
+        version = rows[0]["version"]
+    if version not in [r["version"] for r in rows]:
+        raise ValueError("Install a compatible SDK first")
+    if root.exists():
+        raise ValueError("This folder already exists")
+    return sdk.Project.create(root, title and title.strip() or None, pin=version).path
+
+
+def tools():
+    """What the host simulator and Local Runtime find on PATH."""
+    windows = os.name == "nt"
+    compiler = os.environ.get("CXX") or ("g++" if windows else "c++")
+    return dict(compiler=bool(shutil.which(compiler)), compilerName=compiler,
+                runtime={name: bool(shutil.which(name)) for name in ("clang++", "wasm-ld", "node")})
 
 
 def describe(root):

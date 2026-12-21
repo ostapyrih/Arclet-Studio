@@ -36,9 +36,12 @@ interleave with replies. Correlate by operation number, independent of request I
 | Method | Named parameters and behavior |
 | --- | --- |
 | `core.info`, `core.state` | Protocol, methods, sync, USB, Development launch and media capabilities. State reports current environment, players and operation. |
-| `project.open` | `path` to a game directory. Reads the ID and pin even if the SDK is missing. |
+| `project.open` | `path` to a game directory. Reads the ID and pin even if the SDK is missing. `features` lists declared `services`, `achievements`, `runtime` and `pair` (two players). |
+| `project.create` | Copy the SDK template into a new absolute `path`, whose last part is the game ID, and open it. Optional `title` and `sdk`. Without `sdk` use the newest installed compatible version. |
+| `sdk.catalog` | Installed and published SDKs, newest first, with `installed`, `published` and `compatible` flags. No network access. |
+| `tools.check` | Whether the host C++ compiler and Local Runtime tools are on PATH. |
 | `sdk.list`, `sdk.select` | List installed versions. Select an exact `version` after validating the proposed manifest, then replace game.json atomically. |
-| `sdk.install` | Start an operation for the exact published SDK pinned by the open project. No arguments. Reject unknown versions. Wait for the operation to finish before validating. Leaves game.json unchanged. |
+| `sdk.install` | Start an operation for the exact published SDK pinned by the open project, or for an explicit catalog `version`, which needs no project. Reject unknown versions. Wait for the operation to finish before validating. Leaves game.json unchanged. |
 | `project.validate` | Check the pinned SDK, host ABI and SDK manifest rules. A build also checks sources and assets. |
 | `project.sync` | Async. Explicit two-way draft sync using the optional Arclet CLI Network adapter and existing login. Optional `network` origin and `prefer` of `local` or `remote` to resolve conflicts. Development requires an explicit origin. Never send credentials in RPC. |
 | `project.build` | Async. Build with the SDK and return `package` and `compatibility` on completion. |

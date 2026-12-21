@@ -1,17 +1,32 @@
-# Arclet Studio UI
+# Arclet Studio Desktop
 
-A Windows and Linux Flutter desktop prototype for Studio Core protocol 1.0. This viewer
-opens a trusted game directory, selects the host display, starts or stops
-the simulator, sends input and plots frame intervals. Core owns the project,
-SDK, simulation process, saves and session lifecycle. The viewer reads
-double-buffered RGB565 frames through a small native FFI adapter. It does
-not play audio or implement the future service inspector.
+A Flutter client of Studio Core for Windows and Linux. Core owns the project,
+SDKs, simulation, saves and Local services. Desktop shows them and reads
+double-buffered RGB565 frames through a small native FFI adapter. It does not
+play audio yet.
 
-![Studio running Beacon Step](docs/studio-linux.png)
+![A new game running in Studio](docs/studio-linux.png)
+
+| Page | What it does |
+| --- | --- |
+| Projects | recent games, open a folder, create a game from the SDK template |
+| Game | run on a Color or Mono display, one or two players, input and frame telemetry |
+| Services | requests of the Local environment with filters and details, test players, reset |
+| SDK | installed and available versions, the version of the project, build tools on PATH |
+| Settings | English or Ukrainian, dark or light theme, updates, keyboard shortcuts |
+
+Games with `sessions` for two or more players offer **2 players**: click a screen
+to give it the keyboard. Layout and recent projects are kept in
+`ARCLET_HOME/studio/desktop.json`.
+
+![Local service requests](docs/studio-services.png)
+
+`lib/studio.dart` holds the state and talks to Core. Widgets only read it.
+Visible text lives in `lib/strings.dart` in both languages, colours in `lib/theme.dart`.
 
 ## Software updates
 
-For signed releases on Windows and Linux x64, keep the full extracted directory together. Open **Software updates** to check stable versions, review release notes and apply compatible Core or Desktop updates. Start the original executable again after closing Studio. It resolves the active versions locally, even offline. The project SDK is downloaded separately on confirmation. See [release setup](../tools/DISTRIBUTION.md).
+For signed releases on Windows and Linux x64, keep the full extracted directory together. Open **Settings** to check stable versions, review release notes and apply compatible Core or Desktop updates. Start the original executable again after closing Studio. It resolves the active versions locally, even offline. The project SDK is downloaded separately on confirmation. See [release setup](../tools/DISTRIBUTION.md).
 
 ## Windows x64 preview
 
@@ -25,7 +40,7 @@ reader without a game. The process exits with code zero on success.
 
 The preview includes its own Python and SDK manager. Running games still
 requires a trusted project, its pinned SDK, and a host C++ compiler with zlib
-on PATH (UCRT64 on Windows). Enter the folder containing game.json.
+on PATH (UCRT64 on Windows). The SDK page shows what is missing.
 See [portable packaging](../tools/DISTRIBUTION.md).
 
 ## Linux source build
@@ -45,11 +60,9 @@ flutter build linux --release
 build/linux/x64/release/bundle/arclet_studio_ui --local-core ../../Arclet-SDK/sdk/examples/beacon-step
 ```
 
-Use `--local-core` to run `arclet-studio` on PATH. With no project argument, enter the path of a game
-directory in the dialog. Use the arrow keys to move, Z for A, X for B.
-Stop the session to switch displays or projects. Use the telemetry header
-button to [dock left or right](docs/studio-docked.png). Drag the separators
-to resize panels. The two toolbar toggles hide or restore the panels.
+Use `--local-core` to run `arclet-studio` on PATH. A project argument opens and
+runs that game; without one the last project is opened. Use the arrow keys to
+move, Z for A, X for B, F5 to run and Shift+F5 to stop.
 
 ## Reproduce the benchmark
 

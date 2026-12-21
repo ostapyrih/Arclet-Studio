@@ -220,6 +220,9 @@ def main():
             emit("failed", reason="Development connection or verification failed. Check USB, Wi-Fi and Arclet ID.")
             return
         # Never pass HTTP bodies, arbitrary serial lines or credentials to clients.
+        if isinstance(exc, FileNotFoundError) and params.get("target") == "host":
+            emit("failed", reason="C++ compiler not found. Install one with zlib and add it to PATH.")
+            return
         message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(
             ("conflict on ", "Invalid game.json:", "SDK ", "run arclet login", "This Studio runs")) else type(exc).__name__
         emit("failed", reason=message[:300])

@@ -8,6 +8,7 @@ dependencies:
   flutter:
     sdk: flutter
   ffi: ^2.1.4
+  file_selector: ^1.0.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

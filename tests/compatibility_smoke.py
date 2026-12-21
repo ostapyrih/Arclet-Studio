@@ -1,4 +1,4 @@
-"""Probe the current and previous compatible source trees using actual stdio RPC."""
+"""Check the Desktop requirements against actual stdio RPC of each given Core tree."""
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +13,7 @@ def check(info):
             and set(spec["methods"]) <= set(info["methods"]))
 
 
-for tree in [ROOT, Path(sys.argv[1]).resolve()]:
+for tree in [ROOT, *(Path(p).resolve() for p in sys.argv[1:])]:
     if not (tree / "arclet_studio/core.py").is_file():
         raise ValueError(f"Missing Core checkout: {tree}")
     result = subprocess.run(
