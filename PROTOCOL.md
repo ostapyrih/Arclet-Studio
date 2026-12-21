@@ -45,6 +45,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `project.validate` | Check the pinned SDK, host ABI and SDK manifest rules. A build also checks sources and assets. |
 | `project.sync` | Async. Explicit two-way draft sync using the optional Arclet CLI Network adapter and existing login. Optional `network` origin and `prefer` of `local` or `remote` to resolve conflicts. Development requires an explicit origin. Never send credentials in RPC. |
 | `project.build` | Async. Build with the SDK and return `package` and `compatibility` on completion. |
+| `project.bundle` | Write the project's sources as one `.arcb` with the SDK and return `package`, `source_digest`, `id`, `version`, `sdk`, `files` and `bytes`. The same bytes as `arclet bundle`. A console cannot install it. |
 | `profiles.list`, `devices.list` | QEMU board profiles and detected serial port candidates. USB requires the pyserial extra. Verify board identity before selecting a port. |
 | `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |

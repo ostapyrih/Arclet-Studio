@@ -577,6 +577,7 @@ class Core:
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
+            "project.bundle": lambda: projects.bundle(self.project()),
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
             "project.create": self.create, "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),

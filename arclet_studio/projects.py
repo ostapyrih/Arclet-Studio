@@ -63,6 +63,13 @@ def create(path, title=None, version=None):
     return sdk.Project.create(root, title and title.strip() or None, pin=version).path
 
 
+def bundle(root):
+    """The same package as arclet bundle: Core never packs sources itself."""
+    from arclet_sdk import bundle as sources
+    made = sources.export(root)
+    return dict(made.summary(), package=str(made.write(root / "build")))
+
+
 def tools():
     """What the host simulator and Local Runtime find on PATH."""
     windows = os.name == "nt"

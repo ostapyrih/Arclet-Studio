@@ -28,6 +28,8 @@ def main():
                             "--via", "cli", "--service", "database"], cwd=work, check=True, timeout=180)
             subprocess.run([sys.executable, Path(__file__).with_name("inspector_smoke.py").resolve(),
                             sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=60)
+        subprocess.run([sys.executable, Path(__file__).with_name("bundle_smoke.py").resolve(),
+                        sdk / "sdk/examples/beacon-step"], cwd=work, check=True, timeout=180)
         subprocess.run([sys.executable, Path(__file__).with_name("database_smoke.py").resolve(),
                         sdk / "sdk/examples/database-demo"], cwd=work, check=True, timeout=180)
         subprocess.run([sys.executable, Path(__file__).with_name("storage_smoke.py").resolve(),

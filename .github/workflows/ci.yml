@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . https://github.com/ostapyrih/Arclet-SDK/releases/download/v0.2.0/arclet_sdk_manager-0.2.0-py3-none-any.whl
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@39f450f0c730cdcadf6fa742ce5ef727f9a2ab8f
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
       - run: python tests/compatibility_smoke.py
@@ -79,20 +79,20 @@ jobs:
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
-      - run: python -m pip install .[usb] https://github.com/ostapyrih/Arclet-SDK/releases/download/v0.2.0/arclet_sdk_manager-0.2.0-py3-none-any.whl
+      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@39f450f0c730cdcadf6fa742ce5ef727f9a2ab8f
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: 45a91f4a259dcd0adb5b85dce9a0f818d3d02897
+          ref: 39f450f0c730cdcadf6fa742ce5ef727f9a2ab8f
           path: sdk-source
           persist-credentials: false
       - uses: actions/checkout@v4
         if: runner.os == 'Linux'
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 0df6720464adcf3e064f94f6b48309d9495d0fcb
+          ref: 7cd9e0337678af714f756dcdbe2ebad00a6a13b2
           path: cli-source
           persist-credentials: false
       - run: python -m pip install --no-deps ./cli-source
