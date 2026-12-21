@@ -18,6 +18,8 @@ def main():
         version = json.loads((source / "sdk.json").read_bytes())["version"]
         sdk = install(version, source=source)
         if os.environ.get("ARCLET_INSPECTOR_SMOKE") == "1":
+            subprocess.run([sys.executable, Path(__file__).with_name("scene_smoke.py").resolve()],
+                           cwd=work, check=True, timeout=300)
             subprocess.run([sys.executable, Path(__file__).with_name("services.py").resolve(),
                             "--via", "cli", "--service", "database"], cwd=work, check=True, timeout=180)
             subprocess.run([sys.executable, Path(__file__).with_name("inspector_smoke.py").resolve(),

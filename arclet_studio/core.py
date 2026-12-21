@@ -12,7 +12,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import projects, platform_io
+from . import projects, platform_io, scenes
 from .inspector import Inspector
 from .profiler import Profiler
 from .achievements import Achievements, declarations
@@ -481,6 +481,10 @@ class Core:
         self.idle()
         return projects.select(self.project(), version)
 
+    def initialize_scenes(self, confirm=None):
+        self.idle()
+        return scenes.initialize(self.project(), confirm)
+
     def methods(self):
         return {
             "profile.start": self.profiler.start, "profile.read": self.profiler.read,
@@ -490,6 +494,9 @@ class Core:
             "profile.probe": self.profiler.probe, "profile.export": self.profiler.export,
             "profile.compare": self.profiler.compare,
             "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
+            "scene.initialize": self.initialize_scenes,
+            "scene.references": lambda id: scenes.index(self.project()).references(id),
+            "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),

@@ -460,3 +460,38 @@ The returned inspector request ID identifies the call. Instance 0 denotes
 a probe. Its client time covers the Core request and its queue time is
 unavailable. The live instance stream measures server events and packet
 queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network/blob/main/docs/runtime-instances.md#studio-development-profiler).
+
+## Scene authoring v1
+
+Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
+pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
+with CLI 0.2.2, this Core and SDK 0.2.1 installed. The SDK still runs
+`game_main`. The graph is validated and traced in Core only.
+
+| File | Required fields |
+| --- | --- |
+| `studio.json` | `schema` (integer 1), `start` (scene ID), `assets` (stable asset IDs mapped to unique SDK sprite or image names in `assets.json`) |
+| `scenes/**/*.scene.json`, `prefabs/**/*.prefab.json` | `schema` (integer 1), `id`, `name` (string), `objects` (array) |
+| Object | `id`, `name` (string), `components` (array). Optional `parent` points inside the same document. Optional `prefab` points to a prefab ID. |
+| Component | `id`, `type` plus exactly the fields for that type |
+
+- `Position2D` has integer `x` and `y`. `Sprite` has an `asset` ID.
+- `Transition` belongs to a scene object. Its `target` is a scene ID. Each
+  scene accepts at most one transition per `button` (a, b, up, down, left, right).
+- IDs match `[A-Za-z_][A-Za-z0-9_-]*` and are unique across the project.
+  Keep them when moving files or renaming labels. Update the SDK manifest
+  when moving an asset file. Keep its ID and update its binding if renaming
+  the SDK symbol. Parent and prefab graphs must be acyclic.
+- The current Core accepts v1 for the SDK 0.2.1 pin. Unknown fields and
+  duplicate JSON keys in scene documents are rejected. Keep UI preferences
+  and caches outside the graph. The SDK owns game.json and assets.json.
+
+After `project.open`, call `project.validate` for the item index. Call
+`scene.references` with `id` before removal to get the definition and incoming
+graph paths. It cannot find C++ references. Call `scene.trace` with a
+`buttons` array to get the start ID and one ID per input. Unbound buttons
+keep the current scene. For an existing native project, `scene.initialize`
+previews files and directories without writing. Review and repeat with
+`confirm` set to the returned digest. New files are created exclusively.
+Reopen the preview after changing the manifest. This operation never
+modifies existing C++ or SDK files.

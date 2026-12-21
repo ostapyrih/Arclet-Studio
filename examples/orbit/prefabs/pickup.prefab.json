@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "pickup",
+  "name": "Pickup",
+  "objects": [
+    {"id": "icon", "name": "Badge", "components": [
+      {"id": "art", "type": "Sprite", "asset": "prize"}
+    ]}
+  ]
+}

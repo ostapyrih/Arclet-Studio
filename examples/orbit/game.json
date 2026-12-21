@@ -1,0 +1,13 @@
+{
+  "sdk": "0.2.1",
+  "id": "orbit",
+  "name": {"en": "Orbit", "uk": "Орбіта"},
+  "type": "native",
+  "version": "0.1.0",
+  "author": "Arclet",
+  "display": ["color", "mono"],
+  "license": "MIT",
+  "requires": {"buttons": ["left", "right", "a", "b"]},
+  "genre": "demo",
+  "description": {"en": "Catch the badge.", "uk": "Спіймай значок."}
+}

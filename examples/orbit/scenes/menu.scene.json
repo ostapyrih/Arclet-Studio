@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "menu",
+  "name": "Menu",
+  "objects": [
+    {"id": "play", "name": "Play", "components": [
+      {"id": "enter", "type": "Transition", "button": "a", "target": "level"}
+    ]}
+  ]
+}

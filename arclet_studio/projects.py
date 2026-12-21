@@ -50,7 +50,12 @@ except (ValueError, KeyError, TypeError, AttributeError) as e:
                                 sdk.game_id(data.get("id")), source], capture_output=True, timeout=10)
         if check.returncode:
             raise ValueError("Invalid game.json: " + check.stderr.decode(errors="replace").strip().split("\n")[-1][:300])
-    return {"sdk": pin, "abi": list(ENGINE_ABI)}
+    result = {"sdk": pin, "abi": list(ENGINE_ABI)}
+    if (root / "studio.json").exists():
+        from .scenes import Index
+        index = Index(root, pin)
+        result["scenes"] = dict(start=index.start, items=index.items)
+    return result
 
 
 def select(root, version):

@@ -1,0 +1,4 @@
+[
+  {"type":"palette","name":"colors","file":"assets/palette.png"},
+  {"type":"sprite","name":"badge","file":"assets/badge.png"}
+]
