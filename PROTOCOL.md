@@ -107,7 +107,9 @@ Install the USB extra for Core and close other serial monitors.
    project ID, open it and run `project.build`. Upload that exact file
    with `arclet upload build/my-game.arc` (replace my-game with your ID).
    Rebuilding can change its digest. Enable Database in Development and
-   create a private `diagnostics` collection with owner read/create/update.
+   create a private `diagnostics` collection with owner
+   read/create/update/delete. Create a shared `notice` collection with
+   signed-in read and server-only writes, and add a `news` record to it.
 2. Select Development, subscribe and use the port returned by `devices.list`.
    Send each line separately and wait for its response.
 
@@ -118,13 +120,14 @@ Install the USB extra for Core and close other serial monitors.
 {"jsonrpc":"2.0","id":23,"method":"session.start","params":{"target":"usb","port":"/dev/ttyUSB0"}}
 ```
 
-3. Wait for `running`. Press A on Mono to read, write and verify the
-   document. Inspect `inspector.list` for the same operation, USB build
+3. Wait for `running`. Press A on Mono for the private sequence. Expect
+   204, 200, 204, 409, 200, 204 and 404 in this order, as in Local. Inspect `inspector.list` for the same operation, USB build
    version, slot alias (slot zero is Player 1), status and payload sizes.
-   The first read may return 404 on an empty collection.
 4. Stop with HOME. Switch to a second linked profile. Verify denial, then
    run `arclet cloud-data grant-player --project my-game --env development --player GardenTester`
-   with the real nickname. Repeat the launch and press A. Use
+   with the real nickname. Repeat the launch and press B for the
+   shared record: 200, 403, 200. A 403 on the write comes from the collection
+   rule. A refused build never reaches `running`. Use
    `revoke-player` with the same arguments while the game is open. Subsequent
    requests and launches must fail. Disconnect Wi-Fi and verify failure.
    Local data and the Testers and Store environments remain separate.
@@ -224,10 +227,11 @@ The Local host worker exposes `arc::Database` through a private mailbox.
 No account, network access or changes to the game are required.
 
 The stock `database-demo` receives [sample data](arclet_studio/database-demo.json)
-unless it provides its own configuration. Start a host session and press A.
-The game reads a private revision, writes a multi-packet document and reads
-it back. Stop the session, select player 2 and repeat. Subscribe to the
-inspector first to see the three requests per player. Each SDK operation
+unless it provides its own configuration. Subscribe to the inspector, start a host session and press A. The game
+creates a private document, reads it, updates it, repeats a write with the
+old revision, reads the last version, deletes it and gets 404. Stop the
+session, select player 2 and press B. The shared record can be read, its
+update returns 403 and the record stays the same. Each SDK operation
 produces one summary across all chunks.
 
 ### Project configuration

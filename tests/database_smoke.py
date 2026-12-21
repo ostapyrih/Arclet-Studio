@@ -19,32 +19,42 @@ def exercise(client, project):
 
     original = query()
     assert json.loads(original["document"]) == {"welcome": "Player 1"}
-    for player in (1, 2):
+    news = query(collection="notice", key="news")
+    # The same order, codes and reasons are expected from a real Development build.
+    owner = [("put", 204, None), ("get", 200, None), ("put", 204, None), ("put", 409, "conflict"),
+             ("get", 200, None), ("delete", 204, None), ("get", 404, "not_found")]
+    reader = [("get", 200, None), ("put", 403, "forbidden"), ("get", 200, None)]
+    for player, button, expected in ((1, 16, owner), (2, 32, reader), (1, 16, owner)):
         call("player.select", player=player)
         assert json.loads(query()["document"]) == {"welcome": f"Player {player}"}
         operation = call("session.start", display="mono")["operation"]
         client.wait(operation, "running")
-        call("session.input", operation=operation, buttons=16)
+        call("session.input", operation=operation, buttons=button)
         time.sleep(.15)
         call("session.input", operation=operation, buttons=0)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             rows = [r for r in call("inspector.list", service="database", player=f"Player {player}")
                     if r["operation"] == operation and r["phase"] == "finished"]
-            if len(rows) >= 3:
+            if len(rows) >= len(expected):
                 break
             time.sleep(.05)
+        time.sleep(.2)  # a finished run must not send anything else
+        rows = [r for r in call("inspector.list", service="database") if r["operation"] == operation]
         call("session.stop", operation=operation)
-        assert [(r["action"], r["code"]) for r in rows] == [("get", 200), ("put", 204), ("get", 200)], rows
+        assert [(r["action"], r["code"], r["reason"]) for r in rows] == expected, rows
         assert all(r["source"] == "local" for r in rows)
-        assert rows[1]["sentBytes"] == rows[2]["receivedBytes"] > 256
-        assert json.loads(query()["document"])["proof"].startswith("Arclet SDK payload")
-        print("Verified SDK read, write and readback for player", player)
+        if expected is owner:
+            assert rows[0]["sentBytes"] == rows[1]["receivedBytes"] > 256
+            assert rows[2]["sentBytes"] == rows[4]["receivedBytes"]
+        print("Verified SDK sequence", expected, "for player", player)
+    assert query(collection="notice", key="news") == news
     call("player.select", player=1)
+    assert query("put", schema=1, revision=original["revision"], document="{}")["code"] == 204
     assert query("put", schema=1, revision=original["revision"], document="{}")["code"] == 409
     assert query("put", "notice", "news", schema=1, document="{}")["code"] == 403
     trace = json.dumps([client.events, call("inspector.export"), call("logs.list")])
-    assert all(value not in trace for value in ("device-demo", "Arclet SDK payload", "diagnostics", "welcome"))
+    assert all(value not in trace for value in ("device-demo", "run-", "Arclet SDK payload", "diagnostics", "welcome"))
     call("data.reset")
     assert not call("inspector.list")
     assert query() == original
