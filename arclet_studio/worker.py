@@ -22,7 +22,8 @@ from .run import DevelopmentError
 
 def host(params, emit):
     with simulation(params["root"]) as binary, ExitStack() as stack:
-        queue = Queue(stack, emit) if "clients" in params else None
+        paired = "clients" in params
+        queue = Queue(stack, emit) if paired and "runtime" not in params else None
         transport = Runtime(stack, emit, params) if "runtime" in params else queue
         games, screens, pumps = [], [], []
         for client in params.get("clients", [{}]):
@@ -34,7 +35,7 @@ def host(params, emit):
             launch = {}
             if transport:
                 child, launch = transport.attach(stack, opts["player"])
-            if queue:
+            if paired:
                 def notify(event, player=client["player"], **data):
                     emit(event, player=player, **data)
             for service in (bridge, award_bridge):
@@ -59,7 +60,7 @@ def host(params, emit):
                     screen.seek(0)
                 if all(int.from_bytes(s.read(4), sys.byteorder) for s in screens):
                     ready = True
-                    if queue:
+                    if paired:
                         emit("running", clients=[dict(player=c["player"], media=c["media"]) for c in params["clients"]])
                     else:
                         emit("running", media=media)

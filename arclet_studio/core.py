@@ -14,6 +14,7 @@ import threading
 import arclet_sdk as sdk
 from . import projects, platform_io
 from .inspector import Inspector
+from .profiler import Profiler
 from .achievements import Achievements, declarations
 from .database import configuration, Database, LIMIT, FILE_LIMIT
 from .run import PROFILES, DEFAULT_PROFILE
@@ -116,6 +117,7 @@ class Core:
         self.players = [1]
         self.player = 1
         self.inspector = Inspector(notify)
+        self.profiler = Profiler(self)
         self.logs = deque(maxlen=256)
         self.lock = threading.Lock()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -158,6 +160,7 @@ class Core:
             self.players, self.player = [1, 2] if multiplayer else [1], 1
             self.logs.clear()
             self.inspector.clear()
+            self.profiler.clear()
         self.root = root
         return result
 
@@ -169,6 +172,7 @@ class Core:
                 self.job.stop()
             self.logs.clear()
             self.inspector.clear()
+            self.profiler.clear()
             self.environment = name
         return self.state()
 
@@ -271,6 +275,7 @@ class Core:
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.logs.clear()
         self.inspector.clear()
+        self.profiler.clear()
         return self.state()
 
     def start(self, method, **params):
@@ -283,6 +288,12 @@ class Core:
         if method == "project.sync":
             request = self.inspector.begin(tags, "draft", "project", "sync", sdk.metadata(root).get("version"))
 
+        capture = self.profiler.active() if "runtime" in params else None
+        if capture:
+            if capture.operation is not None:
+                raise ValueError("Start a separate profile for each runtime session")
+            params["profileRuntime"] = True
+            capture.operation = self.number
         live = set()
 
         def event(data):
@@ -290,6 +301,16 @@ class Core:
             if data["event"] == "running" and params.get("development"):
                 tags["player"] = data["player"]
             source = dict(tags, player=data["player"]) if "clients" in params and "player" in data else tags
+            if data["event"] in ("sample", "runtime.client"):
+                if capture:
+                    with self.profiler.lock:
+                        if data["event"] == "sample":
+                            if data["action"] == "rpc":
+                                data["requestId"] = request
+                            capture.add(data)
+                        elif data["player"] in capture.last:
+                            capture.last.pop(data["player"])["clientUs"] = data["clientUs"]
+                return
             if data["event"] == "runtime.begin":
                 request = self.inspector.begin(source, "host", "runtime", data["action"], params["version"])
                 return
@@ -312,6 +333,9 @@ class Core:
                     self.inspector.finish(ident, 500 if data["event"] == "failed" else 200,
                                           runtime=dict(instance=instance))
                 live.clear()
+                if capture:
+                    with self.profiler.lock:
+                        capture.stopped = True
             if data["event"] == "matchmaking":
                 ident = self.inspector.begin(source, "host", "matchmaking", data["action"], params["version"])
                 self.inspector.finish(ident, data["code"], queue_state=data["state"])
@@ -368,17 +392,19 @@ class Core:
                     any(type(p) is not int or p not in self.players for p in players) or players[0] == players[1]):
                 raise ValueError("Expected two distinct Local host players")
             policy = sdk.metadata(self.project()).get("sessions") or {}
-            if not policy.get("relay") or policy.get("max_players", 0) < 2:
+            if service != "runtime" and (not policy.get("relay") or policy.get("max_players", 0) < 2):
                 raise ValueError("Local matchmaking requires two relay seats")
         if service == "runtime":
             self.local()
             meta = sdk.metadata(self.project())
             policy = meta.get("sessions") or {}
-            if target != "host" or players is not None:
-                raise ValueError("Runtime requires a single Local host session")
+            if target != "host":
+                raise ValueError("Runtime requires Local host sessions")
             if (not meta.get("server") or not isinstance(policy, dict) or policy.get("wasm") is not True
                     or type(policy.get("max_players")) is not int or not 1 <= policy["max_players"] <= 32):
                 raise ValueError("Declare server and WASM sessions in game.json first")
+            if players and policy["max_players"] < 2:
+                raise ValueError("Runtime requires two seats")
         elif not development and service is not None:
             raise ValueError("Service selection requires Development")
         if development and target != "usb":
@@ -456,6 +482,12 @@ class Core:
 
     def methods(self):
         return {
+            "profile.start": self.profiler.start, "profile.read": self.profiler.read,
+            "profile.pause": lambda: self.profiler.control("pause"),
+            "profile.resume": lambda: self.profiler.control("resume"),
+            "profile.stop": lambda: self.profiler.control("stop"),
+            "profile.probe": self.profiler.probe, "profile.export": self.profiler.export,
+            "profile.compare": self.profiler.compare,
             "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),

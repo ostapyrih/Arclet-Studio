@@ -51,11 +51,11 @@ class RuntimeTest(unittest.TestCase):
 
     def test_missing_transfer_hook_keeps_source(self):
         source = self.runtime.prepare(b"zone", b"a")
-        self.runtime.active = source
+        self.runtime.client.active = source
         self.vm.call.return_value = None, b""
         frame = struct.pack("<4xB3x13s25s46x65s", 29, source.code, b"zone", b"b")
         self.assertEqual(self.runtime.exchange(1, frame), struct.pack("<i", 403))
-        self.assertIs(self.runtime.active, source)
+        self.assertIs(self.runtime.client.active, source)
         self.assertEqual(len(self.runtime.instances), 1)
 
     def test_no_development_fallback(self):

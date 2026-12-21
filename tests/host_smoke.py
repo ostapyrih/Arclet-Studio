@@ -1,4 +1,5 @@
 """Exercise the installed Studio wheel with the source SDK in an isolated home."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,16 @@ def main():
         subprocess.run([sys.executable, Path(__file__).with_name("matchmaking_smoke.py").resolve()],
                        cwd=work, check=True, timeout=180)
         if all(shutil.which(tool) for tool in ("clang++", "wasm-ld", "node")):
+            # Exercise the installed WASM helper directly as worker stderr is private.
+            from arclet_studio.wasm import Engine
+            with ExitStack() as stack:
+                vm = Engine(stack, dict(root=Path(__file__).resolve().with_name("runtime-demo"),
+                                        media=str(Path(work) / "media")))
+                vm.call(1, "start")
+                assert vm.call(1, "arc_instance", 1, data=b"a")[0] == 1
+                assert vm.call(1, "arc_init", 4)[0] == 1
+            subprocess.run([sys.executable, Path(__file__).with_name("profile_smoke.py").resolve()],
+                           cwd=work, check=True, timeout=180)
             subprocess.run([sys.executable, Path(__file__).with_name("runtime_smoke.py").resolve()],
                            cwd=work, check=True, timeout=180)
         else:

@@ -1,0 +1,10 @@
+{
+  "sdk": "0.2.1",
+  "id": "profile-demo", "version": "0.1.0", "type": "native",
+  "author": "Arclet", "license": "MIT",
+  "name": {"en": "Profiler Demo", "uk": "Демо профайлера"},
+  "display": ["mono", "color"],
+  "requires": {"features": ["match"]},
+  "server": "server/profile.cpp",
+  "sessions": {"max_players": 4, "player_create": false, "relay": false, "wasm": true}
+}

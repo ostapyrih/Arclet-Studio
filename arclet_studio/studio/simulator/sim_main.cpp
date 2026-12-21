@@ -608,6 +608,11 @@ const ArcInterface *(*arclet_sim_system_app)() = nullptr;
 #include "engine/service_ops.h"
 static uint16_t relayPort = 8788;
 static bool localRelay = false;
+static uint64_t rpcStart;
+static uint64_t wallUs() {
+  using namespace std::chrono;
+  return duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
+}
 static host::Socket sessionFD = -1;
 static int controlAction;
 static arclet::Match runtimeCandidate;
@@ -621,6 +626,11 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
     memcpy(&req,msg->data,sizeof req);
     if (req.limit>128 || !arcSessionActionKnown(req.action)) return -1;
     int bytes=sizeof req+(req.action==ARC_GAME_RPC ? req.limit : req.action>=ARC_QUEUE_JOIN ? 65 : 0);
+    if (localRelay && req.action==ARC_GAME_RPC) {
+      rpcStart=wallUs();
+      memcpy(msg->data+bytes,&rpcStart,sizeof rpcStart);
+      bytes+=sizeof rpcStart;
+    }
     if (send(sessionFD,reinterpret_cast<const char *>(msg->data),bytes,host::nowait)!=bytes) return -1;
     controlAction=req.action;
     return 0;
@@ -655,6 +665,12 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
   if (n<0 && host::wouldBlock()) return 0;
   int action=controlAction;
   controlAction=0;
+  if (localRelay && action==ARC_GAME_RPC) {
+    uint64_t elapsed=wallUs()-rpcStart;
+    char report[9]={ARC_GAME_RPC};
+    memcpy(report+1,&elapsed,8);
+    send(sessionFD,report,sizeof report,host::nowait);
+  }
   if (n<4) return -1;
   if (reply.status!=200) return reply.status;
   if (action>=ARC_INSTANCE_PREPARE) {
