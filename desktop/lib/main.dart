@@ -270,10 +270,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
-    if (operation != null || loading || switching || core == null) return;
+    if (operation != null || loading || switching) return;
     loading = true;
     note('Opening project', 'Validating');
     try {
+      // Core stopped or never started: Run brings it back without restarting Studio.
+      if (core == null) await attach(install.interpreter);
       final p = await core!.call('project.open', {'path': path.text});
       if (!benchmark && p['sdk'] is String) await ensureSdk(p['sdk']);
       final check = await core!.call('project.validate');

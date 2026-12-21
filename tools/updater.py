@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -95,9 +96,24 @@ class Manager:
         self.download = download
 
     def pair(self):
+        # A removed download must not keep Studio from starting: step back to the
+        # previous pair, then to the bundled one.
         if self.state.is_file():
-            return json.loads(self.state.read_bytes())["current"]
+            state = json.loads(self.state.read_bytes())
+            for pair in (state["current"], state["previous"]):
+                if all((self.store / pair[c]["dir"]).is_dir() for c in PREFIX if "dir" in pair[c]):
+                    return pair
         return self.config["pair"]
+
+    def prune(self):
+        """Keep the current and previous pair. A ticket for any older pair can no longer commit."""
+        state = json.loads(self.state.read_bytes())
+        keep = {item.get("dir") for pair in (state["current"], state["previous"]) for item in pair.values()}
+        for path in self.store.iterdir():
+            if path.is_dir() and path.name.startswith(tuple(c + "-" for c in PREFIX)) and path.name not in keep:
+                shutil.rmtree(path, ignore_errors=True)
+            elif re.fullmatch(r"[0-9a-f]{32}\.json", path.name):
+                path.unlink(missing_ok=True)
 
     def paths(self, pair):
         def folder(name):
@@ -184,11 +200,18 @@ class Manager:
             require(version(ver) > version(old[name]["version"]), "Version already installed")
             pair[name] = self.release(name, ver, "")
         require(compatible(pair["desktop"]["spec"], pair["studio"]["spec"]), "Update both components together")
-        for name in choices:
-            pair[name] = self.install(name, pair[name])
-        self.probe(pair)
-        token = secrets.token_hex(16)
-        persist(self.ticket(token), dict(old=old, pair=pair))
+        installed = []
+        try:
+            for name in choices:
+                pair[name] = self.install(name, pair[name])
+                installed.append(self.store / pair[name]["dir"])
+            self.probe(pair)
+            token = secrets.token_hex(16)
+            persist(self.ticket(token), dict(old=old, pair=pair))
+        except BaseException:
+            for path in installed:
+                shutil.rmtree(path, ignore_errors=True)
+            raise
         return dict(self.paths(pair), token=token)
 
     def ticket(self, token):
@@ -211,7 +234,7 @@ class Manager:
             pair = self.candidate(token)
             require(actual == self.paths(pair)["versions"], "Wrong application version")
             persist(self.state, dict(current=pair, previous=self.pair()))
-            self.ticket(token).unlink(missing_ok=True)
+            self.prune()
         return self.paths(pair)
 
     def launch(self, pair, token="", args=()):

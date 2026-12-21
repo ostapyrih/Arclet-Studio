@@ -37,6 +37,14 @@ class MatchmakingTest(unittest.TestCase):
         for secret in (ticket, other, room, key, admission):
             self.assertNotIn(secret.decode(), json.dumps(self.events))
 
+    def test_reply_to_exited_game(self):
+        with ExitStack() as stack:
+            child, _ = self.queue.attach(stack, 1)
+            child.send(bytes(92))
+            child.close()
+            self.queue.pump()
+            self.queue.pump()
+
     def test_cancel_invalidates_ticket(self):
         ticket = self.request(1, 24)[2]
         self.assertEqual(self.request(1, 26, ticket), (3, b"", b"", b""))

@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
@@ -79,6 +80,22 @@ class UpdatesTest(unittest.TestCase):
             self.assertEqual(json.loads(m.state.read_bytes())["previous"], old)
             offline = u.Manager(self.root, m.store, Mock(side_effect=OSError))
             self.assertEqual(offline.command("resolve", {})["versions"], staged["versions"])
+
+    def test_keeps_two_pairs_and_survives_removed_download(self):
+        m = self.manager
+        for ver in ("1.1.0", "1.2.0", "1.3.0"):
+            self.add("studio", ver=ver)
+            with patch.object(m, "probe"):
+                staged = m.prepare({"studio": ver})
+            m.commit(staged["token"], staged["versions"])
+        self.add("studio", ver="1.4.0")
+        with patch.object(m, "probe", side_effect=ValueError("bad")), self.assertRaises(ValueError):
+            m.prepare({"studio": "1.4.0"})
+        folders = sorted(p.name.rsplit("-", 1)[0] for p in m.store.iterdir() if p.is_dir())
+        self.assertEqual(folders, ["studio-1.2.0", "studio-1.3.0"])
+        for expected in ("1.2.0", "1.0.0"):
+            shutil.rmtree(m.store / m.pair()["studio"]["dir"])
+            self.assertEqual(m.command("resolve", {})["versions"]["studio"], expected)
 
     def test_store_with_symlinked_parent(self):
         link = self.root / "alias"

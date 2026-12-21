@@ -1,4 +1,5 @@
 """One private two-seat relay queue per Local host operation."""
+from contextlib import suppress
 from dataclasses import dataclass, field
 import hashlib
 import hmac
@@ -47,13 +48,15 @@ class LocalTransport:
 
     def pump(self):
         for player, link in self.links.items():
+            # A game may exit between its last request and our reply.
             try:
                 data = link.recv(256)
-            except BlockingIOError:
+            except (BlockingIOError, ConnectionError):
                 continue
             reply = self.exchange(player, data)
             if reply is not None:
-                link.send(reply)
+                with suppress(ConnectionError):
+                    link.send(reply)
         for _ in range(32):
             try:
                 data, address = self.udp.recvfrom(65535)
