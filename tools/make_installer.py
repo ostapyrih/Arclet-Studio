@@ -61,7 +61,7 @@ def check_toolchain(folder):
     """Build and run a program with the compiler, sources and output in a folder with a Ukrainian name."""
     source = folder.parent / "Гра з пробілом"
     source.mkdir()
-    (source / "main.cpp").write_text("#include <string>\n#include <zlib.h>\n"
+    (source / "main.cpp").write_text("#include <filesystem>\n#include <regex>\n#include <string>\n#include <zlib.h>\n"
                                      "int main() { return std::string(zlibVersion()).empty(); }\n")
     env = dict(os.environ, PATH=f"{folder / 'ucrt64/bin'};C:/Windows/System32", TEMP=str(source), TMP=str(source))
     subprocess.run([folder / "ucrt64/bin/g++.exe", "-std=gnu++17", "-O1", "-g", source / "main.cpp", "-lz",
@@ -87,7 +87,9 @@ def toolchain(work):
     out = work / TOOLS
     out.mkdir()
     # Only C and C++ builds run here; documentation and link-time optimisation are not used.
-    shutil.copytree(source, out / "ucrt64", ignore=shutil.ignore_patterns("doc", "info", "man", "locale", "lto1.exe"))
+    shutil.copytree(source, out / "ucrt64", ignore=shutil.ignore_patterns("lto1.exe"))
+    for name in ("doc", "info", "man", "locale"):
+        shutil.rmtree(out / "ucrt64/share" / name, ignore_errors=True)
     changed = accept_unicode_paths(out)
     print("UTF-8 paths:", *changed)
     check_toolchain(out)

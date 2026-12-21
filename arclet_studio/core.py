@@ -58,7 +58,9 @@ class Job:
                         file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
                     client["media"] = str(path)
             # Windows still gives Python a legacy code page; paths and sources are UTF-8.
-            self.proc = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "arclet_studio.worker"],
+            # An installed Core is isolated: a project folder must not supply its modules.
+            isolated = ["-IB"] if sys.flags.isolated else []
+            self.proc = subprocess.Popen([sys.executable, "-X", "utf8", *isolated, "-m", "arclet_studio.worker"],
                                          env=dict(os.environ, PYTHONUTF8="1"),
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, **platform_io.worker_options())
