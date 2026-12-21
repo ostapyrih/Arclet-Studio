@@ -160,6 +160,7 @@ class Studio extends ChangeNotifier {
       if (token.isNotEmpty) {
         await WidgetsBinding.instance.endOfFrame;
         await install.confirm(token, version);
+        unawaited(updates.check());
       }
       await c.call('inspector.subscribe');
       core = c;

@@ -17,6 +17,10 @@ class Installation {
   String get trial => Platform.environment['ARCLET_STUDIO_TRIAL'] ?? '';
   Json active = {};
   String version = '';
+
+  /// A new version still runs on trial: until it is confirmed, the installed
+  /// pair is the old one and the same update would be offered again.
+  late bool unconfirmed = trial.isNotEmpty;
   String? get interpreter => active['python'];
 
   Future<Json> invoke(String action, [Json request = const {}]) async {
@@ -58,6 +62,7 @@ class Installation {
       'actual': {'desktop': version, 'studio': actualCore},
     });
     active.addAll(confirmed);
+    unconfirmed = false;
   }
 
   Future<void> restart(String token, Json window) async {
@@ -90,7 +95,7 @@ class Updates extends ChangeNotifier {
   bool get enabled =>
       install.managed && install.active['signedUpdates'] == true;
   Future<void> check() async {
-    if (!enabled || checking || applying) return;
+    if (!enabled || install.unconfirmed || checking || applying) return;
     checking = true;
     report('updChecking');
     try {
