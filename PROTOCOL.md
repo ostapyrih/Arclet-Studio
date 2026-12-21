@@ -495,3 +495,41 @@ previews files and directories without writing. Review and repeat with
 `confirm` set to the returned digest. New files are created exclusively.
 Reopen the preview after changing the manifest. This operation never
 modifies existing C++ or SDK files.
+
+## Local scene editor
+
+Use `project.open` first. All operations below are shared Core methods. See
+[the CLI acceptance test](tests/editor_smoke.py) for a complete example.
+
+| Method | Parameters and result |
+| --- | --- |
+| `editor.open` | Returns `files` keyed by relative path, dirty file names, undo/redo counts and a recovery flag. |
+| `editor.apply` | Pass a nonempty `changes` array. The entire group is validated before commit. Check `applied` before using the ordered `ids`. Validation failures can return a `diagnostic` with file, field, reason and the enclosing scene and object IDs when available. |
+| `editor.undo`, `editor.redo` | Move a group through the in-memory history (up to 50). A new edit clears redo. |
+| `editor.references`, `editor.trace` | Like `scene.references` and `scene.trace`, using draft contents. |
+| `editor.preview` | Pass the asset `id`. Returns converted sprite variants, dimensions, bit depth, frame count, transparency index, base64 packed SDK pixels and a custom RGB565 palette or null for the SDK default. |
+| `editor.run` | Pass `scene`, optional `display` and `frames` as for host sessions. Wait for running and use the standard media, session.input and session.stop methods. |
+| `editor.save`, `editor.compare` | Save writes only dirty authoring files. External JSON changes block saving and return unified diffs. Compare requests the diffs without writing. |
+| `editor.recover`, `editor.reload` | Recover autosaved files before editing, or reload the project with `discard: true` to explicitly discard a draft. Preserve any edits you want to reapply before discarding. |
+
+Each edit has an `op` and `id`. Use `create` with a new scene ID and `name`,
+`start` with a scene ID, `add` with a document or object ID and a complete
+child in `value`, `remove` with an object or component ID, and `set` with
+`field` and `value`. IDs and type tags are immutable. `duplicate` copies one
+object and its components within a document. `copy` takes the destination
+`scene` and detaches the copy from its parent. Both allocate fresh IDs and
+retain asset and prefab links. Use `import` with a new binding ID and an
+SDK sprite or image entry in `asset`. Place PNG sources inside the project
+first. Conversions use the pinned SDK and cache results by source, settings,
+palette and converter content. Source files are never moved by undo.
+
+A `Script` component has an ID and a `source` pointing to an existing
+`scripts/*.cpp` file. The temporary host preview shows the selected scene
+ID, transforms, sprites, prefab instances and button transitions. It uses
+isolated saves and leaves the author's game entry point untouched. Script
+execution and device runtime generation are separate SDK work.
+
+Each accepted group updates the recovery journal under
+`ARCLET_HOME/studio/editor`. Saves replace individual files atomically. If a
+process stops mid-save, recover before continuing. Undo history is local to
+the current process. The journal and conversion cache stay outside the game.

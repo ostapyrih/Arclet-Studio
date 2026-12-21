@@ -63,18 +63,23 @@ def acyclic(edges):
 
 
 class Index:
-    def __init__(self, root, pin):
+    def __init__(self, root, pin, files=None):
         root = root.resolve()
         self.items, self.uses, self.transitions = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
-        data = read(root / "studio.json")
+        self.root = root
+        if files is None:
+            files = documents(root)
+        data = files["studio.json"]
         fields(data, "studio.json", ("schema", "start", "assets"))
         version(data, pin, "studio.json")
         self.start = data["start"]
         self.ref(self.start, "scene", "studio.json/start")
-        self.assets(root, data["assets"])
-        for path, kind in paths(root):
-            self.document(read(path), kind, path.relative_to(root).as_posix(), pin)
+        self.assets(root, data["assets"], files.get("assets.json", []))
+        for path, document in files.items():
+            if path.endswith((".scene.json", ".prefab.json")):
+                kind = "scene" if path.endswith(".scene.json") else "prefab"
+                self.document(document, kind, path, pin)
         for target, kind, where, scope in self.refs:
             item = self.items.get(target)
             check(item and item["kind"] == kind and (not scope or scope == item["scope"]),
@@ -99,11 +104,10 @@ class Index:
         check(isinstance(target, str), where, "expected ID")
         self.refs.append((target, kind, where, scope))
 
-    def assets(self, root, bindings):
+    def assets(self, root, bindings, entries):
         check(isinstance(bindings, dict), "studio.json/assets", "expected ID to SDK name map")
         if not bindings:
             return
-        entries = read(root / "assets.json")
         check(isinstance(entries, list), "assets.json", "expected array")
         names = {}
         for i, entry in enumerate(entries):
@@ -146,15 +150,22 @@ class Index:
                 self.component(component, f"{at}/components/{j}", doc, kind)
 
     def component(self, c, at, doc, kind):
-        types = {"Position2D": ("x", "y"), "Sprite": ("asset",), "Transition": ("button", "target")}
+        types = {"Position2D": ("x", "y"), "Sprite": ("asset",), "Script": ("source",), "Transition": ("button", "target")}
         name = c.get("type") if isinstance(c, dict) else None
         check(isinstance(name, str) and name in types, at, "unknown component")
         fields(c, at, ("id", "type", *types[name]))
         self.add(c["id"], "component", at, doc)
         if name == "Position2D":
-            check(all(type(c[k]) is int for k in ("x", "y")), at, "expected integer coordinates")
+            for key in ("x", "y"):
+                check(type(c[key]) is int, at + "/" + key, "expected integer coordinate")
         elif name == "Sprite":
             self.ref(c["asset"], "asset", at + "/asset")
+        elif name == "Script":
+            source = c["source"]
+            check(isinstance(source, str) and source.startswith("scripts/") and source.endswith(".cpp")
+                  and "\\" not in source and ".." not in source.split("/")
+                  and (self.root / source).resolve().is_relative_to(self.root)
+                  and (self.root / source).is_file(), at + "/source", "expected project scripts/*.cpp")
         else:
             check(kind == "scene" and c["button"] in BUTTONS, at, "expected scene button")
             key = doc, c["button"]
@@ -173,6 +184,16 @@ class Index:
             check(button in BUTTONS, "buttons", "unknown input")
             route.append(self.transitions.get((route[-1], button), route[-1]))
         return route
+
+
+def documents(root):
+    root = root.resolve()
+    files = {"studio.json": read(root / "studio.json")}
+    if (root / "assets.json").exists():
+        files["assets.json"] = read(root / "assets.json")
+    for path, _ in paths(root):
+        files[path.relative_to(root).as_posix()] = read(path)
+    return files
 
 
 def index(root):

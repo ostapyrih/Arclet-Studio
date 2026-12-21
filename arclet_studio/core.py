@@ -36,6 +36,14 @@ class Job:
         self.dimensions = None
         self.screens = {}
         try:
+            if "preview" in params:
+                from .scene_preview import prepare
+                editor, selected = params.pop("preview")
+                folder = Path(self.work.name) / "preview"
+                folder.mkdir()
+                prepare(editor, folder, selected)
+                params["root"] = str(folder)
+                params["saves"] = self.work.name
             if self.target == "host":
                 width, height = (128, 64) if params["display"] == "mono" else (320, 240)
                 self.dimensions = dict(width=width, height=height)
@@ -111,7 +119,7 @@ class Job:
 class Core:
     def __init__(self, notify):
         self.notify = notify
-        self.root = self.job = None
+        self.root = self.job = self.editor = None
         self.number = 0
         self.environment = "Local"
         self.players = [1]
@@ -155,6 +163,7 @@ class Core:
         root = Path(path).resolve()
         result = projects.describe(root)
         if self.root != root:
+            self.editor = None
             multiplayer = bool(self.services(root) or declarations(root) or sdk.metadata(root).get("sessions"))
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -479,7 +488,43 @@ class Core:
 
     def select(self, version):
         self.idle()
-        return projects.select(self.project(), version)
+        result = projects.select(self.project(), version)
+        self.editor = None
+        return result
+
+    def editing(self, write=False):
+        from .editor import Editor
+        if write:
+            self.idle()
+        if self.editor is None:
+            self.editor = Editor(self.project())
+        if write and self.editor.pending:
+            raise ValueError("Recover or discard the autosave before editing")
+        return self.editor
+
+    def editor_reload(self, discard=False):
+        self.idle()
+        from .editor import Editor
+        editor = Editor(self.project())
+        if editor.pending:
+            if discard is not True:
+                raise ValueError("Confirm discard of autosaved edits")
+            if self.editor is not None:
+                self.editor.guard()
+            editor.discard()
+        self.editor = editor
+        return editor.state()
+
+    def editor_index(self):
+        editor = self.editing()
+        return editor.validate(editor.files)
+
+    def preview_scene(self, scene, display="mono", frames=0):
+        self.local()
+        if display not in ("mono", "color") or type(frames) is not int or not 0 <= frames <= 2147483647:
+            raise ValueError("Invalid host options")
+        return self.start("session.start", target="host", display=display, frames=frames,
+                          preview=(self.editing(True), scene))
 
     def initialize_scenes(self, confirm=None):
         self.idle()
@@ -494,6 +539,18 @@ class Core:
             "profile.probe": self.profiler.probe, "profile.export": self.profiler.export,
             "profile.compare": self.profiler.compare,
             "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
+            "editor.open": lambda: self.editing().state(),
+            "editor.apply": lambda changes: self.editing(True).apply(changes),
+            "editor.undo": lambda: self.editing(True).step("undo"),
+            "editor.redo": lambda: self.editing(True).step("redo"),
+            "editor.save": lambda: self.editing(True).save(),
+            "editor.compare": lambda: self.editing().compare(),
+            "editor.reload": self.editor_reload,
+            "editor.recover": lambda: self.editing().recover(),
+            "editor.preview": lambda id: self.editing().preview(id),
+            "editor.references": lambda id: self.editor_index().references(id),
+            "editor.trace": lambda buttons: self.editor_index().trace(buttons),
+            "editor.run": self.preview_scene,
             "scene.initialize": self.initialize_scenes,
             "scene.references": lambda id: scenes.index(self.project()).references(id),
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
