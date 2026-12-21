@@ -1,6 +1,7 @@
 """One disposable process group per operation. Only emit() writes to the parent."""
 from contextlib import ExitStack
 from .matchmaking import Queue
+from .runtime import Runtime
 import inspect
 import json
 from urllib.error import HTTPError, URLError
@@ -22,6 +23,7 @@ from .run import DevelopmentError
 def host(params, emit):
     with simulation(params["root"]) as binary, ExitStack() as stack:
         queue = Queue(stack, emit) if "clients" in params else None
+        transport = Runtime(stack, emit, params) if "runtime" in params else queue
         games, screens, pumps = [], [], []
         for client in params.get("clients", [{}]):
             opts = {**params, **client}
@@ -30,8 +32,9 @@ def host(params, emit):
                     "--realtime", "--studio-media", media, "--saves", opts["saves"]]
             notify = emit
             launch = {}
+            if transport:
+                child, launch = transport.attach(stack, opts["player"])
             if queue:
-                child, launch = queue.attach(stack, client["player"])
                 def notify(event, player=client["player"], **data):
                     emit(event, player=player, **data)
             for service in (bridge, award_bridge):
@@ -41,12 +44,12 @@ def host(params, emit):
             game = stack.enter_context(subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, **launch))
             stack.callback(game.kill)
-            if queue:
+            if transport:
                 child.close()
             games.append(game)
             screens.append(stack.enter_context(open(media, "rb", buffering=0)))
-        if queue:
-            pumps.append(queue.pump)
+        if transport:
+            pumps.append(transport.pump)
         ready = False
         while all(game.poll() is None for game in games):
             for pump in pumps:

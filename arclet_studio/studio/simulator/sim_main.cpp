@@ -607,6 +607,7 @@ const ArcInterface *(*arclet_sim_system_app)() = nullptr;
 #ifdef ARCLET_SIM_MATCH
 #include "engine/service_ops.h"
 static uint16_t relayPort = 8788;
+static bool localRelay = false;
 static host::Socket sessionFD = -1;
 static int controlAction;
 static arclet::Match runtimeCandidate;
@@ -630,6 +631,12 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
     uint32_t now=pMillis();
     runtimeCandidate.poll(ARC_OP_MATCH_POLL,packet,now);
     if (packet.state==ARC_LOCAL_PLAYING) {
+      // Local Core commits the handoff only after the new UDP seat replies.
+      if (localRelay && send(sessionFD,reinterpret_cast<const char *>(&runtimeAdmission.id),8,host::nowait)!=8) {
+        runtimeCandidate.finish();
+        runtimeWaiting=false;controlAction=0;
+        return -1;
+      }
       onlineMatch.take(runtimeCandidate);
       memcpy(msg->data,&runtimeAdmission,sizeof runtimeAdmission);
       runtimeWaiting=false;controlAction=0;
@@ -662,7 +669,7 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
       return 200;
     }
     runtimeStart=pMillis();
-    if (!runtimeCandidate.open(reply.host,reply.ticket,runtimeStart)) return -1;
+    if (!runtimeCandidate.open(reply.host,reply.ticket,runtimeStart,relayPort)) return -1;
     runtimeWaiting=true;controlAction=action;
     return 0;
   }
@@ -742,6 +749,7 @@ int main(int argc, char **argv) {
     sessionFD=static_cast<host::Socket>(strtoll(fd,nullptr,10));
     host::clearEnv("ARCLET_SESSION_FD");
     if (const char *port = getenv("ARCLET_LOCAL_RELAY_PORT")) {
+      localRelay = true;
       relayPort = static_cast<uint16_t>(atoi(port));
       host::clearEnv("ARCLET_LOCAL_RELAY_PORT");
     }

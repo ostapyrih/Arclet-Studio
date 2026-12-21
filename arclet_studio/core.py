@@ -265,7 +265,7 @@ class Core:
         if self.root:
             for service in self.services(self.root):
                 configuration(self.root, service)
-            for service in ("database", "storage", "achievements"):
+            for service in ("database", "storage", "achievements", "runtime"):
                 self.database_path(service).unlink(missing_ok=True)
         self.data.cleanup()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -283,11 +283,35 @@ class Core:
         if method == "project.sync":
             request = self.inspector.begin(tags, "draft", "project", "sync", sdk.metadata(root).get("version"))
 
+        live = set()
+
         def event(data):
             nonlocal request
             if data["event"] == "running" and params.get("development"):
                 tags["player"] = data["player"]
             source = dict(tags, player=data["player"]) if "clients" in params and "player" in data else tags
+            if data["event"] == "runtime.begin":
+                request = self.inspector.begin(source, "host", "runtime", data["action"], params["version"])
+                return
+            if data["event"] == "runtime":
+                if data["action"] == "start" and data["code"] == 200:
+                    live.add(data["instance"])
+                elif data["action"] == "stop":
+                    live.discard(data["instance"])
+                if data["action"] == "rpc" and request is not None:
+                    ident, request = request, None
+                else:
+                    ident = self.inspector.begin(source, "host", "runtime", data["action"], params["version"])
+                self.inspector.transfer(ident, data.get("sent"), data.get("received"))
+                self.inspector.finish(ident, data["code"], runtime=data)
+                return
+            if data["event"] in ("finished", "failed", "cancelled"):
+                # The worker process owns all VMs. A cancelled worker cannot emit its final events.
+                for instance in sorted(live):
+                    ident = self.inspector.begin(tags, "host", "runtime", "stop", params["version"])
+                    self.inspector.finish(ident, 500 if data["event"] == "failed" else 200,
+                                          runtime=dict(instance=instance))
+                live.clear()
             if data["event"] == "matchmaking":
                 ident = self.inspector.begin(source, "host", "matchmaking", data["action"], params["version"])
                 self.inspector.finish(ident, data["code"], queue_state=data["state"])
@@ -346,7 +370,16 @@ class Core:
             policy = sdk.metadata(self.project()).get("sessions") or {}
             if not policy.get("relay") or policy.get("max_players", 0) < 2:
                 raise ValueError("Local matchmaking requires two relay seats")
-        if not development and service is not None:
+        if service == "runtime":
+            self.local()
+            meta = sdk.metadata(self.project())
+            policy = meta.get("sessions") or {}
+            if target != "host" or players is not None:
+                raise ValueError("Runtime requires a single Local host session")
+            if (not meta.get("server") or not isinstance(policy, dict) or policy.get("wasm") is not True
+                    or type(policy.get("max_players")) is not int or not 1 <= policy["max_players"] <= 32):
+                raise ValueError("Declare server and WASM sessions in game.json first")
+        elif not development and service is not None:
             raise ValueError("Service selection requires Development")
         if development and target != "usb":
             raise ValueError("Development requires Breadboard Mono over USB")
@@ -367,6 +400,9 @@ class Core:
             if declarations(root):
                 options.update(awards=str(self.database_path("achievements")), player=self.player,
                                version=sdk.metadata(root).get("version"))
+            if service == "runtime":
+                options.update(runtime=str(self.database_path("runtime")), player=self.player,
+                               capacity=policy["max_players"], version=meta["version"])
             if players:
                 options.update(clients=[dict(player=p, saves=saves_for(p)) for p in players],
                                version=sdk.metadata(root).get("version"))
@@ -439,5 +475,5 @@ class Core:
 
     def info(self):
         return dict(version=version("arclet-studio-core"), protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
-                    developmentLaunch=True, developmentTargets=["usb"], usb=projects.devices()["usb"], media="mmap-v1",
+                    localRuntime=True, developmentLaunch=True, developmentTargets=["usb"], usb=projects.devices()["usb"], media="mmap-v1",
                     byteOrder=sys.byteorder, audioRate=22050)

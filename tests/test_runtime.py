@@ -1,0 +1,66 @@
+from contextlib import ExitStack
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from arclet_studio.core import Core
+from arclet_studio.runtime import Runtime, Rejected
+from arclet_studio.wasm import Trap
+
+
+class RuntimeTest(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.vm = stack.enter_context(patch("arclet_studio.runtime.Engine")).return_value
+        self.vm.call.return_value = (1, b"")
+        self.events = []
+        self.params = dict(runtime=str(Path(stack.enter_context(tempfile.TemporaryDirectory())) / "rpc"),
+                           player=1, capacity=4, version="1.0.0")
+        self.runtime = Runtime(stack, lambda name, **event: self.events.append(event), self.params)
+
+    def test_receipt_conflict_and_state_partition(self):
+        def increment(_, name, data):
+            self.assertEqual(name, "arc_rpc")
+            self.assertEqual(len(data), 230)
+            self.assertEqual(data[33], 1)
+            return 1, bytes([data[99] + data[35]])
+
+        self.vm.call.side_effect = increment
+        rpc = self.runtime.rpc
+        self.assertEqual(rpc(b"attempt1", b"score", b"\x01"), (b"\x01", False))
+        self.assertEqual(rpc(b"attempt1", b"score", b"\x01"), (b"\x01", True))
+        with self.assertRaises(Rejected):
+            rpc(b"attempt1", b"score", b"\x02")
+        self.assertEqual(rpc(b"attempt2", b"score", b"\x01")[0], b"\x02")
+        self.assertEqual(rpc(b"attempt3", b"shared_score", b"\x01")[0], b"\x01")
+        self.runtime.player = 2
+        self.assertEqual(rpc(b"attempt1", b"score", b"\x01"), (b"\x01", False))
+        self.assertEqual(rpc(b"attempt3", b"shared_score", b"\x01")[0], b"\x02")
+
+    def test_trap_drops_only_faulted_world(self):
+        first = self.runtime.prepare(b"zone", b"a")
+        second = self.runtime.prepare(b"zone", b"b")
+        self.vm.call.side_effect = [Trap(), (1, b"")]
+        self.runtime.dispatch(first, 3)
+        self.assertEqual(list(self.runtime.instances.values()), [second])
+        self.assertEqual(self.events[-2]["code"], 500)
+        self.assertEqual(self.events[-1]["action"], "stop")
+
+    def test_missing_transfer_hook_keeps_source(self):
+        source = self.runtime.prepare(b"zone", b"a")
+        self.runtime.active = source
+        self.vm.call.return_value = None, b""
+        frame = struct.pack("<4xB3x13s25s46x65s", 29, source.code, b"zone", b"b")
+        self.assertEqual(self.runtime.exchange(1, frame), struct.pack("<i", 403))
+        self.assertIs(self.runtime.active, source)
+        self.assertEqual(len(self.runtime.instances), 1)
+
+    def test_no_development_fallback(self):
+        core = Core(lambda _: None)
+        self.addCleanup(core.close)
+        core.environment_set("Development")
+        with self.assertRaisesRegex(ValueError, "Local"):
+            core.launch(service="runtime")

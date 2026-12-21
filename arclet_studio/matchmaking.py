@@ -29,13 +29,10 @@ class Seat:
         return hmac.digest(self.key, data, "sha512")[:16]
 
 
-class Queue:
+class LocalTransport:
     def __init__(self, stack, emit):
         self.emit = emit
         self.links = {}
-        self.seats = {}
-        self.ended = {}
-        self.room = b""
         self.udp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.udp.bind(("127.0.0.1", 0))
         self.udp.setblocking(False)
@@ -47,6 +44,30 @@ class Queue:
         env = dict(os.environ, ARCLET_SESSION_FD=str(child.fileno()),
                    ARCLET_LOCAL_RELAY_PORT=str(self.udp.getsockname()[1]))
         return child, dict(options, env=env)
+
+    def pump(self):
+        for player, link in self.links.items():
+            try:
+                data = link.recv(256)
+            except BlockingIOError:
+                continue
+            reply = self.exchange(player, data)
+            if reply is not None:
+                link.send(reply)
+        for _ in range(32):
+            try:
+                data, address = self.udp.recvfrom(65535)
+            except (BlockingIOError, ConnectionResetError):
+                break
+            self.relay(data, address)
+
+
+class Queue(LocalTransport):
+    def __init__(self, stack, emit):
+        super().__init__(stack, emit)
+        self.seats = {}
+        self.ended = {}
+        self.room = b""
 
     def event(self, player, action, code=200, state=None):
         self.emit("matchmaking", player=player, action=action, code=code, state=state)
@@ -137,17 +158,3 @@ class Queue:
                         self.event(seat.player, "relay")
         elif kind == 3 and seat.address:
             self.leave(seat.player)
-
-    def pump(self):
-        for player, link in self.links.items():
-            try:
-                data = link.recv(256)
-            except BlockingIOError:
-                continue
-            link.send(self.exchange(player, data))
-        for _ in range(32):
-            try:
-                data, address = self.udp.recvfrom(65535)
-            except (BlockingIOError, ConnectionResetError):
-                break
-            self.relay(data, address)

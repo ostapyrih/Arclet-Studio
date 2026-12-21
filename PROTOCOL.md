@@ -349,3 +349,47 @@ Queue assignment works with `player_create` disabled. The Local transport
 handles queue join, poll, cancel and session leave. It does not run WASM or
 implement manual room creation. Stopping the operation or exiting either
 process closes both clients and discards the queue.
+
+## Local Runtime
+
+Run `python tests/runtime_smoke.py` from the Studio checkout with Core,
+SDK 0.2.1, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
+The [demo](tests/runtime-demo) runs automatically. The C++ client verifies
+both servers' replies and exits with code zero on success.
+
+For your own project, set `server` to a C++ source inside `server/` and
+declare a WASM Sessions policy in `game.json`. Check `core.info.localRuntime`
+for protocol support. Select the Local player before launch.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/runtime-demo"}}
+{"jsonrpc":"2.0","id":2,"method":"session.start","params":{"service":"runtime"}}
+{"jsonrpc":"2.0","id":3,"method":"inspector.list","params":{"service":"runtime","player":"Player 1"}}
+```
+
+Wait for the operation to finish before reading the complete history or
+subscribe to the inspector before launch. The worker compiles the project's
+server against the pinned SDK. Node runs the import-free WASM in a separate
+process. Each template and key pair gets its own memory. One Local player
+can run up to eight instances per operation. The host uses the declared
+seat capacity, starts instances on demand and ticks them every 100 ms.
+The host terminates the WASM process if a call exceeds one second.
+Local does not read remote templates, deploy code or access any Network lane.
+
+The inspector groups numeric instance IDs by operation. In the demo:
+
+1. `prepare` starts A. `join` requests admission and `connect` confirms UDP.
+2. `arc::Services::rpc` calls the compiled handler in a fresh VM. A retry
+   with the same nonce and input returns the saved reply with `replay: true`.
+   RPC state is per player except for methods starting with `shared_`.
+   SQLite keeps state and receipts between runs until `data.reset` or Core exit.
+3. The source hook denies one transfer (403). The client verifies that A
+   still serves packets. A second transfer starts B. Once its UDP welcome
+   arrives, `transfer` links `fromInstance` to the destination `instance`.
+4. The inspector records the first tick and packet per instance. The game
+   verifies B's reply. Closing the operation stops all remaining instances.
+
+Use `operation`, `buildVersion`, `player` and `instance` to correlate events.
+The inspector omits keys, credentials, RPC names, nonces and payloads.
+RPC duration includes the Local worker round trip. Lifecycle entries mark
+events on the timeline and do not measure WASM CPU time.

@@ -27,6 +27,11 @@ def main():
                         sdk / "sdk/examples/achievements"], cwd=work, check=True, timeout=180)
         subprocess.run([sys.executable, Path(__file__).with_name("matchmaking_smoke.py").resolve()],
                        cwd=work, check=True, timeout=180)
+        if all(shutil.which(tool) for tool in ("clang++", "wasm-ld", "node")):
+            subprocess.run([sys.executable, Path(__file__).with_name("runtime_smoke.py").resolve()],
+                           cwd=work, check=True, timeout=180)
+        else:
+            print("Local Runtime demo requires clang++, wasm-ld and node")
         for game, expected in (("beacon-step", "[sim] exit code 0 after 90 frames"),
                                ("online-race", "[sim] exit code 0 after 90 frames"),
                                ("database-demo", "no trusted Database transport"),

@@ -11,7 +11,7 @@ ACTIONS = {
     "storage": ("get", "put", "delete"),
     "achievements": ("list", "progress", "unlock", "sync", "connection"),
     "matchmaking": ("join", "leave", "poll", "cancel", "matched", "create", "connect", "relay", "disconnect", "unsupported"),
-    "runtime": ("start", "connect", "transfer", "stop"),
+    "runtime": ("start", "prepare", "join", "connect", "rpc", "packet", "tick", "transfer", "leave", "stop", "unsupported"),
 }
 # ArcDatabaseApi terminal errors, in ABI order.
 SDK = {-100: "unavailable", -99: "busy", -98: "invalid", -97: "no_memory",
@@ -95,12 +95,16 @@ class Inspector:
                 record, _ = self.pending[ident]
                 record.update(sentBytes=byte_count(sent), receivedBytes=byte_count(received))
 
-    def finish(self, ident, code, *, achievement=None, queue_state=None):
+    def finish(self, ident, code, *, achievement=None, queue_state=None, runtime=None):
         with self.lock:
             item = self.pending.pop(ident, None)
             if item is None:  # Late completion after cancellation or reset.
                 return
             record, start = item
+            if record["service"] == "runtime" and runtime:
+                for key in ("instance", "fromInstance", "replay"):
+                    if type(runtime.get(key)) in (int, bool):
+                        record[key] = runtime[key]
             if record["service"] == "achievements" and achievement:
                 for key in ("index", "goal", "progress", "duplicate", "pending", "applied", "online"):
                     if type(achievement.get(key)) in (int, bool):
@@ -108,7 +112,7 @@ class Inspector:
             if record["service"] == "matchmaking" and queue_state in ("waiting", "assigned", "cancelled", "expired", "ended"):
                 record["state"] = queue_state
             source, status, reason = outcome(code)
-            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage", "achievements", "matchmaking"):
+            if source == "server" and record["environment"] == "Local" and record["service"] in ("database", "storage", "achievements", "matchmaking", "runtime"):
                 source = "local"
             record.update(phase="finished", durationUs=(monotonic_ns() - start) // 1000,
                           source=source, code=status, ok=reason is None, reason=reason)
