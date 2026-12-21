@@ -6,6 +6,24 @@ PATH and checks the actual RPC handshake. The Windows preview bundles Desktop
 and Core. CI artifacts are unsigned previews and expire. Never install them
 through the updater.
 
+## Signed updates
+
+The repository owner completes [one-time setup](SIGNING.md) on a trusted PC.
+Run Release on main with the exact Core version and publish enabled only
+when approved. It signs the manifest containing the four portable archives
+and publishes vX.Y.Z. Run Desktop release on main with that exact signed
+Core version. Test the candidate first, then enable publication to create
+desktop-vX.Y.Z. Bump desktop/pubspec.yaml before each new Desktop release.
+Use a fresh release for any correction. The Ed25519 signatures authenticate
+the update manifests. Windows Authenticode is separate.
+
+Download the first signed Desktop archive from the official repository.
+Its bootstrap carries the trusted public key. Unsigned previews require
+manual replacement. Keep the original folder in place. Installed versions
+are stored per base path in ~/.arclet/studio/installs. The updater checks
+the manifest signature, platform, byte count and SHA-256 before extraction.
+A successful Core handshake and Desktop activation commit the current pair.
+
 ## Offline candidate preparation
 
 Use a trusted checkout at the exact build commit with Python 3.12 and
@@ -33,8 +51,7 @@ Verify in a private staging directory before opening any archive. Only use
 assets listed in the verified manifest. The verifier checks the entire set,
 including file sizes and digests. It does not extract files. These commands
 prepare offline candidates. They do not publish or change the wheel release
-workflow. Production trust provisioning and integration with Studio updates
-are still pending.
+workflow.
 
 ## Core 0.2.3 service acceptance
 

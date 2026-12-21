@@ -30,7 +30,7 @@ def sample(pid):
 
 def run():
     binary = 'build/linux/x64/release/bundle/arclet_studio_ui'
-    with subprocess.Popen([binary, *sys.argv[1:], '--benchmark'], stdout=subprocess.PIPE, text=True) as app:
+    with subprocess.Popen([binary, '--local-core', *sys.argv[1:], '--benchmark'], stdout=subprocess.PIPE, text=True) as app:
         snapshots = []
         def monitor():
             while app.poll() is None:

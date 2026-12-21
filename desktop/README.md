@@ -9,12 +9,16 @@ not play audio or implement the future service inspector.
 
 ![Studio running Beacon Step](docs/studio-linux.png)
 
+## Software updates
+
+For signed releases on Windows and Linux x64, keep the full extracted directory together. Open **Software updates** to check stable versions, review release notes and apply compatible Core or Desktop updates. Start the original executable again after closing Studio. It resolves the active versions locally, even offline. The project SDK is downloaded separately on confirmation. See [release setup](../tools/DISTRIBUTION.md).
+
 ## Windows x64 preview
 
 Open a successful [Portable Studio run](https://github.com/ostapyrih/Arclet-Studio/actions/workflows/portable.yml)
 and download **ArcletStudio-Windows-x64-preview** while signed into GitHub.
 Extract the entire ZIP into a writable folder and run **ArcletStudio.exe**.
-Keep the DLLs, data and core directories together. The preview is unsigned.
+Keep the DLLs, data, updater and core directories together. The preview is unsigned.
 The Microsoft Visual C++ x64 runtime may be needed on a clean Windows system.
 Use `ArcletStudio.exe --smoke-core` to check the embedded Core and native frame
 reader without a game. The process exits with code zero on success.
@@ -38,10 +42,10 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build linux --release
-build/linux/x64/release/bundle/arclet_studio_ui ../../Arclet-SDK/sdk/examples/beacon-step
+build/linux/x64/release/bundle/arclet_studio_ui --local-core ../../Arclet-SDK/sdk/examples/beacon-step
 ```
 
-Keep `arclet-studio` on PATH. With no argument, enter the path of a game
+Use `--local-core` to run `arclet-studio` on PATH. With no project argument, enter the path of a game
 directory in the dialog. Use the arrow keys to move, Z for A, X for B.
 Stop the session to switch displays or projects. Use the telemetry header
 button to [dock left or right](docs/studio-docked.png). Drag the separators

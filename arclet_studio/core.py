@@ -486,6 +486,12 @@ class Core:
         with self.lock:
             return list(self.logs)
 
+    def install_project_sdk(self):
+        pin = sdk.metadata(self.project()).get("sdk")
+        if not isinstance(pin, str) or pin not in sdk.RELEASES:
+            raise ValueError("This SDK is not in the signed Core release catalog")
+        return self.start("sdk.install", pin=pin)
+
     def select(self, version):
         self.idle()
         result = projects.select(self.project(), version)
@@ -556,6 +562,7 @@ class Core:
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
+            "sdk.install": self.install_project_sdk,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "devices.list": projects.devices,
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},

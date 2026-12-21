@@ -1,0 +1,107 @@
+name: Desktop release
+on:
+  workflow_dispatch:
+    inputs:
+      core:
+        description: Signed Core release version without v
+        required: true
+        type: string
+      publish:
+        description: Publish a new immutable desktop-v release
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: arclet-tool-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev ninja-build xvfb
+      - run: python -m pip install 'cryptography>=41'
+      - name: Build native shell
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -e
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build "${RUNNER_OS,,}" --release
+      - name: Install authenticated Core and test the bundle
+        env:
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+          CORE_VERSION: ${{ inputs.core }}
+        shell: bash
+        run: |
+          set -e
+          mkdir dist
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            dir=desktop/build/windows/x64/runner/Release
+            python tools/prepare_install.py "$dir" ArcletStudio.exe --published-core "$CORE_VERSION"
+            "$dir/ArcletStudio.exe" --smoke-core
+            python -m zipfile -c dist/desktop-x86_64-pc-windows-msvc.zip "$dir"/*
+          else
+            dir=desktop/build/linux/x64/release/bundle
+            python tools/prepare_install.py "$dir" arclet_studio_ui --published-core "$CORE_VERSION"
+            xvfb-run -a "$dir/arclet_studio_ui" --smoke-core
+            tar -C "$dir" -czf dist/desktop-x86_64-unknown-linux-gnu.tar.gz .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desktop-${{ matrix.os }}
+          path: dist/desktop-*
+          if-no-files-found: error
+  publish:
+    needs: package
+    if: inputs.publish == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Desktop-*
+          merge-multiple: true
+          path: dist
+      - run: python -m pip install 'cryptography>=41'
+      - name: Sign Desktop manifest
+        env:
+          ARCLET_RELEASE_KEY: ${{ secrets.ARCLET_RELEASE_KEY }}
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+        run: |
+          version=$(sed -nE 's/^version: ([0-9.]+)\+.*/\1/p' desktop/pubspec.yaml)
+          python tools/sign_release.py desktop "$version" dist
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Publish desktop-v tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="desktop-v$(jq -r .release_version dist/release.json)"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA"
+          gh release create "$tag" dist/* --verify-tag --draft --generate-notes --latest=false
+          gh release edit "$tag" --draft=false --latest=false

@@ -1,0 +1,137 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+import zipfile
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from tools import updater as u
+from arclet_studio.core import Core
+
+
+def spec(protocol):
+    return dict(protocols=[protocol], methods=["core.info"], media="mmap-v1")
+
+
+class UpdatesTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = self.root = Path(temp.name)
+        (base / "updater").mkdir()
+        self.key = Ed25519PrivateKey.generate()
+        (base / "updater/release.pub").write_bytes(self.key.public_key().public_bytes_raw())
+        self.original = {name:dict(version="1.0.0", spec=spec("1")) for name in u.PREFIX}
+        (base / "updater/install.json").write_text(json.dumps(dict(pair=self.original, executable="app.exe")))
+        self.data = {}
+        self.rows = []
+        self.manager = u.Manager(base, base / "state", self.fetch)
+        target = patch.object(u, "target", return_value=("x86_64-pc-windows-msvc", "windows", "x64"))
+        target.start()
+        self.addCleanup(target.stop)
+
+    def fetch(self, url, limit, output=None):
+        if url.startswith("https://api.github.com/"):
+            return json.dumps(self.rows).encode()
+        raw = self.data[url.split("/download/")[1]]
+        if output:
+            output.write_bytes(raw)
+            return hashlib.sha256(raw).hexdigest()
+        return raw
+
+    def add(self, name, protocol="1", ver="1.1.0", unsafe=False):
+        tag = u.PREFIX[name] + ver
+        self.rows.append(dict(tag_name=tag, prerelease=False, draft=False, body="Release notes"))
+        asset = ("desktop" if name == "desktop" else "core") + "-x86_64-pc-windows-msvc.zip"
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("app.exe" if name == "desktop" else "core/" + u.PYTHON, b"binary")
+            if unsafe:
+                z.writestr("../outside", b"no")
+        data = self.data[tag + "/" + asset] = archive.getvalue()
+        item = dict(os="windows", arch="x64", size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        raw = json.dumps(dict(schema=1, component=name, release_version=ver,
+                              compatibility=spec(protocol), assets={asset:item})).encode()
+        self.data[tag + "/release.json"] = raw
+        self.data[tag + "/release.json.sig"] = self.key.sign(raw)
+        return tag + "/" + asset
+
+    def test_select_independent_versions_and_offline_restart(self):
+        m = self.manager
+        self.add("studio")
+        self.add("desktop")
+        self.rows.extend([dict(tag_name="v2.0.0", draft=True, prerelease=False),
+                          dict(tag_name="desktop-v2.0.0-rc1", draft=False, prerelease=False)])
+        self.assertTrue(m.check()["updates"]["studio"]["alone"])
+        for name in ("studio", "desktop"):
+            old = m.pair()
+            with patch.object(m, "probe"):
+                staged = m.prepare({name:"1.1.0"})
+            self.assertEqual(m.pair(), old)
+            with self.assertRaises(ValueError):
+                m.commit(staged["token"], {})
+            m.commit(staged["token"], staged["versions"])
+            self.assertEqual(json.loads(m.state.read_bytes())["previous"], old)
+            offline = u.Manager(self.root, m.store, Mock(side_effect=OSError))
+            self.assertEqual(offline.command("resolve", {})["versions"], staged["versions"])
+
+    def test_pair_only_and_failed_launch(self):
+        self.add("studio", "2")
+        self.add("desktop", "2")
+        m = self.manager
+        for item in m.check()["updates"].values():
+            self.assertFalse(item["alone"])
+            self.assertTrue(item["together"])
+        with self.assertRaisesRegex(ValueError, "both"):
+            m.prepare({"studio":"1.1.0"})
+        with patch.object(m, "probe"):
+            staged = m.prepare({c:"1.1.0" for c in u.PREFIX})
+        with patch.object(m, "launch") as launch:
+            launch.return_value.poll.return_value = 1
+            m.restart(staged["token"], {"path":"game"})
+            launch.assert_called_with(self.original)
+        self.assertEqual(m.pair(), self.original)
+        self.assertFalse(m.ticket(staged["token"]).exists())
+
+    def test_tampering_and_wrong_signer_before_extraction(self):
+        asset = self.add("studio")
+        m = self.manager
+        self.data[asset] += b"!"
+        with patch.object(u, "extract") as unpack:
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                m.prepare({"studio":"1.1.0"})
+            self.data["v1.1.0/release.json.sig"] = bytes(64)
+            with self.assertRaises(InvalidSignature):
+                m.prepare({"studio":"1.1.0"})
+            unpack.assert_not_called()
+        self.assertEqual(m.pair(), self.original)
+
+    def test_wrong_version_or_protocol_rejected(self):
+        self.add("studio")
+        for version, protocol in [("0.9.9","1"), ("1.1.0","2")]:
+            reply = dict(version=version, protocol=protocol, methods=["core.info"], media="mmap-v1")
+            with patch.object(u.subprocess,"run",return_value=Mock(stdout=json.dumps(dict(result=reply)))):
+                with self.assertRaisesRegex(ValueError, "handshake"):
+                    self.manager.prepare({"studio":"1.1.0"})
+        self.assertEqual(self.manager.pair(), self.original)
+
+    def test_invalid_archive(self):
+        self.add("desktop", unsafe=True)
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            self.manager.prepare({"desktop":"1.1.0"})
+
+    def test_project_sdk_only(self):
+        core = Core(lambda _: None)
+        self.addCleanup(core.close)
+        game = self.root / "game.json"
+        game.write_text('{"id":"test","sdk":"0.2.0"}')
+        core.open(self.root)
+        with patch("arclet_studio.core.sdk.RELEASES", {"0.2.0": ()}), patch.object(core,"start") as start:
+            core.methods()["sdk.install"]()
+            start.assert_called_once_with("sdk.install", pin="0.2.0")
+            self.assertEqual(game.read_text(), '{"id":"test","sdk":"0.2.0"}')

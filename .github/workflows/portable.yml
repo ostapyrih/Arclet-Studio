@@ -1,5 +1,6 @@
 name: Portable Studio
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
@@ -47,6 +48,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item build/windows/x64/runner/Release ../dist/ArcletStudio
           Move-Item ../dist/core ../dist/ArcletStudio/core
+          ../dist/ArcletStudio/core/python/python.exe ../tools/prepare_install.py ../dist/ArcletStudio ArcletStudio.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Launch bundled Studio, check RPC and native frame
         if: runner.os == 'Windows'
         run: |

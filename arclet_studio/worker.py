@@ -159,6 +159,10 @@ def perform(params, emit):
             options["on_exchange"] = exchange
         flags = sync(root, **options)
         return dict(services=flags, outcome=status, **validate(root))
+    if params["method"] == "sdk.install":
+        import arclet_sdk
+        arclet_sdk.install_published(params["pin"])
+        return dict(sdk=params["pin"])
     if params["method"] == "project.build":
         package, info = build_info(root)
         return dict(package=str(package), compatibility=info)

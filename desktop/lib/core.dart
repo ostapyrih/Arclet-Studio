@@ -43,15 +43,19 @@ class Core {
     process.stderr.drain<void>();
   }
 
-  static Future<Core> connect(void Function(Json) event) async {
+  static Future<Core> connect(
+    void Function(Json) event, {
+    String? interpreter,
+    bool local = false,
+  }) async {
     final home = File(Platform.resolvedExecutable).parent;
     final bundle = Directory('${home.path}/core');
-    final bundled = bundle.existsSync();
+
     final python = Platform.isWindows ? 'python.exe' : 'bin/python3';
     final process = await Process.start(
-      bundled ? '${bundle.path}/python/$python' : 'arclet-studio',
+      local ? 'arclet-studio' : interpreter ?? '${bundle.path}/python/$python',
       [
-        if (bundled) ...['-IB', '-m', 'arclet_studio'],
+        if (!local) ...['-IB', '-m', 'arclet_studio'],
         'serve',
         '--stdio',
       ],
@@ -95,8 +99,14 @@ class Core {
   }
 
   Future<void> close() async {
-    await process.stdin.close();
-    await process.exitCode;
+    try {
+      await process.stdin.close();
+      await process.exitCode.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      process.kill();
+    } on IOException {
+      process.kill();
+    }
   }
 }
 

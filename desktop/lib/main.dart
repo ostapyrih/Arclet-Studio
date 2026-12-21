@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'core.dart';
 import 'panels.dart';
 import 'smoke.dart';
+import 'updates.dart';
+
+late final Installation install;
 
 Future<void> main(List<String> args) async {
   if (args.length == 1 && args.single == '--smoke-core') {
@@ -20,6 +23,13 @@ Future<void> main(List<String> args) async {
       exit(1);
     }
   }
+  WidgetsFlutterBinding.ensureInitialized();
+  install = Installation(
+    Platform.environment['ARCLET_STUDIO_BASE'] ??
+        File(Platform.resolvedExecutable).parent.path,
+    args.contains('--local-core'),
+  );
+  await install.start(args);
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -52,6 +62,13 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   late final TextEditingController path;
   late final bool benchmark;
   Core? core;
+  final updates = Updates(install);
+  Timer? updateTimer;
+  int generation = 0;
+  bool switching = false;
+  bool installingSdk = false;
+  String? sdkFailure;
+  Completer<void>? sdkDone;
   Video? video;
   Timer? pulse;
   String name = 'Open project',
@@ -81,6 +98,23 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       text: args.where((a) => !a.startsWith('--')).firstOrNull ?? '',
     );
 
+    final Json window = install.active['window'] ?? {};
+    if (window.isNotEmpty && args.isEmpty) {
+      mode = window['mode'];
+      left = window['left'];
+      console = window['console'];
+      stats = window['stats'];
+      panelWidth = window['panelWidth'];
+      logHeight = window['logHeight'];
+      path.text = window['path'];
+    }
+    if (updates.enabled) {
+      updates.check();
+      updateTimer = Timer.periodic(
+        const Duration(hours: 6),
+        (_) => updates.check(),
+      );
+    }
     HardwareKeyboard.instance.addHandler(key);
     pulse = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (live) setState(() {});
@@ -88,29 +122,130 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     connect();
   }
 
-  Future<void> connect() async {
+  Future<void> attach(String? python, [String token = '']) async {
+    final session = ++generation;
+    final c = await Core.connect(
+      (eventData) {
+        if (session == generation) event(eventData);
+      },
+      interpreter: python,
+      local: install.local,
+    );
     try {
-      final c = await Core.connect(event);
-      late final Json info;
-      try {
-        info = await c.call('core.info');
-        await Core.checkCompatibility(info);
-      } catch (_) {
-        await c.close();
-        rethrow;
+      final Json info = await c.call('core.info');
+      await Core.checkCompatibility(info);
+      final String version = info['version'] ?? 'unknown';
+      if (token.isNotEmpty) {
+        await WidgetsBinding.instance.endOfFrame;
+        await install.confirm(token, version);
       }
       core = c;
+      updates.coreVersion = version;
       note(
-        'Studio Core ${info["version"] ?? ""} connected   /   API ${info["protocol"]}',
+        'Studio Core $version connected   /   API ${info["protocol"]}',
         'Ready',
       );
-      if (path.text.isNotEmpty) {
+    } catch (_) {
+      ++generation;
+      await c.close();
+      rethrow;
+    }
+  }
+
+  Future<void> connect() async {
+    try {
+      await attach(install.interpreter, install.managed ? install.trial : '');
+      if (widget.args.any((a) => !a.startsWith('--'))) {
         await start();
-      } else {
+      } else if (path.text.isEmpty) {
         open();
       }
     } catch (e) {
+      if (install.managed && install.trial.isNotEmpty) exit(1);
       failure(e);
+    }
+  }
+
+  Future<void> update(Json choices) async {
+    if (updates.applying) return;
+    updates.applying = true;
+    updates.report('Downloading and verifying…');
+    try {
+      final staged = await install.invoke('prepare', {'choices': choices});
+      updates.report('Verified. Waiting for the active session to finish…');
+      while (loading || operation != null) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (!mounted || closing) return;
+      }
+      if (!mounted || closing) return;
+      setState(() => switching = true);
+      final previous = install.interpreter;
+      ++generation;
+      await core?.close();
+      core = null;
+      try {
+        if (choices.containsKey('desktop')) {
+          await install.restart(staged['token'], {
+            'path': path.text,
+            'mode': mode,
+            'left': left,
+            'console': console,
+            'stats': stats,
+            'panelWidth': panelWidth,
+            'logHeight': logHeight,
+          });
+          exit(0);
+        }
+        await attach(staged['python'], staged['token']);
+      } catch (_) {
+        await attach(previous);
+        rethrow;
+      }
+      updates.available.remove('studio');
+      updates.report('Core updated successfully.');
+    } catch (e) {
+      updates.report('Update failed. Previous versions retained.\n$e');
+    } finally {
+      updates.applying = false;
+      updates.refresh();
+      if (mounted) setState(() => switching = false);
+    }
+  }
+
+  Future<void> ensureSdk(String pin) async {
+    final List installed = await core!.call('sdk.list');
+    if (!mounted || installed.contains(pin)) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Install SDK $pin?'),
+        content: const Text(
+          'Download the SDK required by this game from Arclet-SDK releases. The project version will stay pinned.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Install SDK'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true) throw StateError('SDK $pin is required');
+    note('Installing SDK $pin', 'Downloading');
+    installingSdk = true;
+    sdkFailure = null;
+    sdkDone = Completer<void>();
+    try {
+      await core!.call('sdk.install');
+      await sdkDone!.future;
+      if (sdkFailure != null) throw StateError(sdkFailure!);
+    } finally {
+      installingSdk = false;
+      sdkDone = null;
     }
   }
 
@@ -135,11 +270,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
-    if (operation != null || loading || core == null) return;
+    if (operation != null || loading || switching || core == null) return;
     loading = true;
     note('Opening project', 'Validating');
     try {
       final p = await core!.call('project.open', {'path': path.text});
+      if (!benchmark && p['sdk'] is String) await ensureSdk(p['sdk']);
       final check = await core!.call('project.validate');
       name = p['id'];
       sdk = check['sdk'];
@@ -169,6 +305,19 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
 
   void event(Json e) {
     if (!mounted || closing) return;
+    if (installingSdk &&
+        const [
+          'failed',
+          'finished',
+          'cancelled',
+          'disconnected',
+        ].contains(e['event'])) {
+      if (e['event'] != 'finished') {
+        sdkFailure = e['reason'] ?? 'SDK installation failed';
+      }
+      if (sdkDone?.isCompleted == false) sdkDone!.complete();
+      if (e['event'] != 'disconnected') return;
+    }
     if (e['event'] == 'disconnected') {
       release();
       core = null;
@@ -378,6 +527,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(key);
     pulse?.cancel();
+    updateTimer?.cancel();
     release();
 
     image.dispose();
@@ -388,7 +538,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final busy = operation != null || loading;
+    final busy = operation != null || loading || switching;
     final w = MediaQuery.sizeOf(context).width;
     final side = math.min(w * .38, panelWidth);
     final inspector = SizedBox(
@@ -445,6 +595,20 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                     name,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: updates,
+                  builder: (context, _) => IconButton(
+                    tooltip: 'Software updates',
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => UpdateDialog(updates, update),
+                    ),
+                    icon: Badge(
+                      isLabelVisible: updates.available.isNotEmpty,
+                      child: const Icon(Icons.settings_outlined, size: 20),
+                    ),
                   ),
                 ),
                 if (w > 820) const Tag('Local', mint),
