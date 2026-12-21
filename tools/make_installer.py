@@ -1,21 +1,72 @@
 """Build the Windows installer or the Debian package from a finished Desktop bundle."""
 import argparse
+import ctypes
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "desktop/installer"
 PACKAGES = ["mingw-w64-ucrt-x86_64-gcc", "mingw-w64-ucrt-x86_64-zlib"]
 MSYS = Path("C:/msys64/usr/bin")
+TOOLS = "Інструменти"  # a Ukrainian name, so that the check covers one
 
 
 def version():
     return re.search(r"^version: (\d+\.\d+\.\d+)\+", (ROOT / "desktop/pubspec.yaml").read_text(), re.M)[1]
+
+
+MANIFEST = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application>
+    <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+  </application></compatibility>
+  <application><windowsSettings>
+    <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+  </windowsSettings></application>
+</assembly>
+"""
+
+
+def accept_unicode_paths(folder):
+    """GCC takes UTF-8 paths, but binutils cannot open a folder outside the system language.
+
+    Give every other program the same manifest setting as GCC."""
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    api.BeginUpdateResourceW.restype = ctypes.c_void_p
+    api.BeginUpdateResourceW.argtypes = [ctypes.c_wchar_p, ctypes.c_int]
+    api.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ushort,
+                                    ctypes.c_char_p, ctypes.c_uint32]
+    api.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    changed = []
+    for program in sorted(folder.rglob("*.exe")):
+        if b"activeCodePage" in program.read_bytes():
+            continue
+        handle = api.BeginUpdateResourceW(str(program), False)
+        # Type 24 is a manifest, name 1 the one of a program; MSYS2 stores it with language 0.
+        if (not handle or not api.UpdateResourceW(handle, 24, 1, 0, MANIFEST, len(MANIFEST))
+                or not api.EndUpdateResourceW(handle, False)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        changed.append(program.name)
+    return sorted(set(changed))
+
+
+def check_toolchain(folder):
+    """Build and run a program with the compiler, sources and output in a folder with a Ukrainian name."""
+    source = folder.parent / "Гра з пробілом"
+    source.mkdir()
+    (source / "main.cpp").write_text("#include <string>\n#include <zlib.h>\n"
+                                     "int main() { return std::string(zlibVersion()).empty(); }\n")
+    env = dict(os.environ, PATH=f"{folder / 'ucrt64/bin'};C:/Windows/System32", TEMP=str(source), TMP=str(source))
+    subprocess.run([folder / "ucrt64/bin/g++.exe", "-std=gnu++17", "-O1", "-g", source / "main.cpp", "-lz",
+                    "-o", source / "main.exe"], env=env, check=True)
+    subprocess.run([source / "main.exe"], env=env, check=True)
 
 
 def toolchain(work):
@@ -33,23 +84,25 @@ def toolchain(work):
                     f"--cachedir '{root}/var/cache/pacman/pkg' {' '.join(PACKAGES)}"], env=env, check=True)
     rows = [row.split() for row in msys(f"pacman -Q --root '{root}'").splitlines()]
     source = work / "msys/ucrt64"
-    out = work / "toolchain"
+    out = work / TOOLS
     out.mkdir()
     # Only C and C++ builds run here; documentation and link-time optimisation are not used.
     shutil.copytree(source, out / "ucrt64", ignore=shutil.ignore_patterns("doc", "info", "man", "locale", "lto1.exe"))
+    changed = accept_unicode_paths(out)
+    print("UTF-8 paths:", *changed)
+    check_toolchain(out)
     names = "".join(f"{name} {ver}\n  https://repo.msys2.org/mingw/sources/\n" for name, ver in rows)
     (out / "PACKAGES.txt").write_text(
-        "Unmodified binary packages from MSYS2 (https://www.msys2.org).\n"
+        "Binary packages from MSYS2 (https://www.msys2.org). Documentation is left out. The only change is\n"
+        "the manifest setting activeCodePage=UTF-8 (tools/make_installer.py) in: " + ", ".join(changed) + "\n"
         "Licences: ucrt64/share/licenses. Sources of each package: https://packages.msys2.org\n\n" + names)
     return out
 
 
-def windows(bundle, out):
+def windows(bundle, out, tools):
     inno = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Inno Setup 6/ISCC.exe"
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
-        tools = toolchain(Path(work).resolve())
-        subprocess.run([inno, "/Qp", f"/DVersion={version()}", f"/DBundle={bundle}",
-                        f"/DToolchain={tools}", f"/DOut={out}", FILES / "windows.iss"], check=True)
+    subprocess.run([inno, "/Qp", f"/DVersion={version()}", f"/DBundle={bundle}",
+                    f"/DToolchain={tools}", f"/DOut={out}", FILES / "windows.iss"], check=True)
 
 
 def debian(bundle, out):
@@ -85,8 +138,23 @@ def debian(bundle, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bundle", type=Path)
-    parser.add_argument("out", type=Path)
+    commands = parser.add_subparsers(dest="action", required=True)
+    command = commands.add_parser("toolchain", help="Windows: download and check the bundled compiler")
+    command.add_argument("work", type=Path, help="A new folder")
+    command = commands.add_parser("windows")
+    command.add_argument("bundle", type=Path)
+    command.add_argument("out", type=Path)
+    command.add_argument("work", type=Path, help="The folder given to the toolchain command")
+    command = commands.add_parser("debian")
+    command.add_argument("bundle", type=Path)
+    command.add_argument("out", type=Path)
     args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    (windows if sys.platform == "win32" else debian)(args.bundle.resolve(), args.out.resolve())
+    if args.action == "toolchain":
+        args.work.mkdir(parents=True)
+        toolchain(args.work.resolve())
+    else:
+        args.out.mkdir(parents=True, exist_ok=True)
+        if args.action == "windows":
+            windows(args.bundle.resolve(), args.out.resolve(), args.work.resolve() / TOOLS)
+        else:
+            debian(args.bundle.resolve(), args.out.resolve())

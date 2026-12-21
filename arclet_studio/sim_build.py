@@ -26,7 +26,7 @@ def utf8_manifest(folder):
     # A ready .res file: compiling a script would start the preprocessor, which fails on paths with spaces.
     (Path(folder) / "manifest.res").write_bytes(entry(0, 0, b"") + entry(24, 1, text, 0x1030, 0x409))
     bg.run(["windres", "-J", "res", "-O", "coff", "-i", "manifest.res", "-o", "manifest.o"], cwd=folder)
-    return "manifest.o"
+    return os.path.join(folder, "manifest.o")
 
 
 def main():
@@ -75,20 +75,17 @@ def main():
     if sdl:
         flags += ["-DARCLET_SIM_SDL=1"] + subprocess.check_output([sdl, "--cflags"], text=True).split()
         libs += subprocess.check_output([sdl, "--libs"], text=True).split()
-    # The GNU assembler and linker on Windows cannot open every Unicode path, so
-    # they work in the build folder and see only plain relative names.
-    here = dict(cwd=obj_dir, env=dict(os.environ, TMPDIR=".", TMP=".", TEMP="."))
     objs = []
     for i, src in enumerate(sources):
-        obj = f"{i:02d}_{os.path.basename(src)}.o"
+        obj = os.path.join(obj_dir, f"{i:02d}_{os.path.basename(src)}.o")
         is_c = src.endswith(".c")
         cmd = [cc, "-std=gnu11"] if is_c else [cxx, "-std=gnu++17"]
-        bg.run(cmd + flags + incs + ["-c", os.path.abspath(src), "-o", obj], **here)
+        bg.run(cmd + flags + incs + ["-c", src, "-o", obj])
         objs.append(obj)
     if os.name == "nt":
         objs.append(utf8_manifest(obj_dir))
     out = os.path.join(bg.BUILD, "simulator.exe" if os.name == "nt" else "simulator")
-    bg.run([cxx, *objs, *libs, "-o", os.path.relpath(out, obj_dir)], **here)
+    bg.run([cxx, *objs, *libs, "-o", out])
     print(f"sim_build: {out}{' (window + headless)' if '-DARCLET_SIM_SDL=1' in flags else ' (headless only: SDL2 not found)'}")
 
 
