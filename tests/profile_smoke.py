@@ -30,6 +30,14 @@ def exercise(client):
     export = json.dumps(call("profile.export"))
     assert not any(k in export for k in ('"step"', '"player"', '"requestId"', 'profile0001'))
     print("Slow call", slow, "summary", profile["summary"])
+    again = call("profile.start")["run"]
+    op = call("session.start", service="runtime", players=[1, 2])["operation"]
+    client.wait(op, "running")
+    assert client.wait(op, "finished")["exitCode"] == 0
+    comparison = call("profile.compare", before=run, after=again)
+    assert comparison["after"]["calls"] == 32
+    assert comparison["delta"]["serverUs"]["p95"] is not None
+    assert not any(r["replay"] for r in call("profile.read", run=again)["samples"])
 
 
 if __name__ == "__main__":

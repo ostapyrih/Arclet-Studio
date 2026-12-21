@@ -1,5 +1,6 @@
 """Bounded Local and exact-build Development runtime captures."""
 from collections import defaultdict, deque
+from contextlib import suppress
 import json
 import math
 import re
@@ -122,7 +123,7 @@ class Run:
             raise ValueError("Invalid profile selection")
         rows, series, methods = [], defaultdict(list), defaultdict(list)
         aliases, names = {}, {}
-        for point in self.rows:
+        for point in sorted(self.rows, key=lambda p: p["atMs"]):
             if instance is not None and point["instance"] != instance:
                 continue
             if point["atMs"] < startMs or endMs is not None and point["atMs"] >= endMs:
@@ -148,6 +149,7 @@ class Run:
                         started=any(p["action"]=="start" for p in bucket))
             timeline.append(item)
         return dict(schema=1, run=self.number, environment=self.env, paused=self.paused, stopped=self.stopped,
+                    operation=None if anonymous else self.operation, buildVersion=self.version_text,
                     cpuScope="Node process during WASM" if self.env == "Local" else "WASM worker thread",
                     lost=self.lost, summary=summary(rows), series=timeline, samples=rows,
                     methods={name: summary(group) for name, group in methods.items()})
@@ -161,6 +163,11 @@ class Profiler:
         self.number = 0
 
     def clear(self):
+        run = self.active()
+        if run and run.env == "Development":
+            # Credentials may have expired. Network also bounds orphaned runs by TTL.
+            with suppress(ValueError, OSError):
+                remote(run, "stop")
         with self.lock:
             self.runs.clear()
 
@@ -188,7 +195,12 @@ class Profiler:
         if not run:
             raise ValueError("No active capture")
         if run.env == "Development":
-            run.fetch(action)
+            try:
+                run.fetch(action)
+            except (OSError, ValueError):
+                if action == "stop":
+                    run.stopped = True
+                raise
         with self.lock:
             run.stopped = action == "stop"
             run.paused = action == "pause"
@@ -214,6 +226,8 @@ class Profiler:
         return dict(requestId=ident)
 
     def read(self, run=None, instance=None, startMs=0, endMs=None, rpc=None, anonymous=False):
+        if run is not None and type(run) is not int:
+            raise ValueError("Invalid run")
         item = self.runs.get(self.number if run is None else run)
         if not item:
             raise ValueError("Unknown capture")

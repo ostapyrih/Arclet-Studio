@@ -370,7 +370,7 @@ for protocol support. Select the Local player before launch.
 Wait for the operation to finish before reading the complete history or
 subscribe to the inspector before launch. The worker compiles the project's
 server against the pinned SDK. Node runs the import-free WASM in a separate
-process. Each template and key pair gets its own memory. One Local player
+process. Each template and key pair gets its own memory. One or two Local players
 can run up to eight instances per operation. The host uses the declared
 seat capacity, starts instances on demand and ticks them every 100 ms.
 The host terminates the WASM process if a call exceeds one second.
@@ -393,3 +393,70 @@ Use `operation`, `buildVersion`, `player` and `instance` to correlate events.
 The inspector omits keys, credentials, RPC names, nonces and payloads.
 RPC duration includes the Local worker round trip. Lifecycle entries mark
 events on the timeline and do not measure WASM CPU time.
+
+## Runtime profiler
+
+Open [profile-demo](tests/profile-demo) in Local with the tools listed under
+[Local Runtime](#local-runtime). The same methods work over the CLI and the
+Core stdio server. The GUI can render the returned series without reading
+a process, database or API directly.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"project.open","params":{"path":"/path/to/Arclet-Studio/tests/profile-demo"}}
+{"jsonrpc":"2.0","id":2,"method":"profile.start"}
+{"jsonrpc":"2.0","id":3,"method":"session.start","params":{"service":"runtime","players":[1,2]}}
+{"jsonrpc":"2.0","id":4,"method":"profile.read","params":{"run":1}}
+{"jsonrpc":"2.0","id":5,"method":"profile.read","params":{"run":1,"instance":1,"rpc":"step","startMs":0,"endMs":1000}}
+{"jsonrpc":"2.0","id":6,"method":"profile.export","params":{"run":1}}
+```
+
+Wait for `finished` for the complete capture. Both clients use the same
+worker with independent UDP seats. In the demo, Player 1 performs one
+expensive call on A and transfers to B after eight requests. Player 2
+stays on A. The inspector and RPC sample share a `requestId`. Run
+`python tests/profile_smoke.py` for automatic verification. To measure
+overhead on Linux, run `python tests/profile_benchmark.py`. This compares
+six runs of the worker with identical game inputs. It measures the worker,
+Node and both simulators from readiness to the final pump, including
+serialization, excluding compilation and UI. Peak RSS sums process RSS,
+so shared pages can count more than once. Traffic counts UDP payloads
+including Arclet headers. Heartbeats can vary with scheduling.
+
+- `profile.pause` suspends recording while gameplay continues. `profile.resume`
+  continues the same run. `profile.stop` finalizes the recording. A Local
+  operation also finalizes on exit. Start the next capture before launching
+  the next operation. The demo uses fresh RPC nonces for each run to avoid replaying cached receipts.
+- `profile.read` selects a run, defaulting to the latest. Optional filters
+  select an instance, RPC name and the half-open interval [startMs, endMs).
+  `series` contains one-second buckets by instance and generation.
+  Each bucket summarizes calls, errors, byte counts, connected players,
+  memory, maximum tick time and ticks exceeding 5000 µs. `samples` contains
+  exact event times. `methods` uses nearest-rank percentiles. Missing values
+  are null. A cached reply has no WASM execution time.
+- `clientUs` measures submission through the game's response poll,
+  `queueUs` measures Local dispatch wait and `serverUs` measures WASM
+  execution. Scheduling, IPC, SQLite, admission and VM setup can account
+  for the remaining time. CPU scope is the Node process during Local WASM
+  calls or the Development WASM thread. Linear memory is in bytes.
+- `profile.compare` takes `before` and `after` run numbers plus the same
+  filters. Deltas are after minus before. `profile.export` replaces instance
+  IDs and method names with aliases and removes player and request IDs.
+  The last four captures each retain 4096 samples. Check `lost` before
+  interpreting percentiles. Project and environment switches clear history.
+
+### Development captures
+
+Sign in with Arclet CLI as the project owner. Open the corresponding
+project and select `Development` with `environment.set`. Call
+`profile.start` with `network` set to the canonical HTTPS origin and
+`buildSHA512` set to the uploaded build digest. Core uses the exact version
+from the project and the CLI credential for that origin. No token belongs
+in JSON-RPC. Use `profile.read` during live play and `profile.stop` within
+five minutes. Unavailable or unauthorized lanes return an error.
+
+`profile.probe` accepts a method name in `rpc`. This runs an isolated
+zero-input call on that build, with no persistent state or live player.
+The returned inspector request ID identifies the call. Instance 0 denotes
+a probe. Its client time covers the Core request and its queue time is
+unavailable. The live instance stream measures server events and packet
+queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network/blob/main/docs/runtime-instances.md#studio-development-profiler).

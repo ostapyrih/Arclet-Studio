@@ -8,6 +8,10 @@ extern "C" int game_main(const ArcSys *) {
   arc::RuntimeInstances server;
   arc::Services rpc;
   ArcLocal msg{};
+  unsigned run = 0;
+  arc::saveRead("run", run);
+  ++run;
+  if (!arc::saveWrite("run", run)) return 10;
   unsigned char step = 0, player = 0;
   bool ready = false, moved = false;
   if (!server.join("zone", "a")) return 2;
@@ -44,7 +48,7 @@ extern "C" int game_main(const ArcSys *) {
     }
     if (step<16 && frame%3==0) {
       char nonce[13];
-      snprintf(nonce,sizeof nonce,"profile%04u",unsigned(++step));
+      snprintf(nonce,sizeof nonce,"p%08x%02x",run,unsigned(++step));
       if (!rpc.rpc("step",nonce,&step,1)) return 8;
     }
   }

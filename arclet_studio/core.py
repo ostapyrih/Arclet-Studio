@@ -126,6 +126,7 @@ class Core:
     def close(self):
         if self.job:
             self.job.stop()
+        self.profiler.clear()
         self.data.cleanup()
         self.databases.cleanup()
 

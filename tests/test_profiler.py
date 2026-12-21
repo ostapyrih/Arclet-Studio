@@ -53,3 +53,6 @@ class ProfileTest(unittest.TestCase):
             remote.side_effect=ValueError("denied")
             with self.assertRaisesRegex(ValueError,"denied"):
                 self.profile.read()
+            with self.assertRaisesRegex(ValueError,"denied"):
+                self.profile.control("stop")
+            self.assertIsNone(self.profile.active())
