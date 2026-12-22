@@ -73,7 +73,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `devices.list` | `ports`: boards on USB cables, each with its `port`, `board` and `name`. Both are null until the console has answered once, for example to `console.games`; other serial ports of the computer are left out. USB requires the pyserial extra. `consoles`: virtual consoles with `id`, `name`, `hardware`, `title`, `display`, `width`, `height`, `audio`, `running` (in any window) and the `system` version last seen. `hardware`: the kinds that can be created. |
 | `console.games`, `console.install`, `console.remove` | Async, for a real console in developer mode on `port`. `games` finishes with its developer games and drivers: `id`, `version`, `bytes`, `saves` and `kind`. `install` puts the open game's last package there to stay, `remove` erases the developer game `id` with its saves. A failure has a `code`: `mode_off`, `silent`, `old_system` or `refused`. |
 | `devices.create`, `devices.rename`, `devices.account`, `devices.reset`, `devices.remove` | A virtual console of a `hardware` with an optional `name` keeps its own Arclet OS, games and saves. Reset makes it new again, remove deletes it; both are refused while it runs. `account` is `test`, the default, or `own`: who plays on it in Development, a test player or the Arclet ID signed in on the console itself. Every change sends a `devices` event. |
-| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a virtual `device`, for `usb` a detected `port`. These use the last built project package; in Development both take the one of `release.fetch`. `pair` names a second virtual console for `qemu`: both start the game together as players 1 and 2, `running` lists them in `clients` with their own `media`, `width` and `height`, and the session ends when one leaves the game. ESP-NOW packets travel between all running virtual consoles of this computer. With `home` a virtual console starts at its home screen, which needs no project. |
+| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a virtual `device`, for `usb` a detected `port`. These use the last built project package; in Development both take the one of `release.fetch`. `pair` names a second virtual console, or in Local a USB port: both start the game together as players 1 and 2, `running` lists them in `clients` with their own `media`, `width` and `height` (a console on USB has `port` and no picture), and the session ends when one leaves the game. ESP-NOW packets travel between all running virtual consoles of this computer. With `home` a virtual console starts at its home screen, which needs no project. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. A virtual console takes `buttons` too. It and a console on USB accept a single `key` from U D L R A B Q. Q requests HOME; with two consoles it needs no `player` and ends the game on both. When the console is reset, the session finishes. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development runs the server's build on a virtual console or on Breadboard Mono by USB. |
@@ -131,6 +131,15 @@ For Linux acceptance install matching CLI and Core source builds, install the
 project SDK, then run `python tests/inspector_smoke.py /path/to/beacon-step`.
 It copies the project, uses a disposable credential fixture and a loopback
 HTTP server, and checks success, denial, conflict, disconnect and cancellation.
+
+## Local on consoles
+
+In Local a virtual console and a console on USB use the services of Core instead of Arclet Network: Database, Files,
+server code and matches (achievements only in the simulator). No account and no internet is needed; the console plays as Player 1 and the one of
+`pair` as Player 2. The OS must announce `local-v1` (0.2.26 or newer). Requests and match packets travel over the
+developer link (`link.py`, `os/kernel/studio_link.h`), so developer mode must be on. Data is temporary, as in the
+simulator, and the console's own profile, saves and account are not used. At 115200 baud the link carries about
+11 KB/s, shared with the log. `python tests/link_smoke.py` checks it on virtual consoles.
 
 ## Development Cloud Database
 
@@ -696,8 +705,9 @@ The event `play` reports each `action`, also when an agent made it.
 
 ## Git
 
-Core runs the `git` program of the computer in the project folder. It never sees a password: git asks its credential
-helper or SSH, and a question in a terminal is refused. A game may be a folder of a larger repository; then only its files are shown
+Core runs the `git` program of the computer in the project folder. Git signs in with its credential
+helper or SSH, and a question in a terminal is refused. For `github.read` and `git.publish` Core asks git, or GitHub CLI,
+for the token of github.com, sends it only to api.github.com and forgets it. It is in no file, log, event or answer. A game may be a folder of a larger repository; then only its files are shown
 and changed. History is never rewritten and nothing is pushed by force.
 
 | Method | Meaning |
@@ -709,6 +719,9 @@ and changed. History is never rewritten and nothing is pushed by force.
 | `git.conflict`, `git.resolve` | `parts` both sides changed, each with `where`, `mine`, `theirs`; `picks` answers them in order with `mine`, `theirs` or, when `both` is true, `both` |
 | `git.init`, `git.identity`, `git.remote` | Start a repository with `.gitignore`, `.gitattributes` and the first commit; the author's `name` and `email` for this repository; its server `url` |
 | `git.commit`, `git.discard`, `git.restore` | Commit only `paths` with `message` (a merge takes every file); return `paths` to the last commit; return one `path` to a `commit` |
+| `github.read` | Returns at once and answers with a `github` event: `login`, `owners` (the person and their organizations), `identity` for commits with the no-reply address, and `repositories` they can push to (`name`, `url`, `private`, `description`, `pushed`), or `reason` and `code`. `signIn` lets the helper open the browser. Not for agents |
+| `git.publish` | An operation. Creates the repository `name` on GitHub for `owner`, `private` by default, with `description`, starts the history when there is none, then pushes. Codes: `github` (sign in), `github_rights`, `github_exists`, `linked` |
+| `git.link` | An operation. Ties the project to the repository at `url`. An empty one gets the commits (`pushed`). One with another history is refused with the code `unrelated`, unless `join` is true: then both are merged and `conflicts` counts the files to resolve. After a failure the old server stays |
 | `git.fetch`, `git.pull`, `git.push`, `git.clone` | Operations with events. A failure has a `code`: `missing` (no access), `behind`, `offline`, `overwrite`, `host`, `identity`, `upstream` |
 
 Methods that change files refuse unsaved scenes and a running build. Scenes, prefabs, `studio.json` and `assets.json` are never joined by

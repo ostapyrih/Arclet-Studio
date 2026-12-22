@@ -7,6 +7,7 @@ import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
 import 'account.dart';
+import 'github.dart';
 
 /// The history of the game: what changed, commits, branches and the server.
 class GitPage extends StatefulWidget {
@@ -154,17 +155,26 @@ class _GitPageState extends State<GitPage> {
     String hint,
     List<String> labels, {
     String action = 'done',
+    List<String> values = const [],
   }) => showDialog<List<String>>(
     context: context,
     builder: (_) => Language(
       code: studio.prefs.code,
-      child: _Ask(title, hint, labels, action),
+      child: _Ask(title, hint, labels, action, values),
     ),
   );
 
   Future<bool> _author() async {
     if (git['identity'] != null) return true;
-    final who = await _ask('gitWho', 'gitWhoHint', ['gitName', 'gitEmail']);
+    final Json? known = studio.github?['identity'];
+    final who = await _ask(
+      'gitWho',
+      'gitWhoHint',
+      ['gitName', 'gitEmail'],
+      values: [
+        if (known != null) ...[known['name'], known['email']],
+      ],
+    );
     return who != null &&
         await studio.gitChange('identity', {'name': who[0], 'email': who[1]});
   }
@@ -183,14 +193,33 @@ class _GitPageState extends State<GitPage> {
   }
 
   Future<void> _push() async {
-    if (git['remote'] == null) {
-      final url = await _ask('gitRemote', 'gitRemoteHint', ['gitUrl']);
-      if (url == null ||
-          !await studio.gitChange('remote', {'url': url.single})) {
-        return;
-      }
-    }
+    if (git['remote'] == null) return _server();
     await studio.gitChange('push');
+  }
+
+  /// Where the game is kept: a new repository on GitHub or one that exists.
+  Future<void> _server() async {
+    final (String, Json)? choice = await showDialog(
+      context: context,
+      builder: (_) => Language(code: studio.prefs.code, child: Server(studio)),
+    );
+    if (choice == null || !mounted) return;
+    final (action, params) = choice;
+    if (await studio.gitChange(action, params)) return;
+    if (studio.lastCode == 'identity' && await _author()) {
+      if (await studio.gitChange(action, params)) return;
+    }
+    if (studio.lastCode == 'unrelated' &&
+        mounted &&
+        await confirm(
+          context,
+          title: context.t('gitJoin'),
+          text: context.t('gitJoinText'),
+          action: context.t('gitJoin'),
+          cancel: context.t('cancel'),
+        )) {
+      await studio.gitChange(action, {...params, 'join': true});
+    }
   }
 
   Future<void> _discard(List<String> paths) async {
@@ -749,7 +778,12 @@ class _GitPageState extends State<GitPage> {
     );
   }
 
-  Widget _nothing(String text, String label, VoidCallback? action) => Center(
+  Widget _nothing(
+    String text,
+    String label,
+    VoidCallback? action, {
+    bool server = false,
+  }) => Center(
     child: SizedBox(
       width: 440,
       child: Column(
@@ -758,6 +792,22 @@ class _GitPageState extends State<GitPage> {
           Text(context.t(text), textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton(onPressed: action, child: Text(context.t(label))),
+          if (server) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: action == null ? null : _server,
+              icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+              label: Text(context.t('ghStart')),
+            ),
+            if (studio.lastError case final String error)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: SelectableText(
+                  error,
+                  style: TextStyle(color: context.c.rose, fontSize: 13),
+                ),
+              ),
+          ],
         ],
       ),
     ),
@@ -778,6 +828,7 @@ class _GitPageState extends State<GitPage> {
         'gitStart',
         'gitInit',
         studio.canAdd ? () => studio.gitChange('init') : null,
+        server: true,
       );
     }
     final free = !studio.busy && git['busy'] == null;
@@ -792,6 +843,18 @@ class _GitPageState extends State<GitPage> {
             onPressed: free ? () => studio.gitChange('fetch') : null,
             icon: const Icon(Icons.refresh_rounded, size: 19),
           ),
+        if (git['remote']?['url'] case final String url
+            when webPage(url) != null)
+          IconButton(
+            tooltip: context.t('ghOpen'),
+            onPressed: () => browse(webPage(url)!),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          ),
+        IconButton(
+          tooltip: context.t('gitRemote'),
+          onPressed: free ? _server : null,
+          icon: const Icon(Icons.cloud_outlined, size: 19),
+        ),
         if (git['upstream'] != null)
           OutlinedButton.icon(
             onPressed: free
@@ -901,14 +964,17 @@ class _GitPageState extends State<GitPage> {
 
 class _Ask extends StatefulWidget {
   final String title, hint, action;
-  final List<String> labels;
-  const _Ask(this.title, this.hint, this.labels, this.action);
+  final List<String> labels, values;
+  const _Ask(this.title, this.hint, this.labels, this.action, this.values);
   @override
   State<_Ask> createState() => _AskState();
 }
 
 class _AskState extends State<_Ask> {
-  late final fields = [for (final _ in widget.labels) TextEditingController()];
+  late final fields = [
+    for (final (i, _) in widget.labels.indexed)
+      TextEditingController(text: widget.values.elementAtOrNull(i)),
+  ];
   bool get ready => fields.every((f) => f.text.trim().isNotEmpty);
   void done() {
     if (ready) Navigator.pop(context, [for (final f in fields) f.text.trim()]);

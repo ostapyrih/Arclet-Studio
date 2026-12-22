@@ -1,5 +1,6 @@
 import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/pages/git.dart';
+import 'package:arclet_studio_ui/pages/github.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -160,5 +161,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(core.sent.map((c) => c.$1), contains('git.init'));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  const hub = {
+    'event': 'github',
+    'login': 'Ada',
+    'owners': ['Ada', 'Team'],
+    'identity': {'name': 'Ada', 'email': '7+Ada@users.noreply.github.com'},
+    'repositories': [
+      {
+        'name': 'Ada/old',
+        'url': 'https://github.com/Ada/old.git',
+        'private': true,
+        'description': '',
+      },
+      {
+        'name': 'Ada/other',
+        'url': 'https://github.com/Ada/other.git',
+        'private': false,
+        'description': 'Words',
+      },
+    ],
+  };
+
+  testWidgets('a game goes to a new repository after the sign-in', (t) async {
+    final core = await show(
+      t,
+      GitCore({'installed': true, 'repository': false}),
+      const Size(1100, 760),
+    );
+    final studio = t.widget<GitPage>(find.byType(GitPage)).studio;
+    await t.tap(find.text('Put it on GitHub'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(core.sent.last.$2, {'signIn': false});
+    studio.event({'event': 'github', 'reason': 'x', 'code': 'github'});
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sign in to GitHub'));
+    expect(core.sent.last.$2, {'signIn': true});
+    studio.event({...hub});
+    await t.pumpAndSettle();
+    await t.tap(find.text('Create and push'));
+    await t.pump();
+    await t.pump();
+    final (method, params) = core.sent.firstWhere((s) => s.$1 == 'git.publish');
+    expect(method, 'git.publish');
+    expect(params, {'name': 'game', 'private': true, 'description': ''});
+  });
+
+  testWidgets('a game is linked to a repository found by its words', (t) async {
+    final core = await show(t, GitCore(repository([])), const Size(1100, 760));
+    final studio = t.widget<GitPage>(find.byType(GitPage)).studio;
+    await t.tap(find.text('Push'));
+    await t.pump(const Duration(milliseconds: 400));
+    studio.event({...hub});
+    await t.pumpAndSettle();
+    await t.tap(find.text('Existing'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byType(TextField).at(find.byType(TextField).evaluate().length - 2),
+      'words',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Ada/old'), findsNothing);
+    await t.tap(find.text('Ada/other'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Link'));
+    await t.pump();
+    await t.pump();
+    expect(core.sent.firstWhere((s) => s.$1 == 'git.link').$2, {
+      'url': 'https://github.com/Ada/other.git',
+    });
+  });
+
+  test('only GitHub addresses have a page', () {
+    for (final url in [
+      'https://github.com/Ada/old.git',
+      'git@github.com:Ada/old.git',
+      'ssh://git@github.com/Ada/old',
+    ]) {
+      expect(webPage(url), 'https://github.com/Ada/old');
+    }
+    expect(webPage('https://github.com.evil.example/Ada/old'), null);
+    expect(webPage('/srv/old.git'), null);
   });
 }

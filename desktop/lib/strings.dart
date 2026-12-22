@@ -853,10 +853,38 @@ const strings = <String, (String, String)>{
   'gitPull': ('Pull', 'Отримати'),
   'gitPush': ('Push', 'Надіслати'),
   'gitRemote': ('Where to keep it', 'Де зберігати'),
-  'gitRemoteHint': (
-    'Create an empty repository, for example on GitHub, and paste its address.',
-    'Створи порожній репозиторій, наприклад на GitHub, і встав його адресу.',
+  'gitJoin': ('Join them', 'Обʼєднати'),
+  'gitJoinText': (
+    'This repository has other files and its own history. Both are kept: Studio joins them here and you push the result. If this is not the repository you meant, cancel.',
+    'У цьому репозиторії інші файли й своя історія. Залишиться і те, і те: Studio обʼєднає їх тут, а ти надішлеш результат. Якщо це не той репозиторій, скасуй.',
   ),
+  'ghStart': ('Put it on GitHub', 'Викласти на GitHub'),
+  'ghOpen': ('Open in the browser', 'Відкрити в браузері'),
+  'ghNew': ('New on GitHub', 'Новий на GitHub'),
+  'ghExisting': ('Existing', 'Наявний'),
+  'ghSignIn': ('Sign in to GitHub', 'Увійти в GitHub'),
+  'ghSignInHint': (
+    'Git signs in, in the browser. Studio keeps neither the password nor the token.',
+    'Входить git, у браузері. Studio не зберігає ні пароля, ні токена.',
+  ),
+  'ghWaiting': (
+    'Waiting for GitHub. If a sign-in window opened, finish it there.',
+    'Чекаю на GitHub. Якщо відкрилось вікно входу, заверши вхід там.',
+  ),
+  'ghRetry': ('Try again', 'Спробувати ще раз'),
+  'ghAs': ('GitHub: {0}', 'GitHub: {0}'),
+  'ghFind': ('Find a repository', 'Знайти репозиторій'),
+  'ghEmpty': ('No such repository', 'Такого репозиторію немає'),
+  'ghName': ('Name', 'Назва'),
+  'ghOwner': ('Owner', 'Власник'),
+  'ghAbout': ('Description', 'Опис'),
+  'ghPrivate': ('private', 'приватний'),
+  'ghPublic': ('public', 'публічний'),
+  'ghPublicSwitch': ('Everyone can see the code', 'Код бачать усі'),
+  'ghCreate': ('Create and push', 'Створити й надіслати'),
+  'ghLink': ('Link', 'Звʼязати'),
+  'ghBrowser': ('Create in the browser', 'Створити в браузері'),
+  'ghNow': ('Now: {0}', 'Зараз: {0}'),
   'gitDetached': ('no branch', 'без гілки'),
   'gitNewBranch': ('New branch', 'Нова гілка'),
   'gitBranchName': ('Name of the branch', 'Назва гілки'),
@@ -901,6 +929,30 @@ const strings = <String, (String, String)>{
   'git.missing': (
     'The server did not let you in, or there is no such repository. Sign in once with git in the terminal, or set up an SSH key.',
     'Сервер не впустив або такого репозиторію немає. Увійди один раз через git у терміналі або налаштуй SSH-ключ.',
+  ),
+  'git.github': (
+    'Git on this computer is not signed in to GitHub. If the button does not help, install GitHub CLI and run gh auth login once.',
+    'Git на цьому компʼютері ще не увійшов у GitHub. Якщо кнопка не допомагає, встанови GitHub CLI й один раз виконай gh auth login.',
+  ),
+  'git.github_rights': (
+    'GitHub does not allow this with your sign-in. Check the rights in this organization, or create the repository in the browser.',
+    'GitHub не дозволяє це з твоїм входом. Перевір права в цій організації або створи репозиторій у браузері.',
+  ),
+  'git.github_exists': (
+    'You already have a repository with this name. Choose another name, or link the existing one.',
+    'У тебе вже є репозиторій із такою назвою. Вибери іншу або звʼяжи наявний.',
+  ),
+  'git.linked': (
+    'This game already has a repository on a server.',
+    'Ця гра вже має репозиторій на сервері.',
+  ),
+  'git.unrelated': (
+    'This repository has other files and its own history.',
+    'У цьому репозиторії інші файли й своя історія.',
+  ),
+  'git.identity': (
+    'Say who makes the commits first.',
+    'Спершу вкажи, хто робить коміти.',
   ),
   'git.host': (
     'SSH does not know this server yet. Connect to it once in the terminal.',
@@ -951,6 +1003,14 @@ const strings = <String, (String, String)>{
   'ask.git.pull': (
     'Get the commits from the server and join them.',
     'Отримати коміти із сервера і влити їх.',
+  ),
+  'ask.git.publish': (
+    'Create a repository on GitHub and send the game there: {0}',
+    'Створити репозиторій на GitHub і надіслати туди гру: {0}',
+  ),
+  'ask.git.link': (
+    'Tie the game to the repository {0}. An empty one gets the commits at once.',
+    'Звʼязати гру з репозиторієм {0}. У порожній коміти підуть одразу.',
   ),
   'ask.git.push': (
     'Send the commits to the server. {0}',

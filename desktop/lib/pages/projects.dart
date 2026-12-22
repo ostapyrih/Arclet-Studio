@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
+import 'github.dart';
 
 Future<void> openProject(Studio studio) async {
   final folder = await getDirectoryPath();
@@ -173,9 +174,14 @@ class _CloneGameState extends State<CloneGame> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          GitHubPicker(
+            widget.studio,
+            chosen: url.text,
+            pick: (r) => setState(() => url.text = r['url']),
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: url,
-            autofocus: true,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => start(),
             decoration: InputDecoration(

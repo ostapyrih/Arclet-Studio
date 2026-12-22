@@ -360,12 +360,17 @@ class Studio extends ChangeNotifier {
   }
 
   /// Runs an asynchronous Core operation to its terminal event.
+  /// The code of the last operation that failed, when Core gave one.
+  String? lastCode;
+
   Future<Json> _job(String method, Json params) async {
+    lastCode = null;
     final int id = (await core!.call(method, params))['operation'];
     _running = id;
     final early = _ended.remove(id);
     final result = early ?? await (_waiting[id] = Completer<Json>()).future;
     if (result['event'] != 'finished') {
+      lastCode = result['code'];
       throw StateError(_why(result) ?? 'Operation cancelled');
     }
     return result;
@@ -872,6 +877,25 @@ class Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// GitHub as git is signed in to it: `login`, `owners`, `repositories` and `identity`.
+  Json? github, githubError;
+  bool githubReading = false;
+
+  /// With [signIn] the helper of git may open the browser.
+  Future<void> readGitHub({bool signIn = false}) async {
+    if (core == null || githubReading) return;
+    githubReading = true;
+    githubError = null;
+    notifyListeners();
+    try {
+      await core!.call('github.read', {'signIn': signIn});
+    } catch (e) {
+      githubReading = false;
+      githubError = {'reason': errorText(e)};
+      notifyListeners();
+    }
+  }
+
   Future<void> refreshGit() async {
     if (core == null || project == null || closed) return;
     try {
@@ -895,6 +919,8 @@ class Studio extends ChangeNotifier {
   Future<Json> gitRead(String action, Json params) async =>
       await core!.call('git.$action', params);
 
+  static const _online = {'fetch', 'pull', 'push', 'publish', 'link'};
+
   /// A change of the repository. What is unsaved is saved first: git sees only
   /// files. Then everything the window shows is read again.
   Future<bool> gitChange(String action, [Json params = const {}]) async {
@@ -903,7 +929,7 @@ class Studio extends ChangeNotifier {
     await _guard(() async {
       await _saveScenes();
       try {
-        if (const {'fetch', 'pull', 'push'}.contains(action)) {
+        if (_online.contains(action)) {
           await _job('git.$action', params);
         } else {
           await core!.call('git.$action', params);
@@ -921,7 +947,7 @@ class Studio extends ChangeNotifier {
           await _files();
         }
       }
-    }, running: !const {'fetch', 'pull', 'push'}.contains(action));
+    }, running: !_online.contains(action));
     return done;
   }
 
@@ -1745,6 +1771,18 @@ class Studio extends ChangeNotifier {
       } else {
         nick = release = cloud = null;
         cloudConsoles = const [];
+      }
+      notifyListeners();
+      return;
+    }
+    if (kind == 'github') {
+      githubReading = false;
+      if (e['reason'] == null) {
+        github = e;
+        githubError = null;
+      } else {
+        github = null;
+        githubError = e;
       }
       notifyListeners();
       return;

@@ -44,11 +44,11 @@ def clean(text):
     return SECRET.sub("", text)
 
 
-def run(root, *args, data=None, codes=(0,), timeout=60, read=True):
+def run(root, *args, data=None, codes=(0,), timeout=60, read=True, env=None):
     program = platform_io.git()
     if not program:
         raise GitError("Install git first", "none")
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1", GIT_EDITOR="true", LC_ALL="C.UTF-8",
+    env = dict(os.environ, **(env or {}), GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1", GIT_EDITOR="true", LC_ALL="C.UTF-8",
                LANGUAGE="C", GIT_ALLOW_PROTOCOL="file:git:http:https:ssh")
     if read:
         env["GIT_OPTIONAL_LOCKS"] = "0"
@@ -176,10 +176,14 @@ def init(root):
     for name, text in ((".gitignore", IGNORE), (".gitattributes", ATTRIBUTES)):
         if not (root / name).exists():
             (root / name).write_text(text, encoding="utf-8", newline="\n")
+    first(root)
+    return state(root)
+
+
+def first(root):
     if identity(root):
         run(root, "add", "-A", read=False)
         run(root, "commit", "-q", "-m", "First version", read=False)
-    return state(root)
 
 
 def chosen(root, paths):
@@ -483,10 +487,10 @@ def clone(url, folder):
 
 # Merging
 
-def merge(root, name):
+def merge(root, name, unrelated=False):
     """Joins another branch. Scenes are joined by their objects; what is left waits for a person."""
     known = branches(root)
-    if name != "@{upstream}" and name not in known["local"] + known["remote"]:
+    if name != "@{upstream}" and not unrelated and name not in known["local"] + known["remote"]:
         raise GitError("No such branch")
     if busy(root):
         raise GitError("End the merge first")
@@ -494,7 +498,8 @@ def merge(root, name):
         rules = Path(work) / "attributes"
         rules.write_text(SCENES, encoding="utf-8")
         try:
-            run(root, "-c", f"core.attributesFile={rules.as_posix()}", "merge", "-q", "--no-edit", name, timeout=300, read=False)
+            run(root, "-c", f"core.attributesFile={rules.as_posix()}", "merge", "-q", "--no-edit",
+                *(["--allow-unrelated-histories"] if unrelated else []), name, timeout=300, read=False)
         except GitError:
             if busy(root) != "merge":
                 raise

@@ -46,7 +46,7 @@ POLICY = {
     "play.control": READ, "play.state": READ, "play.change": READ, "play.changes": READ, "play.keep": WRITE,
     "asset.inspect": READ, "asset.propose": READ, "asset.preview": READ, "asset.listen": READ, "asset.apply": WRITE,
     "asset.remove": ALWAYS, "asset.reimport": WRITE,
-    "session.start": lambda params, core: params.get("target") == "usb",
+    "session.start": lambda params, core: params.get("target") == "usb" or core.plugged(params.get("pair")),
     "session.input": READ, "session.stop": READ, "logs.list": READ,
     "devices.list": READ, "devices.create": WRITE, "devices.rename": WRITE, "devices.account": WRITE,
     "console.games": READ, "console.install": ALWAYS, "console.remove": ALWAYS,
@@ -60,7 +60,7 @@ POLICY = {
     "git.state": READ, "git.log": READ, "git.show": READ, "git.compare": READ, "git.branches": READ,
     "git.conflict": READ, "git.fetch": WRITE, "git.init": ALWAYS, "git.commit": ALWAYS, "git.discard": ALWAYS,
     "git.restore": ALWAYS, "git.switch": ALWAYS, "git.merge": ALWAYS, "git.abort": ALWAYS, "git.resolve": ALWAYS,
-    "git.pull": ALWAYS, "git.push": ALWAYS,
+    "git.pull": ALWAYS, "git.push": ALWAYS, "git.publish": ALWAYS, "git.link": ALWAYS,
     "sdk.catalog": READ, "sdk.install": WRITE, "sdk.select": WRITE, "sdk.remove": ALWAYS, "sdk.docs": READ,
     "account.state": READ, "release.status": READ, "release.fetch": READ, "release.compare": READ,
     "release.create": ALWAYS, "release.link": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
@@ -88,7 +88,8 @@ PRIVATE = {
     "agent.listen": "belongs to the window", "agent.answer": "belongs to the window",
     "agent.connect": "belongs to the window",
     "git.identity": "the person says who they are",
-    "git.remote": "the person chooses where the game is sent",
+    "git.remote": "git.link does this and checks what is there",
+    "github.read": "lists every repository of the person; git.publish and git.link need only a name or an address",
     "git.clone": "the agent works in the project chosen for it",
 }
 EVENTS = {"running", "finished", "failed", "cancelled", "log", "profile", "release"}

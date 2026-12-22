@@ -16,7 +16,7 @@ import threading
 
 import arclet_sdk as sdk
 from . import object_cache
-from . import assets, components, devices, files, git, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
+from . import assets, components, devices, files, git, github, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
 from .console import SOUND
 from .inspector import Inspector
 from .account import Account, CHIPS
@@ -253,9 +253,24 @@ class Core:
         if self.editor is not None and self.editor.dirty():
             raise ValueError("Save the scenes first")
 
-    def version_online(self, action):
+    def version_online(self, action, **params):
         self.saved_scenes()
-        return self.start("git." + action)
+        if action == "link":
+            self.settled()  # joining may bring files
+        return self.start("git." + action, **params)
+
+    def github(self, signIn=False):
+        """Reads GitHub beside other work. The answer is an event: a person may be signing in for minutes."""
+        def read():
+            try:
+                found = github.read(signIn)
+            except Exception as exc:
+                found = dict(reason=str(exc), code=getattr(exc, "code", None))
+            self.notify(dict(event="github", **found))
+        if type(signIn) is not bool:
+            raise ValueError("Expected whether to sign in")
+        threading.Thread(target=read, daemon=True).start()
+        return {}
 
     def add_file(self, kind, folder="", name="", source=None, object=None):
         root = self.project()
@@ -926,6 +941,10 @@ class Core:
             "git.resolve": lambda path, picks: self.version("resolve", path=path, picks=picks),
             "git.fetch": lambda: self.version_online("fetch"), "git.pull": lambda: self.version_online("pull"),
             "git.push": lambda: self.version_online("push"),
+            "git.publish": lambda name, owner=None, private=True, description="": self.version_online(
+                "publish", name=name, owner=owner, private=private, description=description),
+            "git.link": lambda url, join=False: self.version_online("link", url=url, join=join),
+            "github.read": self.github,
             "git.clone": lambda url, path: self.start("git.clone", url=url, path=path),
             "project.create": self.create, "project.add": self.add_file,
             "project.files": lambda: files.tree(self.project()),

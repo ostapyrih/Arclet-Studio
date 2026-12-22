@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 
-from . import build_info, git, native_session, NativeRequest, object_cache, objects, scenes, simulation, tools
+from . import build_info, git, github, native_session, NativeRequest, object_cache, objects, scenes, simulation, tools
 from .projects import provider, validate
 from .play import Live
 from .devconsole import BoardError
@@ -303,6 +303,10 @@ def perform(params, emit):
     if params["method"] == "tools.install":
         tools.install(params["name"], lambda done, total: emit("progress", done=done, total=total))
         return dict(tool=params["name"])
+    if params["method"] == "git.publish":
+        return github.publish(root, params["name"], params["owner"], params["private"], params["description"])
+    if params["method"] == "git.link":
+        return github.link(root, params["url"], params["join"])
     if params["method"].startswith("git."):
         action = params["method"][4:]
         return git.clone(params["url"], params["path"]) if action == "clone" else getattr(git, action)(root)

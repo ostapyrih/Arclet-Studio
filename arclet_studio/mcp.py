@@ -975,7 +975,7 @@ def sdk_versions(s, action, version=None):
 
 @tool("git.state git.log git.show git.compare git.branches git.conflict", view=choice(
       "status by default: the branch and changed files. diff: what changed in `path`, now or in `commit`. log: commits, of `path` "
-      "if given. show: files of `commit`. conflict: the parts of `path` both sides changed",
+      "if given. show: files of `commit`. conflict: the parts of `path` both sides changed.",
       "status", "diff", "log", "show", "branches", "conflict"),
       path=text("A file of the project"), commit=text("Commit ID"), skip=number("log: how many commits to pass over", minimum=0))
 def git_view(s, view="status", path=None, commit=None, skip=0):
@@ -999,21 +999,30 @@ def git_view(s, view="status", path=None, commit=None, skip=0):
     return found
 
 
-@tool("git.init git.commit git.discard git.restore git.switch git.merge git.abort git.resolve git.fetch git.pull git.push "
+@tool("git.init git.commit git.discard git.restore git.switch git.merge git.abort git.resolve git.fetch git.pull git.push git.publish git.link "
       "editor.open editor.recover editor.save", ["action"], action=choice(
       "The person confirms each but fetch. commit: `paths` with `message`; a merge takes every file. discard: `paths` as in the "
       "last commit, new files are deleted. restore: `path` as in `commit`. switch, new_branch, merge: `name`. resolve: `picks` for "
-      "the parts of `path`. abort: give the merge up. pull joins what is on the server, push sends the commits",
-      "init", "commit", "discard", "restore", "switch", "new_branch", "merge", "resolve", "abort", "fetch", "pull", "push"),
+      "the parts of `path`. abort: give the merge up. pull joins what is on the server, push sends the commits. "
+      "publish makes a new repository on GitHub with the commits: `name`, private unless `public`. link ties the game to the "
+      "repository at `url`; `join` when it has other files to keep",
+      "init", "commit", "discard", "restore", "switch", "new_branch", "merge", "resolve", "abort", "fetch", "pull", "push", "publish", "link"),
       message=text("What changed and why"), paths=dict(type="array", items=dict(type="string"), description="Files from git_view"),
-      path=text("A file of the project"), commit=text("Commit ID"), name=text("Name of a branch"),
+      path=text("A file of the project"), commit=text("Commit ID"), name=text("Name of a branch, or of the repository to publish"),
+      owner=text("publish: an organization; the person by default"), public=flag("publish: everyone can see it"),
+      url=text("link: the address of the repository"), join=flag("link: join a repository with another history"),
       picks=dict(type="array", items=dict(type="string", enum=["mine", "theirs", "both"]),
                  description="One for each part of git_view conflict, in order"))
-def git_change(s, action, message=None, paths=None, path=None, commit=None, name=None, picks=None):
+def git_change(s, action, message=None, paths=None, path=None, commit=None, name=None, picks=None,
+               owner=None, public=False, url=None, join=False):
     """Change the git repository of the game: commits, branches, merging, the server. History is never rewritten."""
     s.save()
     if action in ("fetch", "pull", "push"):
         s.operation("git." + action)
+    elif action == "publish":
+        s.operation("git.publish", name=name, owner=owner, private=not public)
+    elif action == "link":
+        s.operation("git.link", url=url, join=join)
     else:
         given = dict(init={}, abort={}, commit=dict(message=message, paths=paths), discard=dict(paths=paths),
                      restore=dict(path=path, commit=commit), switch=dict(name=name), new_branch=dict(name=name, create=True),

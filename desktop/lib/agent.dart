@@ -18,6 +18,10 @@ Future<bool> askAgent(
 ) async {
   final Json params = question['params'];
   final about =
+      (question['method'] == 'git.publish'
+          ? '${params['owner'] == null ? '' : '${params['owner']}/'}${params['name']} '
+                '(${studio.t(params['private'] == false ? 'ghPublic' : 'ghPrivate')})'
+          : null) ??
       params['source'] ??
       params['message'] ??
       (params['paths'] as List?)?.join(', ') ??
@@ -29,6 +33,8 @@ Future<bool> askAgent(
       params['version'] ??
       params['id'] ??
       params['port'] ??
+      params['pair'] ??
+      params['url'] ??
       '';
   final route = DialogRoute<bool>(
     context: context,
