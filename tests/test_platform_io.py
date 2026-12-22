@@ -6,7 +6,7 @@ import tempfile
 from unittest import TestCase
 
 from arclet_studio import platform_io as io
-from arclet_studio.run import QemuConsole
+from arclet_studio.run import QemuConsole, connection, listener
 
 
 class PlatformIO(TestCase):
@@ -20,22 +20,24 @@ class PlatformIO(TestCase):
             with path.open("a") as again:
                 io.lock_flash(again)
 
-    def test_partial_uart_line_and_eof(self):
-        script = ("import sys; out=sys.stdout.buffer; out.write(b'abc'); out.flush(); "
-                  "sys.stdin.buffer.read(1); out.write(b'def\\n'); out.flush()")
-        with subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, bufsize=0) as proc:
-            try:
-                uart = QemuConsole(proc)
+    def test_uart_keeps_every_byte_and_partial_lines(self):
+        script = ("import socket, sys; link = socket.create_connection(('127.0.0.1', int(sys.argv[1]))); "
+                  "link.sendall(b'abc'); data = link.recv(16, socket.MSG_WAITALL); link.sendall(data.hex().encode() + b'\\n')")
+        sent = bytes(range(16))  # with a carriage return
+        with listener(.2) as server, subprocess.Popen([sys.executable, "-c", script, str(server.getsockname()[1])]) as proc:
+            with connection(server, proc) as link:
+                uart = QemuConsole(link)
                 self.assertEqual(uart.readline(), b"")
-                uart.write(b"x")
+                uart.write(sent)
                 proc.wait(timeout=10)
-                self.assertEqual(uart.readline(), b"abcdef\n")
+                self.assertEqual(uart.readline(), b"abc" + sent.hex().encode() + b"\n")
                 with self.assertRaisesRegex(ValueError, "UART"):
                     uart.readline()
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
+
+    def test_emulator_that_does_not_start(self):
+        with listener(.2) as server, subprocess.Popen([sys.executable, "-c", ""]) as proc:
+            with self.assertRaisesRegex(ValueError, "exited"):
+                connection(server, proc)
 
     def test_child_session_datagram(self):
         script = ("import socket, sys; sock=socket.socket(fileno=int(sys.argv[1])); "

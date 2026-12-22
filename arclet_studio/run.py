@@ -7,6 +7,8 @@ from . import platform_io
 import os
 import queue
 import re
+import select
+import socket
 from pathlib import Path
 from typing import NamedTuple
 import shutil
@@ -72,17 +74,21 @@ def emulator_binary(profile, *, official=False):
 
 
 class QemuConsole:
-    """Line-oriented UART over QEMU stdio; keep partial lines across timeouts."""
-    def __init__(self, process):
-        self.process = process
+    """Line-oriented UART over a loopback socket; keep partial lines across timeouts.
+
+    Not over stdio: there QEMU for Windows drops every carriage return, so a game arrives damaged."""
+    def __init__(self, link):
+        self.link = link
         self.buffer = bytearray()
 
     def readline(self):
         while b"\n" not in self.buffer:
-            pipe = self.process.stdout
-            chunk = platform_io.pipe_read(pipe, 8192, .2)
-            if chunk is None:
+            if not select.select([self.link], [], [], .2)[0]:
                 return b""
+            try:
+                chunk = self.link.recv(8192)
+            except ConnectionError:
+                chunk = b""
             if not chunk:
                 raise ValueError("QEMU closed its UART.")
             self.buffer.extend(chunk)
@@ -91,8 +97,17 @@ class QemuConsole:
         return bytes(line) + b"\n"
 
     def write(self, data):
-        self.process.stdin.write(data)
-        self.process.stdin.flush()
+        self.link.sendall(data)
+
+
+@contextmanager
+def listener(timeout=15):
+    """A loopback port for one connection of an emulator started next."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        server.settimeout(timeout)
+        yield server
 
 
 @contextmanager
@@ -149,7 +164,10 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                         raise ValueError("The filesystem does not fit in emulator flash.")
                     image.seek(offset)
                     image.write(contents)
-        args = [binary, "-M", profile.machine, "-monitor", "none", "-serial", "stdio",
+        uart = stack.enter_context(listener(.2))
+        args = [binary, "-M", profile.machine, "-monitor", "none",
+                "-chardev", f"socket,id=uart,host=127.0.0.1,port={uart.getsockname()[1]},server=off,nodelay=on",
+                "-serial", "chardev:uart",
                  "-nic", "none" if isolated else "user,model=open_eth",
                 "-drive", f"file={flash},if=mtd,format=raw", "-no-reboot"]
         if isolated and icount:
@@ -198,15 +216,14 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 args += ["-chardev", f"socket,id=pcm,fd={audio.fileno()}", "-serial", "chardev:pcm"]
                 fds.append(audio.fileno())
             args += ["-device", f"loader,addr=0x20030000,data={config:#x},data-len=4"]
-        proc = stack.enter_context(subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                    bufsize=0, **platform_io.child_fds(fds)))
+        proc = stack.enter_context(subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                    **platform_io.child_fds(fds)))
         if monitor:
             monitor.close()
         if audio is not None:
             audio.close()
-        conn = QemuConsole(proc)
         try:
-            yield conn, proc
+            yield QemuConsole(stack.enter_context(connection(uart, proc))), proc
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -215,6 +232,23 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
+
+def connection(server, proc, timeout=30):
+    """The emulator's side of a listener, or why it did not come."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            link = server.accept()[0]
+            server.close()  # only this one emulator
+            link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            link.settimeout(None)
+            return link
+        except TimeoutError:
+            if proc.poll() is not None:
+                raise ValueError("QEMU exited before launch.") from None
+            if time.monotonic() > deadline:
+                raise ValueError("The emulator did not start in time.") from None
 
 
 def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):

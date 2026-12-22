@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import socket
 import sys
 import tempfile
 import unittest
@@ -98,6 +99,7 @@ class SignedFactory(unittest.TestCase):
 
     def test_profiles_seed_once_ota_and_fs_survive(self):
         with patch.dict(sys.modules, {"arclet_sdk": type("Sdk", (), {"home": lambda: self.root})}), \
+                patch.object(run, "connection", side_effect=lambda server, proc: socket.socket()), \
                 patch.object(factory, "official_factory", return_value=self.image) as fetch:
             for name in ("breadboard-mono", "h1", "kodeck-v05"):
                 profile = run.SYSTEM_PROFILES[name]
