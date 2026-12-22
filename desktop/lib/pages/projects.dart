@@ -30,6 +30,20 @@ class ProjectsPage extends StatelessWidget {
       title: context.t('projects'),
       actions: [
         OutlinedButton.icon(
+          onPressed: studio.busy
+              ? null
+              : () => showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => Language(
+                    code: studio.prefs.code,
+                    child: CloneGame(studio),
+                  ),
+                ),
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: Text(context.t('clone')),
+        ),
+        OutlinedButton.icon(
           onPressed: () => openProject(studio),
           icon: const Icon(Icons.folder_open_rounded, size: 18),
           label: Text(context.t('openProject')),
@@ -93,6 +107,130 @@ class ProjectsPage extends StatelessWidget {
   }
 }
 
+/// The folder new projects go to: beside the last one.
+String projectsHome(Studio studio) {
+  final recent = studio.prefs.recent;
+  final env = Platform.environment;
+  return recent.isNotEmpty
+      ? Directory(recent.first).parent.path
+      : env['HOME'] ?? env['USERPROFILE'] ?? '';
+}
+
+/// Copies a game from a git server.
+class CloneGame extends StatefulWidget {
+  final Studio studio;
+  const CloneGame(this.studio, {super.key});
+  @override
+  State<CloneGame> createState() => _CloneGameState();
+}
+
+class _CloneGameState extends State<CloneGame> {
+  final url = TextEditingController();
+  late final folder = TextEditingController(text: projectsHome(widget.studio));
+  bool working = false;
+  String? error;
+
+  String get name => url.text
+      .trim()
+      .split(RegExp(r'[/\\:]'))
+      .lastWhere((part) => part.isNotEmpty, orElse: () => '')
+      .replaceFirst(RegExp(r'\.git$'), '');
+
+  Future<void> start() async {
+    if (working || name.isEmpty) return;
+    setState(() {
+      working = true;
+      error = null;
+    });
+    final done = await widget.studio.clone(
+      url.text.trim(),
+      '${folder.text.trim()}${Platform.pathSeparator}$name',
+    );
+    if (!mounted) return;
+    if (done) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        working = false;
+        error = widget.studio.lastError;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    url.dispose();
+    folder.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(context.t('clone')),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: url,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => start(),
+            decoration: InputDecoration(
+              labelText: context.t('gitUrl'),
+              hintText: 'https://github.com/…',
+              helperText: context.t('gitSignIn'),
+              helperMaxLines: 3,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: folder,
+            decoration: InputDecoration(
+              labelText: context.t('folder'),
+              suffixIcon: IconButton(
+                tooltip: context.t('choose'),
+                icon: const Icon(Icons.folder_open_rounded, size: 18),
+                onPressed: () async {
+                  final chosen = await getDirectoryPath();
+                  if (chosen != null && mounted) folder.text = chosen;
+                },
+              ),
+            ),
+          ),
+          if (working)
+            const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: LinearProgressIndicator(),
+            ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                error!,
+                style: context.small.copyWith(color: context.c.rose),
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: working
+            ? () => widget.studio.cancelJob()
+            : () => Navigator.pop(context),
+        child: Text(context.t('cancel')),
+      ),
+      FilledButton(
+        onPressed: working || name.isEmpty ? null : start,
+        child: Text(context.t('gitClone')),
+      ),
+    ],
+  );
+}
+
 class NewGame extends StatefulWidget {
   final Studio studio;
   const NewGame(this.studio, {super.key});
@@ -102,20 +240,11 @@ class NewGame extends StatefulWidget {
 
 class _NewGameState extends State<NewGame> {
   final id = TextEditingController(), title = TextEditingController();
-  late final folder = TextEditingController(text: home);
+  late final folder = TextEditingController(text: projectsHome(widget.studio));
   String? sdk, error;
-  bool working = false;
+  bool working = false, repository = true;
   String template = '2d';
   final displays = {'color', 'mono'};
-
-  /// The folder of the last project is where the next one usually goes.
-  String get home {
-    final recent = widget.studio.prefs.recent;
-    final env = Platform.environment;
-    return recent.isNotEmpty
-        ? Directory(recent.first).parent.path
-        : env['HOME'] ?? env['USERPROFILE'] ?? '';
-  }
 
   List<String> get ready => [
     for (final row in widget.studio.catalog)
@@ -142,6 +271,7 @@ class _NewGameState extends State<NewGame> {
       chosen,
       template: template,
       display: [...displays],
+      repository: repository,
     );
     if (!mounted) return;
     if (done) {
@@ -273,7 +403,14 @@ class _NewGameState extends State<NewGame> {
                   ),
               ],
             ),
-            const SizedBox(height: 10),
+            CheckboxListTile(
+              value: repository,
+              onChanged: (on) => setState(() => repository = on!),
+              title: Text(context.t('gitNew'), style: context.small),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
             if (ready.isEmpty)
               Text(
                 context.t('needSdk'),

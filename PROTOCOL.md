@@ -679,6 +679,27 @@ The scene draft does not change until `play.keep`. Pass `player` in a paired ses
 
 The event `play` reports each `action`, also when an agent made it.
 
+## Git
+
+Core runs the `git` program of the computer in the project folder. It never sees a password: git asks its credential
+helper or SSH, and a question in a terminal is refused. A game may be a folder of a larger repository; then only its files are shown
+and changed. History is never rewritten and nothing is pushed by force.
+
+| Method | Meaning |
+| --- | --- |
+| `git.state` | `installed`, `repository`, `branch`, `upstream`, `ahead`, `behind`, `remote`, `identity`, `busy` (an unfinished merge or other operation), `files` with `path`, `status` (`changed`, `added`, `deleted`, `renamed`, `conflict`) and `old`; `outside` counts changes beyond the game |
+| `git.log`, `git.show` | Commits, 50 at a time after `skip`, of one `path` if given; the files and message of a `commit` |
+| `git.compare` | One `path` since the last commit or in `commit`: `rows` of text, `images` before and after, and for JSON `changes` by object and field |
+| `git.branches`, `git.switch`, `git.merge`, `git.abort` | Local and remote names; go to `name` (`create` makes it); join `name`; give the merge up |
+| `git.conflict`, `git.resolve` | `parts` both sides changed, each with `where`, `mine`, `theirs`; `picks` answers them in order with `mine`, `theirs` or, when `both` is true, `both` |
+| `git.init`, `git.identity`, `git.remote` | Start a repository with `.gitignore`, `.gitattributes` and the first commit; the author's `name` and `email` for this repository; its server `url` |
+| `git.commit`, `git.discard`, `git.restore` | Commit only `paths` with `message` (a merge takes every file); return `paths` to the last commit; return one `path` to a `commit` |
+| `git.fetch`, `git.pull`, `git.push`, `git.clone` | Operations with events. A failure has a `code`: `missing` (no access), `behind`, `offline`, `overwrite`, `host`, `identity`, `upstream` |
+
+Methods that change files refuse unsaved scenes and a running build. Scenes, prefabs, `studio.json` and `assets.json` are never joined by
+lines, which can silently give one object the values of another. Core joins them by IDs: different objects, components
+and fields, and cells of a tile layer, come together; only the same field changed on both sides is a conflict.
+
 ## Agents (MCP)
 
 `arclet-studio mcp [folder]` (also `arclet mcp`) is a Model Context Protocol server

@@ -333,9 +333,21 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  int? _running;
+
+  /// Stops the clone or another operation someone waits for.
+  Future<void> cancelJob() async {
+    try {
+      await core!.call('operation.cancel', {'operation': _running});
+    } catch (_) {
+      // It ended by itself.
+    }
+  }
+
   /// Runs an asynchronous Core operation to its terminal event.
   Future<Json> _job(String method, Json params) async {
     final int id = (await core!.call(method, params))['operation'];
+    _running = id;
     final early = _ended.remove(id);
     final result = early ?? await (_waiting[id] = Completer<Json>()).future;
     if (result['event'] != 'finished') {
@@ -347,6 +359,8 @@ class Studio extends ChangeNotifier {
   /// Why an operation failed, in the person's language when Core gave a code.
   String? _why(Json e) => strings.containsKey('board.${e['code']}')
       ? t('board.${e['code']}')
+      : strings.containsKey('git.${e['code']}')
+      ? t('git.${e['code']}')
       : e['reason'];
 
   // Project and SDK
@@ -414,7 +428,8 @@ class Studio extends ChangeNotifier {
     _stale = Timer(const Duration(milliseconds: 120), () async {
       if (closed || core == null || project == null) return;
       try {
-        if (part == 'sdk') {
+        if (part == 'git') await _readGit();
+        if (part == 'sdk' || part == 'git') {
           await refreshSdk();
           project = await core!.call('project.open', {'path': path});
         }
@@ -449,6 +464,7 @@ class Studio extends ChangeNotifier {
     String sdk, {
     String template = 'code',
     List<String> display = const ['color', 'mono'],
+    bool repository = false,
   }) async {
     String? made;
     await _guard(() async {
@@ -458,6 +474,7 @@ class Studio extends ChangeNotifier {
         'sdk': sdk,
         'template': template,
         'display': display,
+        'repository': repository,
       });
       made = result['path'];
     });
@@ -726,6 +743,98 @@ class Studio extends ChangeNotifier {
     } catch (e) {
       return errorText(e);
     }
+  }
+
+  // Git
+
+  /// The repository as git.state gives it; null until it was read.
+  Json? git;
+  String? get remoteUrl => (git?['remote'] as Map?)?['url'];
+  List<Json> commits = const [];
+  bool moreCommits = false;
+  Json branches = const {};
+
+  Future<void> _readGit() async {
+    final Json state = await core!.call('git.state');
+    git = state;
+    if (state['repository'] == true) {
+      final Json log = await core!.call('git.log');
+      commits = List<Json>.from(log['commits']);
+      moreCommits = log['more'];
+      branches = await core!.call('git.branches');
+    } else {
+      commits = const [];
+      branches = const {};
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshGit() async {
+    if (core == null || project == null || closed) return;
+    try {
+      await _readGit();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<void> olderCommits() async {
+    try {
+      final Json log = await core!.call('git.log', {'skip': commits.length});
+      commits = [...commits, ...List<Json>.from(log['commits'])];
+      moreCommits = log['more'];
+      notifyListeners();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<Json> gitRead(String action, Json params) async =>
+      await core!.call('git.$action', params);
+
+  /// A change of the repository. What is unsaved is saved first: git sees only
+  /// files. Then everything the window shows is read again.
+  Future<bool> gitChange(String action, [Json params = const {}]) async {
+    var done = false;
+    lastError = null;
+    await _guard(() async {
+      await _saveScenes();
+      try {
+        if (const {'fetch', 'pull', 'push'}.contains(action)) {
+          await _job('git.$action', params);
+        } else {
+          await core!.call('git.$action', params);
+        }
+        done = true;
+      } finally {
+        if (!closed && core != null) {
+          await _readGit();
+          if (File('$path/game.json').existsSync()) {
+            final Json now = await core!.call('project.open', {'path': path});
+            project = now;
+            features = now['features'];
+          }
+          outdated = live;
+          await _files();
+        }
+      }
+    }, running: !const {'fetch', 'pull', 'push'}.contains(action));
+    return done;
+  }
+
+  /// Copies a repository to this computer and opens the game in it.
+  Future<bool> clone(String url, String folder) async {
+    var done = false;
+    lastError = null;
+    await _guard(() async {
+      await _job('git.clone', {'url': url, 'path': folder});
+      if (!File('$folder/game.json').existsSync()) {
+        throw StateError(t('cloneNoGame', [folder]));
+      }
+      done = true;
+    });
+    if (done) await edit(folder);
+    return done;
   }
 
   // Windows

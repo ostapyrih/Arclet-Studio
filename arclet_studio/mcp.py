@@ -886,6 +886,57 @@ def sdk_versions(s, action, version=None):
     return dict(removed=version)
 
 
+# Git
+
+@tool("git.state git.log git.show git.compare git.branches git.conflict", view=choice(
+      "status by default: the branch and changed files. diff: what changed in `path`, now or in `commit`. log: commits, of `path` "
+      "if given. show: files of `commit`. conflict: the parts of `path` both sides changed",
+      "status", "diff", "log", "show", "branches", "conflict"),
+      path=text("A file of the project"), commit=text("Commit ID"), skip=number("log: how many commits to pass over", minimum=0))
+def git_view(s, view="status", path=None, commit=None, skip=0):
+    """The git repository of the game. Changes of scenes come by objects and fields. Unsaved edits are not in it: save first."""
+    if view in ("diff", "conflict") and path is None or view == "show" and commit is None:
+        raise Failure("Give `path`" if view != "show" else "Give `commit`")
+    if view == "status":
+        return s.call("git.state")
+    if view == "log":
+        return s.call("git.log", path=path, skip=skip)
+    if view == "show":
+        return s.call("git.show", commit=commit)
+    if view != "diff":
+        return s.call("git.branches") if view == "branches" else s.call("git.conflict", path=path)
+    found = s.call("git.compare", path=path, commit=commit)
+    if found["kind"] == "image":
+        return [{"type": "image", "data": data, "mimeType": "image/png"} for data in found["images"] if data]
+    if found["kind"] == "text":
+        rows = found.pop("rows")
+        found["diff"] = "\n".join("..." if r[0] == "~" else f"{r[0]}{r[2] or r[1]}: {r[3]}" for r in rows[:1000])
+    return found
+
+
+@tool("git.init git.commit git.discard git.restore git.switch git.merge git.abort git.resolve git.fetch git.pull git.push "
+      "editor.open editor.recover editor.save", ["action"], action=choice(
+      "The person confirms each but fetch. commit: `paths` with `message`; a merge takes every file. discard: `paths` as in the "
+      "last commit, new files are deleted. restore: `path` as in `commit`. switch, new_branch, merge: `name`. resolve: `picks` for "
+      "the parts of `path`. abort: give the merge up. pull joins what is on the server, push sends the commits",
+      "init", "commit", "discard", "restore", "switch", "new_branch", "merge", "resolve", "abort", "fetch", "pull", "push"),
+      message=text("What changed and why"), paths=dict(type="array", items=dict(type="string"), description="Files from git_view"),
+      path=text("A file of the project"), commit=text("Commit ID"), name=text("Name of a branch"),
+      picks=dict(type="array", items=dict(type="string", enum=["mine", "theirs", "both"]),
+                 description="One for each part of git_view conflict, in order"))
+def git_change(s, action, message=None, paths=None, path=None, commit=None, name=None, picks=None):
+    """Change the git repository of the game: commits, branches, merging, the server. History is never rewritten."""
+    s.save()
+    if action in ("fetch", "pull", "push"):
+        s.operation("git." + action)
+    else:
+        given = dict(init={}, abort={}, commit=dict(message=message, paths=paths), discard=dict(paths=paths),
+                     restore=dict(path=path, commit=commit), switch=dict(name=name), new_branch=dict(name=name, create=True),
+                     merge=dict(name=name), resolve=dict(path=path, picks=picks))[action]
+        s.call("git." + dict(new_branch="switch").get(action, action), **given)
+    return s.call("git.state")
+
+
 @tool("sdk.docs", guide=text("Name of a guide; without it, their list"))
 def sdk_docs(s, guide=None):
     """The guides of the SDK version this game uses: scenes, 2d, 3d, api, assets, game-ui, simulator and others."""

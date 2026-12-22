@@ -55,6 +55,10 @@ POLICY = {
     "performance.read": READ,
     "profile.start": READ, "profile.list": READ, "profile.read": READ, "profile.pause": READ, "profile.resume": READ,
     "profile.stop": READ, "profile.compare": READ,
+    "git.state": READ, "git.log": READ, "git.show": READ, "git.compare": READ, "git.branches": READ,
+    "git.conflict": READ, "git.fetch": WRITE, "git.init": ALWAYS, "git.commit": ALWAYS, "git.discard": ALWAYS,
+    "git.restore": ALWAYS, "git.switch": ALWAYS, "git.merge": ALWAYS, "git.abort": ALWAYS, "git.resolve": ALWAYS,
+    "git.pull": ALWAYS, "git.push": ALWAYS,
     "sdk.catalog": READ, "sdk.install": WRITE, "sdk.select": WRITE, "sdk.remove": ALWAYS, "sdk.docs": READ,
     "account.state": READ, "release.status": READ, "release.fetch": READ, "release.compare": READ,
     "release.create": ALWAYS, "release.link": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
@@ -80,6 +84,9 @@ PRIVATE = {
     "sdk.list": "sdk.catalog has the same data",
     "agent.listen": "belongs to the window", "agent.answer": "belongs to the window",
     "agent.connect": "belongs to the window",
+    "git.identity": "the person says who they are",
+    "git.remote": "the person chooses where the game is sent",
+    "git.clone": "the agent works in the project chosen for it",
 }
 EVENTS = {"running", "finished", "failed", "cancelled", "log", "profile", "release"}
 
@@ -238,7 +245,8 @@ class Agents:
             number = self.number
             question = self.questions[number] = dict(done=threading.Event(), allow=False)
         self.core.notify(dict(event="confirm", question=number, agent=client.name, method=method,
-                              params={k: v for k, v in params.items() if isinstance(v, (str, int, bool))}))
+                              params={k: v for k, v in params.items() if isinstance(v, (str, int, bool))
+                                      or isinstance(v, list) and all(isinstance(i, str) for i in v)}))
         answered = question["done"].wait(ANSWER)
         del self.questions[number]
         if not question["allow"]:

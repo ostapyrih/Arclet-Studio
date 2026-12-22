@@ -1,0 +1,163 @@
+import 'package:arclet_studio_ui/main.dart';
+import 'package:arclet_studio_ui/pages/git.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'studio_test.dart' show NoCore, fake;
+
+class GitCore extends NoCore {
+  Map<String, dynamic> state;
+  final Map<String, dynamic> answers;
+  GitCore(this.state, [this.answers = const {}]);
+  @override
+  Future<Map<String, dynamic>> call(String method, [Object? params]) async {
+    sent.add((method, params));
+    return switch (method) {
+      'git.state' => state,
+      'git.log' => {'commits': [], 'more': false},
+      'git.branches' => {
+        'local': ['main', 'side'],
+        'remote': [],
+      },
+      _ => answers[method] ?? {},
+    };
+  }
+}
+
+Map<String, dynamic> repository(
+  List<Map<String, dynamic>> files, {
+  String? busy,
+}) => {
+  'installed': true,
+  'repository': true,
+  'branch': 'main',
+  'upstream': null,
+  'ahead': 0,
+  'behind': 0,
+  'commits': true,
+  'files': files,
+  'outside': 0,
+  'busy': busy,
+  'identity': {'name': 'A', 'email': 'a@example.com'},
+  'remote': null,
+};
+
+void main() {
+  Future<GitCore> show(WidgetTester tester, GitCore core, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game'}
+      ..features = {'scenes': true}
+      ..prefs.page = 'git'
+      ..core = core;
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pumpAndSettle();
+    expect(find.byType(GitPage), findsOneWidget);
+    return core;
+  }
+
+  testWidgets('only chosen files are committed', (tester) async {
+    final core = await show(
+      tester,
+      GitCore(
+        repository([
+          {'path': 'scenes/main.scene.json', 'status': 'changed'},
+          {'path': 'a.cpp', 'status': 'added'},
+        ]),
+        {
+          'git.compare': {
+            'path': 'scenes/main.scene.json',
+            'kind': 'text',
+            'sizes': [1, 1],
+            'rows': [
+              ['+', null, 1, 'line'],
+            ],
+            'changes': [
+              {
+                'where': ['Hero', 'Position2D', 'x'],
+                'change': 'changed',
+                'before': '1',
+                'after': '7',
+              },
+            ],
+          },
+        },
+      ),
+      const Size(1100, 760),
+    );
+    await tester.tap(find.textContaining('main.scene.json'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Hero › Position2D › x'), findsOneWidget);
+    await tester.tap(find.text('By lines'));
+    await tester.pump();
+    expect(find.text('line'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.enterText(find.byType(TextField), 'Hero moves');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Commit'));
+    await tester.pumpAndSettle();
+    final sent = core.sent.firstWhere((c) => c.$1 == 'git.commit').$2;
+    expect(sent, {
+      'message': 'Hero moves',
+      'paths': ['scenes/main.scene.json'],
+    });
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a conflict needs an answer for every part', (tester) async {
+    final core = await show(
+      tester,
+      GitCore(
+        repository([
+          {'path': 'main.scene.json', 'status': 'conflict'},
+        ], busy: 'merge'),
+        {
+          'git.conflict': {
+            'path': 'main.scene.json',
+            'parts': [
+              {
+                'where': ['Hero', 'x'],
+                'mine': '7',
+                'theirs': '8',
+                'both': false,
+              },
+            ],
+          },
+        },
+      ),
+      const Size(760, 560),
+    );
+    await tester.tap(find.textContaining('main.scene.json'));
+    await tester.pumpAndSettle();
+    // The low window showed no overflow; the rest needs the whole answer.
+    tester.view.physicalSize = const Size(1100, 760);
+    await tester.pumpAndSettle();
+    final done = find.widgetWithText(FilledButton, 'Done');
+    expect(tester.widget<FilledButton>(done).onPressed, isNull);
+    await tester.tap(find.text('Theirs'));
+    await tester.pump();
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(core.sent.firstWhere((c) => c.$1 == 'git.resolve').$2, {
+      'path': 'main.scene.json',
+      'picks': ['theirs'],
+    });
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a game without history offers one', (tester) async {
+    final core = await show(
+      tester,
+      GitCore({'installed': true, 'repository': false}),
+      const Size(760, 560),
+    );
+    await tester.tap(find.text('Start the history'));
+    await tester.pumpAndSettle();
+    expect(core.sent.map((c) => c.$1), contains('git.init'));
+    await tester.pumpWidget(const SizedBox());
+  });
+}

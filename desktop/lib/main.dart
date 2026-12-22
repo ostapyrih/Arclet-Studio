@@ -10,6 +10,7 @@ import 'agent.dart';
 import 'pages/account.dart';
 import 'pages/devices.dart';
 import 'pages/files.dart';
+import 'pages/git.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
 import 'pages/scene.dart';
@@ -127,6 +128,7 @@ const editorPages = {
   'game': Icons.videogame_asset_outlined,
   'devices': Icons.devices_other_outlined,
   'services': Icons.cloud_queue_rounded,
+  'git': Icons.commit_rounded,
   'store': Icons.storefront_outlined,
   'project': Icons.tune_rounded,
 };
@@ -229,6 +231,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       prefs.reload();
       studio.refreshFiles();
+      if (page == 'git') studio.refreshGit();
       studio.noticeAccount();
     } else {
       studio.send(0);
@@ -623,6 +626,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           shown: studio.manager ? null : () => go('game'),
         ),
         'services' => ServicesPage(studio),
+        'git' => GitPage(studio),
         'project' => ProjectPage(studio),
         'store' => StorePage(studio),
         'account' => AccountPage(studio),

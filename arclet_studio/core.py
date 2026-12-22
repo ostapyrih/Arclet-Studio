@@ -14,7 +14,7 @@ import threading
 
 import arclet_sdk as sdk
 from . import object_cache
-from . import assets, components, devices, files, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
+from . import assets, components, devices, files, git, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
@@ -218,9 +218,29 @@ class Core:
         self.root = root
         return dict(result, features=self.features(root))
 
-    def create(self, path, title=None, sdk=None, template="code", display=None):
+    def create(self, path, title=None, sdk=None, template="code", display=None, repository=False):
         self.idle()
-        return self.open(projects.create(path, title, sdk, template, display))
+        root = projects.create(path, title, sdk, template, display)
+        if repository is True:
+            git.init(root)
+        return self.open(root)
+
+    def version(self, action, **params):
+        """A change of the repository. It may replace files of the game, so nothing may be unsaved or build."""
+        root = self.project()
+        self.settled()
+        self.saved_scenes()
+        result = getattr(git, action)(root, **params)
+        self.editor = None
+        return result
+
+    def saved_scenes(self):
+        if self.editor is not None and self.editor.dirty():
+            raise ValueError("Save the scenes first")
+
+    def version_online(self, action):
+        self.saved_scenes()
+        return self.start("git." + action)
 
     def add_file(self, kind, folder="", name="", source=None, object=None):
         root = self.project()
@@ -375,7 +395,7 @@ class Core:
 
     def start(self, method, **params):
         self.idle()
-        free = method in ("sdk.install", "tools.install", "console.games", "console.remove") or params.get("target") == "qemu" and not params["package"]
+        free = method in ("sdk.install", "tools.install", "git.clone", "console.games", "console.remove") or params.get("target") == "qemu" and not params["package"]
         root = Path.cwd() if free and not self.root else self.project()
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
@@ -800,6 +820,24 @@ class Core:
             "listing.image": self.listing_image, "listing.capture": self.capture,
             "project.bundle": lambda: projects.bundle(self.project()),
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
+            "git.state": lambda: git.state(self.project()), "git.log": lambda **p: git.log(self.project(), **p),
+            "git.show": lambda commit: git.show(self.project(), commit),
+            "git.compare": lambda path, commit=None, old=None: git.compare(self.project(), path, commit, old),
+            "git.branches": lambda: git.branches(self.project()),
+            "git.conflict": lambda path: git.conflict(self.project(), path),
+            "git.init": lambda: self.version("init"),
+            "git.identity": lambda name, email: git.identity(self.project(), name, email),
+            "git.remote": lambda url: git.remote(self.project(), url),
+            "git.commit": lambda message, paths=None: self.version("commit", message=message, paths=paths),
+            "git.discard": lambda paths: self.version("discard", paths=paths),
+            "git.restore": lambda path, commit: self.version("restore", path=path, commit=commit),
+            "git.switch": lambda name, create=False: self.version("switch", name=name, create=create),
+            "git.merge": lambda name: self.version("merge", name=name),
+            "git.abort": lambda: self.version("abort"),
+            "git.resolve": lambda path, picks: self.version("resolve", path=path, picks=picks),
+            "git.fetch": lambda: self.version_online("fetch"), "git.pull": lambda: self.version_online("pull"),
+            "git.push": lambda: self.version_online("push"),
+            "git.clone": lambda url, path: self.start("git.clone", url=url, path=path),
             "project.create": self.create, "project.add": self.add_file,
             "project.files": lambda: files.tree(self.project()),
             "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,

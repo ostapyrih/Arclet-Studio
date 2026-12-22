@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from . import build_info, native_session, NativeRequest, object_cache, objects, simulation, tools
+from . import build_info, git, native_session, NativeRequest, object_cache, objects, simulation, tools
 from .projects import provider, validate
 from .play import Live
 from .devconsole import BoardError
@@ -247,6 +247,9 @@ def perform(params, emit):
     if params["method"] == "tools.install":
         tools.install(params["name"], lambda done, total: emit("progress", done=done, total=total))
         return dict(tool=params["name"])
+    if params["method"].startswith("git."):
+        action = params["method"][4:]
+        return git.clone(params["url"], params["path"]) if action == "clone" else getattr(git, action)(root)
     if params["method"].startswith("console."):
         from . import board
         with board.connect(params["port"]) as console:
@@ -332,7 +335,7 @@ def main():
     except subprocess.CalledProcessError as exc:
         emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.",
              output=compiler_errors(exc.output), problems=problems(params["root"], exc.output))
-    except BoardError as exc:
+    except (BoardError, git.GitError) as exc:
         emit("failed", reason=str(exc), code=exc.code)
     except DevelopmentError as exc:
         emit("failed", reason=str(exc))

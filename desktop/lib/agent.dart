@@ -19,6 +19,10 @@ Future<bool> askAgent(
   final Json params = question['params'];
   final about =
       params['source'] ??
+      params['message'] ??
+      (params['paths'] as List?)?.join(', ') ??
+      params['path'] ??
+      (question['method'] == 'git.push' ? studio.remoteUrl : null) ??
       (params['name'] is String && question['method'].startsWith('tools.')
           ? studio.t('tool.${params['name']}')
           : params['name']) ??
