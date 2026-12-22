@@ -118,6 +118,6 @@ void main() {
     expect(studio.t('board.mode_off'), contains('five times'));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
-    studio.dispose();
+    await studio.shutdown();
   });
 }
