@@ -31,7 +31,8 @@ class ServicesTest(unittest.TestCase):
         rows = {r["service"]: r for r in self.read()["services"]}
         self.assertEqual([n for n in rows if rows[n]["declared"]], ["database", "storage", "achievements"])
         self.assertIn("Development", rows["database"]["environments"])
-        self.assertNotIn("Development", rows["runtime"]["environments"])
+        self.assertIn("Development", rows["runtime"]["environments"])
+        self.assertNotIn("Development", rows["achievements"]["environments"])
         self.meta(server=["server.cpp"], sessions=dict(wasm=True, max_players=2, relay=True))
         rows = {r["service"]: r["declared"] for r in self.read()["services"]}
         self.assertEqual([n for n in rows if rows[n]], ["matchmaking", "runtime"])

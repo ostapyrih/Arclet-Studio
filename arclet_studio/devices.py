@@ -94,7 +94,7 @@ def listed():
         kind = HARDWARE[data["hardware"]]
         rows.append(dict(id=ident, name=data["name"], hardware=data["hardware"], title=kind.title,
                          display=kind.display, width=kind.width, height=kind.height, audio=kind.audio,
-                         running=running(ident), system=data.get("system")))
+                         running=running(ident), system=data.get("system"), account=data.get("account", "test")))
     return sorted(rows, key=lambda row: (row["name"].casefold(), row["id"]))
 
 
@@ -116,6 +116,13 @@ def create(hardware, name=None):
 
 def rename(ident, name):
     write(folder(ident), dict(read(ident), name=title(name)))
+
+
+def account(ident, value):
+    """Who plays in Development: `test` for Player 1 and 2, `own` for the Arclet ID signed in on the console."""
+    if value not in ("test", "own"):
+        raise ValueError("Expected test or own")
+    write(folder(ident), dict(read(ident), account=value))
 
 
 def reset(ident):

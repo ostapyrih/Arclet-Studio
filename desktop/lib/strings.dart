@@ -911,6 +911,10 @@ const strings = <String, (String, String)>{
     'Delete all local saves and test data of this game.',
     'Видалити всі локальні збереження й тестові дані цієї гри.',
   ),
+  'ask.players.reset': (
+    'Delete what Player 1 and Player 2 saved on Arclet Network, in every game of yours.',
+    'Видалити все, що Player 1 і Player 2 зберегли на Arclet Network, у всіх твоїх іграх.',
+  ),
   'ask.sdk.remove': (
     'Delete SDK {0} from this computer.',
     'Видалити SDK {0} з цього комп’ютера.',
@@ -1038,6 +1042,20 @@ const strings = <String, (String, String)>{
   'turnOff': ('Turn off', 'Вимкнути'),
   'chosen': ('Runs here', 'Запуск тут'),
   'runHere': ('Run games here', 'Запускати ігри тут'),
+  'playsTest': ('test player', 'тестовий гравець'),
+  'playsOwn': ('own Arclet ID', 'власний Arclet ID'),
+  'useOwn': ('Play with an Arclet ID', 'Грати з Arclet ID'),
+  'useTest': ('Play as a test player', 'Грати тестовим гравцем'),
+  'resetPlayers': ('Reset test players', 'Скинути тестових гравців'),
+  'resetPlayersTitle': (
+    'Reset Player 1 and Player 2?',
+    'Скинути Player 1 і Player 2?',
+  ),
+  'resetPlayersText': (
+    'Everything they saved on Arclet Network in all your games is deleted.',
+    'Усе, що вони зберегли на Arclet Network у всіх твоїх іграх, видалиться.',
+  ),
+  'playersReset': ('Test players are new again', 'Тестові гравці знову нові'),
   'isRunning': ('Running', 'Працює'),
   'neverStarted': ('Not started yet', 'Ще не вмикалась'),
   'withSound': ('sound', 'звук'),
@@ -1156,8 +1174,8 @@ const strings = <String, (String, String)>{
     'Development працює на віртуальній консолі або на Breadboard Mono по USB. Вибери її біля «Запустити».',
   ),
   'developmentAbout': (
-    'Run takes the build of this version from the server and starts it on the chosen virtual console, or on Breadboard Mono by USB. Sign in to Arclet ID on that console: the game uses its real test data on Arclet Network.',
-    '«Запустити» бере із сервера збірку цієї версії й запускає її на вибраній віртуальній консолі або на Breadboard Mono по USB. Увійди на цій консолі в Arclet ID: гра працює зі справжніми тестовими даними на Arclet Network.',
+    'Run takes the build of this version from the server and starts it on the chosen virtual console, or on Breadboard Mono by USB. A virtual console plays as Player 1, and the second one as Player 2: no accounts to register. A console on USB uses the Arclet ID signed in on it.',
+    '«Запустити» бере із сервера збірку цієї версії й запускає її на вибраній віртуальній консолі або на Breadboard Mono по USB. Віртуальна консоль грає як Player 1, друга як Player 2, акаунти реєструвати не треба. Консоль на USB грає з тим Arclet ID, який увійшов на ній.',
   ),
   'developmentChanged': (
     'The game has changed since this version was uploaded. The console runs the uploaded one.',

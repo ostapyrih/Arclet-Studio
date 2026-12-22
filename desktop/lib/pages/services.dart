@@ -116,7 +116,23 @@ class _ServicesPageState extends State<ServicesPage> {
                 },
           child: Text(context.t('resetData')),
         ),
-      ],
+      ] else
+        OutlinedButton(
+          onPressed: !free
+              ? null
+              : () async {
+                  if (await confirm(
+                    context,
+                    title: studio.t('resetPlayersTitle'),
+                    text: studio.t('resetPlayersText'),
+                    action: studio.t('resetPlayers'),
+                    cancel: studio.t('cancel'),
+                  )) {
+                    await studio.resetPlayers();
+                  }
+                },
+          child: Text(context.t('resetPlayers')),
+        ),
     ];
   }
 

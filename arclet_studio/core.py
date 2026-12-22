@@ -413,6 +413,10 @@ class Core:
             self.inspector.finish(ident, code, achievement=state)
             return dict(code=code, **state)
 
+    def reset_players(self):
+        self.idle()
+        return self.account.reset_players()
+
     def reset(self):
         self.local()
         self.idle()
@@ -700,6 +704,10 @@ class Core:
         devices.rename(id, name)
         self.notify(dict(event="devices"))
 
+    def device_account(self, id, account):
+        devices.account(id, account)
+        self.notify(dict(event="devices"))
+
     def device_reset(self, id):
         devices.reset(id)
         self.notify(dict(event="devices"))
@@ -921,7 +929,7 @@ class Core:
             "cache.clear": lambda: objects.clear(object_cache()), "tools.install": self.install_tool, "tools.remove": self.remove_tool,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": self.device_list,
-            "devices.create": self.created, "devices.rename": self.renamed,
+            "devices.create": self.created, "devices.rename": self.renamed, "devices.account": self.device_account,
             "console.games": lambda port: self.on_board("games", port),
             "console.install": self.board_install,
             "console.remove": lambda port, id: self.on_board("remove", port, id=id),
@@ -935,7 +943,7 @@ class Core:
             "achievements.connection": lambda online: self.achievement_state("connection", online),
             "achievements.sync": lambda: self.achievement_state("sync"),
             "database.request": self.database_request, "storage.request": self.storage_request,
-            "data.reset": self.reset, "logs.list": self.log_list,
+            "data.reset": self.reset, "players.reset": self.reset_players, "logs.list": self.log_list,
         }
 
     def info(self):

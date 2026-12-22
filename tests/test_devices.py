@@ -35,6 +35,11 @@ class DevicesTest(Home):
         self.assertTrue(two["audio"] and two["display"] == "color" and two["system"] is None)
         devices.rename(one["id"], "Моя")
         devices.booted(one["id"], "0.2.21")
+        self.assertEqual(one["account"], "test")
+        devices.account(one["id"], "own")
+        self.assertEqual(devices.read(one["id"])["account"], "own")
+        with self.assertRaises(ValueError):
+            devices.account(one["id"], "me")
         row = next(r for r in devices.listed() if r["id"] == one["id"])
         self.assertEqual((row["name"], row["system"], row["running"]), ("Моя", "0.2.21", False))
         flash = devices.folder(one["id"]) / devices.FLASH

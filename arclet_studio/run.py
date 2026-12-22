@@ -343,9 +343,10 @@ def send(conn, proc, package, on_log=None, progress=None):
             progress(offset, len(package))
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None):
-    supported = False
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None, said=()):
+    """`said` is what the console wrote before `ready`, when the caller has read that already."""
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
+    supported = capability in said
 
     def greeting(line):
         nonlocal supported

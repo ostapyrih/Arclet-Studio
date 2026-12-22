@@ -1,10 +1,13 @@
 from contextlib import nullcontext
 import hashlib
+import io
 from pathlib import Path
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch, Mock
+from urllib.error import HTTPError
 
+from arclet_studio import players
 from arclet_studio.core import Core
 from arclet_studio.run import deploy, DevelopmentError, development_header
 from arclet_studio.worker import native
@@ -43,6 +46,50 @@ class Development(TestCase):
         with self.assertRaises(DevelopmentError):
             deploy(conn, None, b"abc", development=(b"Z3", b"verified-files game "))
         conn.write.assert_not_called()
+
+    def test_capabilities_said_before_ready_count(self):
+        conn = Mock()
+        conn.readline.side_effect = [b"[studio] send 0 3", b"[studio] verified game 0"]
+        self.assertEqual(deploy(conn, None, b"abc", development=(b"V3", b"verified game "),
+                                ready=b"ready studio-s3", said={"[dev] database-v1"}), (b"", 1))
+
+    def test_player_signs_in_without_leaving_a_trace(self):
+        key, token, lines = b"ab" * 32, "cd" * 32, []
+        conn = Mock()
+        conn.readline.side_effect = [b"[net] x", b"[studio] player 1 " + key, b"[studio] player ready"]
+        with patch("arclet_studio.players.request", return_value=dict(token=token, nick="Player2_0a0b0c0d")) as ask:
+            players.sign_in(conn, None, 2)
+        ask.assert_called_once_with(2, dict(device=hashlib.sha256(key).hexdigest(), slot=1))
+        lines = [c.args[0] for c in conn.write.call_args_list]
+        self.assertEqual(lines, [b"j?\n", b"j1" + token.encode() + b" Player 2\n"])
+        for replies, error in (([b"[studio] rejected: every player"], "own profile"),
+                               ([b"[studio] player 0 " + key, b"[studio] rejected: test player"], "did not take")):
+            conn.readline.side_effect = replies
+            with patch("arclet_studio.players.request", return_value=dict(token=token)), self.assertRaisesRegex(ValueError, error):
+                players.sign_in(conn, None, 1)
+        conn.readline.side_effect = [b"[studio] player own"]
+        players.sign_out(conn, None)
+
+    def test_player_needs_the_developer(self):
+        with patch("arclet_studio.account.Account.store") as store:
+            module, credentials = Mock(), Mock()
+            store.return_value = module, "https://network", credentials
+            credentials.read.return_value = None
+            with self.assertRaisesRegex(ValueError, "Sign in"):
+                players.request(1, dict(device="", slot=0))
+            module.send.assert_not_called()
+            credentials.read.return_value = "secret"
+            module.send.side_effect = HTTPError("u", 401, "secret", {}, io.BytesIO())
+            with self.assertRaisesRegex(ValueError, "developer account"):
+                players.request(1, dict(device="", slot=0))
+            module.send.side_effect = HTTPError("u", 409, "", {}, io.BytesIO(b"another account"))
+            with self.assertRaisesRegex(ValueError, "HTTP 409: another account"):
+                players.request(1, dict(device="", slot=0))
+            module.send.side_effect = None
+            module.send.return_value = nullcontext(None)
+            players.reset()
+            self.assertEqual([c.args[1:4] for c in module.send.call_args_list[-2:]],
+                             [(f"/api/v1/developer/test-players/{n}", "DELETE", None) for n in (1, 2)])
 
     def test_no_fallback_after_upload(self):
         for reply in (b"denied 403", b"launch game", b"verified wrong 0", b"verified game 4"):

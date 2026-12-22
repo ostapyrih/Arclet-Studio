@@ -114,6 +114,19 @@ class Account:
             result.update(reason=reason(exc), signedOut=isinstance(exc, HTTPError) and exc.code == 401)
         self.notify(result)
 
+    def reset_players(self):
+        """Erases what Player 1 and 2 saved on the server, with a `players` event."""
+        self.background(self._reset_players)
+        return {}
+
+    def _reset_players(self):
+        from . import players
+        try:
+            players.reset()
+            self.notify(dict(event="players", done=True))
+        except (OSError, ValueError) as exc:
+            self.notify(dict(event="players", reason=reason(exc)))
+
     @staticmethod
     def token(store):
         token = store.read()

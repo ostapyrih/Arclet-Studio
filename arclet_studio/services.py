@@ -20,8 +20,8 @@ def overview(core):
         ("database", "database" in declared, ["Local", "Development"]),
         ("storage", "storage" in declared, ["Local", "Development"]),
         ("achievements", bool(declarations(root)), ["Local"]),
-        ("matchmaking", relay or server and policy.get("max_players", 0) > 1, ["Local"]),
-        ("runtime", server, ["Local"]))]
+        ("matchmaking", relay or server and policy.get("max_players", 0) > 1, ["Local", "Development"]),
+        ("runtime", server, ["Local", "Development"]))]
     return dict(environment=core.environment, services=rows)
 
 

@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-from . import air, devices
+from . import air, devices, players
 from .run import NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
@@ -191,7 +191,11 @@ def session(params, emit):
     if params.get("development") and params["service"]:
         development = development_header(package, params["development"], params["version"], params["service"], "esp32s3")
 
+    said = set()
+
     def log(text):
+        if text.startswith("[dev] "):
+            said.add(text)
         if text:
             emit("log", source="console", text=text[:400])
         if version := re.fullmatch(r"Arclet (\d+\.\d+\.\d+), system_[ab]", text):
@@ -231,10 +235,19 @@ def session(params, emit):
         else:
             stack.push(first)
         info, prefix = None, b""
+        if params.get("development"):
+            if players.CAPABILITY not in said:
+                raise ValueError("Development needs a newer Arclet OS on this console. Update it, or reset it in the Device Manager")
+            if data.get("account") == "own":
+                players.sign_out(line, proc)
+            else:
+                number = params.get("player") or 1
+                players.sign_in(line, proc, number)
+                log(f"Signed in as Player {number}")
         if package:
             from arclet_compat import parse
             info = parse(package).info()
-            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development)
+            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development, said=said)
         player = None
         if development:
             prefix, player = prefix

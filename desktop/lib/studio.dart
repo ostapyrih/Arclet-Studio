@@ -1701,6 +1701,8 @@ class Studio extends ChangeNotifier {
     _state(await core!.call('player.select', {'player': number}));
     await readServices();
   });
+  Future<void> resetPlayers() =>
+      _guard(() async => core!.call('players.reset'));
   Future<void> resetData() => _guard(() async {
     _state(await core!.call('data.reset'));
     requests.clear();
@@ -1770,6 +1772,11 @@ class Studio extends ChangeNotifier {
       }
       if (e['signedOut'] == true) account = const {'signedIn': false};
       notifyListeners();
+      return;
+    }
+    if (kind == 'players') {
+      final reason = e['reason'];
+      note(reason ?? t('playersReset'), reason == null ? 'ready' : 'error');
       return;
     }
     if (kind == 'devices') {

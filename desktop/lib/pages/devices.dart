@@ -75,6 +75,7 @@ class DevicesPage extends StatelessWidget {
               : d['system'] == null
               ? context.t('neverStarted')
               : 'Arclet OS ${d['system']}',
+          context.t(d['account'] == 'own' ? 'playsOwn' : 'playsTest'),
         ].join('  ·  '),
         style: context.small,
       ),
@@ -108,6 +109,15 @@ class DevicesPage extends StatelessWidget {
                   builder: (_) => EditDevice(studio, device: d),
                 ),
                 child: Text(context.t('renameDevice')),
+              ),
+              PopupMenuItem(
+                value: () => studio.changeDevice('account', {
+                  'id': d['id'],
+                  'account': d['account'] == 'own' ? 'test' : 'own',
+                }),
+                child: Text(
+                  context.t(d['account'] == 'own' ? 'useTest' : 'useOwn'),
+                ),
               ),
               PopupMenuItem(
                 value: () => _reset(context, d),

@@ -826,17 +826,20 @@ def console(s, lines=100):
         for e in ends)])
 
 
-@tool("devices.list devices.create devices.rename devices.reset devices.remove",
+@tool("devices.list devices.create devices.rename devices.account devices.reset devices.remove",
       action=choice("list by default. create: a new virtual console; reset: erase its games and saves, the person confirms; "
-                    "remove: delete it, the person confirms", "list", "create", "rename", "reset", "remove"),
+                    "remove: delete it, the person confirms; account: who plays on it in Development", "list", "create", "rename", "account", "reset", "remove"),
       hardware=choice("create: which console", "breadboard-mono", "kodeck-v05", "h1"),
-      name=text("create, rename: its name"), id=text("rename, reset, remove: which virtual console"))
-def devices(s, action="list", hardware=None, name=None, id=None):
+      name=text("create, rename: its name"), id=text("rename, account, reset, remove: which virtual console"),
+      account=choice("account: test is Player 1, or Player 2 on the second console, and needs no registration; own is the Arclet ID signed in on the console", "test", "own"))
+def devices(s, action="list", hardware=None, name=None, id=None, account="test"):
     """Consoles that run can start: the ones connected by USB and virtual ones with the real Arclet OS."""
     if action == "create":
         return s.call("devices.create", hardware=hardware, name=name)
     if action == "rename":
         s.call("devices.rename", id=id, name=name)
+    elif action == "account":
+        s.call("devices.account", id=id, account=account)
     elif action != "list":
         s.call("devices." + action, id=id)
     return s.call("devices.list")
@@ -906,13 +909,15 @@ def services(s, service=None, action="get", collection=None, key=None, schema=0,
     return s.call(service + ".request", action=action, collection=collection, key=key, schema=schema, revision=revision, **params)
 
 
-@tool("core.state player.add player.select data.reset", ["action"],
-      action=choice("reset deletes all local saves and service data (the person confirms)", "list", "add", "select", "reset"),
+@tool("core.state player.add player.select data.reset players.reset", ["action"],
+      action=choice("reset deletes all local saves and service data, or in Development what Player 1 and 2 of virtual consoles saved on the server (the person confirms)", "list", "add", "select", "reset"),
       player=number("Player number to select"))
 def players(s, action, player=None):
     """Test players of this project and their local data."""
     if action == "select":
         return s.call("player.select", player=player)
+    if action == "reset" and s.call("core.state")["environment"] == "Development":
+        return s.call("players.reset")
     return s.call(dict(list="core.state", add="player.add", reset="data.reset")[action])
 
 
