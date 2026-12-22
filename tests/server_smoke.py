@@ -1,5 +1,5 @@
 """The server code Arclet Network is tested with, on Local Database and Files."""
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import json
 from pathlib import Path
 import os
@@ -31,7 +31,11 @@ def main():
         root, folder = project(work), Path(work)
         params = dict(root=str(root), media=str(folder / "media"), capacity=2, version="1.0.0", player=1,
                       **{name: str(folder / name) for name in ("runtime", "database", "storage")})
-        database = lambda sql: sqlite3.connect(params["database"]).execute(sql).fetchall()
+
+        def database(sql):
+            with closing(sqlite3.connect(params["database"])) as db:  # Windows cannot remove an open file
+                return db.execute(sql).fetchall()
+
         events = []
         for start in (1, 2, 3):
             with ExitStack() as stack:
