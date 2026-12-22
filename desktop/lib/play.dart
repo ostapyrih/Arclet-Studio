@@ -272,7 +272,12 @@ class _PlayPanelState extends State<PlayPanel> {
                         children: [
                           if (studio.changes.isNotEmpty) _changes(),
                           if (objects.isEmpty)
-                            Text(context.t('playEmpty'), style: context.small)
+                            Text(
+                              context.t(
+                                studio.simulated ? 'playEmpty' : 'playConsole',
+                              ),
+                              style: context.small,
+                            )
                           else
                             Text(
                               '${studio.play!['scene']}',

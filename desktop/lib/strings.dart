@@ -168,6 +168,10 @@ const strings = <String, (String, String)>{
     'Run the game to see its objects and values.',
     'Запусти гру, щоб побачити її обʼєкти й значення.',
   ),
+  'playConsole': (
+    'Values and pause work in the simulator. On a console see Telemetry.',
+    'Значення й пауза працюють у симуляторі. Для консолі дивись «Телеметрію».',
+  ),
   'playChanges': ('Changed while running', 'Змінено під час гри'),
   'playChangesHint': (
     'After Stop the scene stays as it was. Keep what you want in it.',
