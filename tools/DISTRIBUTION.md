@@ -53,7 +53,7 @@ The verifier needs a public key provisioned independently of the download.
 ```sh
 python tools/distribution.py stage dist/core-release studio
 python tools/distribution.py sign dist/core-release "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.10
+python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.9
 python tools/distribution.py stage dist/desktop-release desktop
 python tools/distribution.py sign dist/desktop-release "$SIGNING_KEY_FILE"
 python tools/distribution.py verify dist/desktop-release desktop "$TRUSTED_PUBLIC_KEY_FILE" 0.1.0
@@ -65,9 +65,9 @@ including file sizes and digests. It does not extract files. These commands
 prepare offline candidates. They do not publish or change the wheel release
 workflow.
 
-## Core 0.2.10 service acceptance
+## Core 0.2.9 service acceptance
 
-Check the SDK 0.2.4 payload and manager, CLI 0.2.10 wheel and Core 0.2.10
+Check the SDK 0.2.4 payload and manager, CLI 0.2.10 wheel and Core 0.2.9
 wheel against the trusted candidate manifests. Install the three wheels
 in one clean environment. Extract the service check ZIP to another directory.
 Run the following outside all checkouts. Substitute the absolute paths and
