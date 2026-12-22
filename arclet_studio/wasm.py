@@ -55,7 +55,8 @@ class Engine:
         stack.callback(reader.join, 1)
         stack.callback(self.proc.kill)
         try:
-            state, exports = json.loads(self.answers.get(timeout=5)) or (None, [])
+            # Windows checks a program it has not run before, which takes a while.
+            state, exports = json.loads(self.answers.get(timeout=30)) or (None, [])
         except Empty as exc:
             raise Trap("SDK Node.js startup timed out") from exc
         if state != "ready" or not {"arc_event", "arc_buffer", "memory"}.issubset(exports):
