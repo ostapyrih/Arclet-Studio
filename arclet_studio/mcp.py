@@ -168,6 +168,7 @@ def tool(uses, required=(), **properties):
         func.uses = frozenset(uses.split())
         assert func.uses <= agent.POLICY.keys(), func.uses - agent.POLICY.keys()
         func.schema = dict(type="object", properties=properties, required=list(required), additionalProperties=False)
+        assert func.__name__ not in TOOLS, func.__name__
         TOOLS[func.__name__] = func
         return func
     return add
@@ -771,7 +772,7 @@ def devices(s, action="list", hardware=None, name=None, id=None):
       action=choice("games by default. install: build this game and keep it on the console, the person confirms; "
                     "remove: delete one with its saves, the person confirms", "games", "install", "remove"),
       port=text("The USB port from devices; without it, the only one"), id=text("remove: the id from games, dev.<game>"))
-def console(s, action="games", port=None, id=None):
+def console_games(s, action="games", port=None, id=None):
     """The developer's games on a real console connected by USB. It restarts the console. If developer mode is off, only the person can turn it on, on the console itself."""
     if port is None:
         ports = s.call("devices.list")["ports"]
