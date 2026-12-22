@@ -7,7 +7,6 @@ from unittest import TestCase
 
 from arclet_studio import platform_io as io
 from arclet_studio.run import QemuConsole, connection, listener
-from arclet_studio.platform_io import snapshots
 
 
 class PlatformIO(TestCase):
@@ -39,19 +38,6 @@ class PlatformIO(TestCase):
         with listener(.2) as server, subprocess.Popen([sys.executable, "-c", ""]) as proc:
             with self.assertRaisesRegex(ValueError, "exited"):
                 connection(server, proc)
-
-    def test_snapshots_come_from_another_program(self):
-        script = "import sys\nfor name in sys.stdin:\n with open(name.strip(), 'wb') as f: f.write(bytes(range(256)) * 600)\n print(flush=True)"
-        with tempfile.TemporaryDirectory() as work, snapshots(work) as take, subprocess.Popen(
-                [sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
-            def write(name):
-                proc.stdin.write(name + "\n")
-                proc.stdin.flush()
-                proc.stdout.readline()
-
-            for _ in range(20):
-                self.assertEqual(take(write, 153600), bytes(range(256)) * 600)
-            proc.stdin.close()
 
     def test_child_session_datagram(self):
         script = ("import socket, sys; sock=socket.socket(fileno=int(sys.argv[1])); "

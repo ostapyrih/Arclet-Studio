@@ -307,10 +307,6 @@ const strings = <String, (String, String)>{
     'One C++ file without scenes.',
     'Один файл C++ без сцен.',
   ),
-  'templateSdk': (
-    'SDK {0} has no scenes. Choose a newer one or your own code.',
-    'SDK {0} не має сцен. Вибери новіший або власний код.',
-  ),
   'displays': ('Screens', 'Екрани'),
   'display_color': ('Color', 'Кольоровий'),
   'display_mono': ('Mono', 'Монохромний'),

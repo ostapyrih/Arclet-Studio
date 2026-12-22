@@ -113,40 +113,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('templates with scenes need a matching SDK', (tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final studio = fake()
-      ..catalog = [
-        {
-          'version': '0.2.0',
-          'installed': true,
-          'published': true,
-          'compatible': true,
-          'scenes': false,
-        },
-      ];
-    await tester.pumpWidget(
-      MaterialApp(home: Material(child: NewGame(studio))),
-    );
-    await tester.enterText(find.byType(TextField).first, 'my-game');
-    await tester.enterText(find.byType(TextField).last, '/games');
-    await tester.pump();
-    final create = find.widgetWithText(FilledButton, 'Create');
-    expect(tester.widget<FilledButton>(create).onPressed, isNull);
-    expect(find.textContaining('has no scenes'), findsOneWidget);
-    await tester.tap(find.text('My own code'));
-    await tester.pump();
-    expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
-    await tester.tap(find.text('Color'));
-    await tester.tap(find.text('Mono'));
-    await tester.pump();
-    expect(tester.widget<FilledButton>(create).onPressed, isNull);
-    await tester.pumpWidget(const SizedBox());
-    await studio.shutdown();
-  });
-
   test('Mono shows the engine pattern', () {
     int lit(int color) => [
       for (var y = 0; y < 4; y++)
@@ -158,6 +124,35 @@ void main() {
     expect(lit(defaultPalette[7]), 16);
     expect(lit(defaultPalette[8]), 4); // red
     expect(lit(defaultPalette[13]), 8); // grey-violet
+  });
+
+  testWidgets('a new game needs a display', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake()
+      ..catalog = [
+        {
+          'version': '0.2.6',
+          'installed': true,
+          'published': true,
+          'compatible': true,
+        },
+      ];
+    await tester.pumpWidget(
+      MaterialApp(home: Material(child: NewGame(studio))),
+    );
+    await tester.enterText(find.byType(TextField).first, 'my-game');
+    await tester.enterText(find.byType(TextField).last, '/games');
+    await tester.pump();
+    final create = find.widgetWithText(FilledButton, 'Create');
+    expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+    await tester.tap(find.text('Color'));
+    await tester.tap(find.text('Mono'));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
   });
 
   testWidgets('asset settings, their mistakes and a changed original', (

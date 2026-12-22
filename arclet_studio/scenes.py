@@ -5,10 +5,8 @@ from pathlib import Path
 import re
 
 import arclet_sdk as sdk
-from . import components
+from . import check_sdk, components
 from .components import BOUND, BUTTONS, NAME as ID
-
-OLDEST = "0.2.4"  # the first SDK whose scene compiler has every component
 
 
 def check(ok, where, reason):
@@ -35,15 +33,8 @@ def read(path):
         raise ValueError(f"{path}: invalid JSON") from exc
 
 
-def supported(pin):
-    """Whether this SDK builds the scenes of this Studio."""
-    number = lambda text: tuple(int(n) for n in text.split("."))
-    return isinstance(pin, str) and bool(re.fullmatch(r"\d+\.\d+\.\d+", pin)) and number(pin) >= number(OLDEST)
-
-
 def version(data, pin, where):
-    check(supported(pin), "game.json/sdk", f"scenes need SDK {OLDEST} or newer; this game has {pin}. "
-          "Switch it on the Project page")
+    check_sdk(pin)
     value = data.get("schema")
     check(type(value) is int and value == 1, where, f"unsupported schema {value}")
 

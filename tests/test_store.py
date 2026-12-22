@@ -109,7 +109,7 @@ class StoreTest(unittest.TestCase):
         self.root.mkdir()
         (self.root / "main.cpp").write_text("int x;\n")
         (self.root / "game.json").write_text(json.dumps(dict(
-            id="demo", name={"en": "Demo", "uk": "Демо"}, version="1.2.3", sdk="0.2.4", type="native", keep="me")), encoding="utf-8")
+            id="demo", name={"en": "Demo", "uk": "Демо"}, version="1.2.3", sdk="0.2.6", type="native", keep="me")), encoding="utf-8")
         self.token = TOKEN
         store = type("Store", (), dict(read=lambda _: self.token))()
         base = f"http://127.0.0.1:{self.server.server_port}"
@@ -174,7 +174,7 @@ class StoreTest(unittest.TestCase):
         self.server.page["name"] = {"en": "Website"}
         self.server.manifest = {"genre": "puzzle"}
         (self.root / "game.json").write_text(json.dumps(dict(
-            id="other", name={"en": "Demo"}, version="1.2.3", sdk="0.2.4", type="native")), encoding="utf-8")
+            id="other", name={"en": "Demo"}, version="1.2.3", sdk="0.2.6", type="native")), encoding="utf-8")
         state = self.ask("release.link", game="demo")
         self.assertEqual((state["done"], state["game"], state["project"]["title"]), (True, "demo", "Demo"))
         self.assertEqual(json.loads((self.root / "game.json").read_text(encoding="utf-8"))["id"], "demo")
@@ -229,7 +229,7 @@ class StoreTest(unittest.TestCase):
     def test_page_changes_only_its_fields(self):
         listing.write(self.root, dict(name={"uk": ""}, cover=None))
         meta = json.loads((self.root / "game.json").read_text(encoding="utf-8"))
-        self.assertEqual((meta["name"], meta["keep"], meta["sdk"]), ({"en": "Demo"}, "me", "0.2.4"))
+        self.assertEqual((meta["name"], meta["keep"], meta["sdk"]), ({"en": "Demo"}, "me", "0.2.6"))
         before = (self.root / "game.json").read_bytes()
         for values in ({}, {"sdk": "9"}, {"genre": "best"}, {"name": {"en": "x" * 32}}, {"name": {"fr": "x"}},
                        {"icon": "../x.png"}, {"icon": "missing.png"}, {"screenshots": ["main.cpp"] * 7}):

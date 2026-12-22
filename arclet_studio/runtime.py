@@ -124,7 +124,7 @@ class Runtime(LocalTransport):
                 if not self.explained:
                     self.explained = True
                     self.emit("log", source="studio", player=self.player, text="The server code cannot answer calls: "
-                              "it needs SDK 0.2.5 or newer, arclet/cloud_server.h and ARC_SERVER_CALL")
+                              "it needs arclet/cloud_server.h and ARC_SERVER_CALL")
                 raise Rejected(409)
             payload, status = struct.pack("<Q28sI", self.player, method, len(data)) + data, CALL
             with self.cloud.transaction() as keep:

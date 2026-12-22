@@ -260,8 +260,6 @@ def perform(params, emit):
                 # The SDK builds server code itself, with the same tools as a Local run.
                 if not tools.ready("server"):
                     raise ValueError("Server code needs its build tools: install them in Studio on the SDK page")
-                if "ARCLET_ZIG" in os.environ and tuple(map(int, arclet_sdk.metadata(root)["sdk"].split("."))) < (0, 2, 5):
-                    raise ValueError("Server code of this game can be built here with SDK 0.2.5 or newer")
             try:
                 package, info = build_info(root)
             except subprocess.CalledProcessError as exc:

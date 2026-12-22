@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from arclet_studio import components, play, scenes
+from arclet_studio import components, play, scenes, supported
 from arclet_studio.core import Core
 
 
@@ -21,7 +21,7 @@ class LevelTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.root = Path(temp.name) / "game"
         shutil.copytree(Path(components.__file__).parent / "templates/platformer", self.root)
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.4")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.6")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)
@@ -160,8 +160,7 @@ class LevelTest(unittest.TestCase):
         found = self.rpc["scene.components"]()
         self.assertTrue(found["components"]["Exit"]["scene"] and found["components"]["Sound"]["several"])
         json.dumps(found)
-        self.assertEqual(scenes.supported("0.2.10"), True)
-        self.assertEqual(scenes.supported("0.2.3"), False)
+        self.assertEqual([supported(pin) for pin in ("0.2.10", "0.2.6", "0.2.5", "0.2", None)], [True, True, False, False, False])
 
 
 if __name__ == "__main__":

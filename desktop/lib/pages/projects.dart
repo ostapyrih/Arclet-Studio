@@ -126,13 +126,9 @@ class _NewGameState extends State<NewGame> {
       RegExp(r'^[a-z0-9_-]{1,27}$').hasMatch(id.text) &&
       folder.text.trim().isNotEmpty &&
       ready.isNotEmpty &&
-      displays.isNotEmpty &&
-      (template == 'code' || scenes);
+      displays.isNotEmpty;
 
   String get chosen => sdk ?? ready.first;
-  bool get scenes => widget.studio.catalog.any(
-    (row) => row['version'] == chosen && row['scenes'] == true,
-  );
 
   Future<void> create() async {
     if (!valid || working) return;
@@ -294,11 +290,6 @@ class _NewGameState extends State<NewGame> {
                     ),
                 ],
                 onChanged: (value) => setState(() => sdk = value),
-              ),
-            if (ready.isNotEmpty && template != 'code' && !scenes)
-              Text(
-                context.t('templateSdk', [chosen]),
-                style: context.small.copyWith(color: context.c.rose),
               ),
             if (error != null)
               Text(

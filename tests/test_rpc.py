@@ -17,7 +17,7 @@ class ProtocolTest(TestCase):
         self.addCleanup(work.cleanup)
         self.path = Path(work.name)
         self.manifest = self.path / "game.json"
-        self.manifest.write_text('{"id":"test","sdk":"0.2.0"}')
+        self.manifest.write_text('{"id":"test","sdk":"0.2.6"}')
 
     def request(self, method, **params):
         return handle(self.core.methods(), json.dumps(dict(jsonrpc="2.0", method=method, id=1, params=params)))

@@ -27,6 +27,21 @@ def build_info(directory, **options):
 
 # Match the pinned engine snapshot, independently of the SDK manager version.
 ENGINE_ABI = (1, 0)
+# Games on older SDKs are moved to this one, never run as they are.
+OLDEST_SDK = "0.2.6"
+
+
+def supported(pin):
+    """Whether this Studio works with games of this SDK."""
+    import re
+    number = lambda text: tuple(int(n) for n in text.split("."))
+    return isinstance(pin, str) and bool(re.fullmatch(r"\d+\.\d+\.\d+", pin)) and number(pin) >= number(OLDEST_SDK)
+
+
+def check_sdk(pin):
+    if not supported(pin):
+        raise ValueError(f"game.json/sdk: this Studio needs SDK {OLDEST_SDK} or newer; this game has {pin}. "
+                         "Switch it on the Project page")
 
 
 def game_abi(sdk):
@@ -36,7 +51,7 @@ def game_abi(sdk):
     try:
         text = header.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ValueError(f"Cannot read {header}. Pin SDK 0.2.0 in game.json and install it.") from exc
+        raise ValueError(f"Cannot read {header}. Install the SDK of the game again.") from exc
 
     def component(part):
         values = re.findall(rf"^[ \t]*#[ \t]*define[ \t]+ARC_ABI_{part}[ \t]+([0-9]+)[ \t]*(?://.*)?$", text, re.M)
@@ -52,12 +67,13 @@ def simulation(directory, capture=False):
     """Compile for the host with the project's pinned SDK; keep resources until exit.
 
     With capture the compiler's messages are kept in CalledProcessError.output."""
-    from arclet_sdk import Project
+    from arclet_sdk import Project, metadata
     project = Project.open(directory)
+    check_sdk(metadata(directory).get("sdk"))
     abi = game_abi(project.sdk)
     if abi != ENGINE_ABI:
         raise ValueError(f"This Studio runs games for ABI {ENGINE_ABI[0]}.{ENGINE_ABI[1]}; the game's SDK "
-                         f"has ABI {abi[0]}.{abi[1]}. Pin SDK 0.2.0 in game.json and rebuild.")
+                         f"has ABI {abi[0]}.{abi[1]}")
     with TemporaryDirectory(prefix="arclet-sim-") as tmp:
         output = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
                       errors="replace") if capture else {}

@@ -32,10 +32,11 @@ class HostABI(TestCase):
             if version:
                 self.header.write_text(f"#define ARC_ABI_MAJOR {version[0]}\n#define ARC_ABI_MINOR {version[1]}\n")
             error = io.StringIO()
-            with patch("arclet_sdk.Project.open") as project, patch("subprocess.run") as compiler, \
+            with patch("arclet_sdk.Project.open") as project, patch("arclet_sdk.metadata") as metadata, patch("subprocess.run") as compiler, \
                     patch("sys.argv", ["arclet-studio", "sim", "."]), contextlib.redirect_stderr(error):
                 project.return_value.sdk = self.sdk
+                metadata.return_value = {"sdk": "0.2.6"}
                 self.assertEqual(main(), 1)
                 compiler.assert_not_called()
-            self.assertIn("SDK 0.2.0", error.getvalue())
+            self.assertIn("SDK", error.getvalue())
             self.assertNotIn("Traceback", error.getvalue())

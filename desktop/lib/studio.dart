@@ -921,9 +921,7 @@ class Studio extends ChangeNotifier {
     // The catalog is newest first and ends the search at the pinned version.
     for (final row in catalog) {
       if (pin == null || row['version'] == pin) return null;
-      if (row['compatible'] &&
-          (row['scenes'] || features['scenes'] != true) &&
-          catalog.any((r) => r['version'] == pin)) {
+      if (row['compatible'] && catalog.any((r) => r['version'] == pin)) {
         return row;
       }
     }

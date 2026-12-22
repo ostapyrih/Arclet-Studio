@@ -27,7 +27,7 @@ class AgentTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.root = self.home / "game"
         self.root.mkdir()
-        (self.root / "game.json").write_text('{"id":"game","sdk":"0.2.2"}')
+        (self.root / "game.json").write_text('{"id":"game","sdk":"0.2.6"}')
         (self.root / "main.cpp").write_bytes(b"int x;\n")
         self.events = []
         self.core = Core(self.event)
@@ -52,7 +52,7 @@ class AgentTest(unittest.TestCase):
     def test_a_person_confirms_however_the_call_is_written(self):
         methods = agent.allowed(self.core)
         outside = str(self.home / "secret.png")
-        for method, params in (("data.reset", {}), ("sdk.remove", ["0.2.2"]), ("sdk.remove", {"version": "0.2.2"}),
+        for method, params in (("data.reset", {}), ("sdk.remove", ["0.2.6"]), ("sdk.remove", {"version": "0.2.6"}),
                                ("session.start", ["usb"]), ("editor.reload", [True]),
                                ("project.add", ["asset", "", "", outside]),
                                ("project.add", dict(kind="asset", source=outside)),
@@ -110,7 +110,7 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(files.read(self.root, "a.bin")["data"], "/wA=")
         with patch("arclet_studio.projects.validate", side_effect=ValueError("bad manifest")), self.assertRaises(ValueError):
             files.write(self.root, "game.json", "{}")
-        self.assertIn("0.2.2", (self.root / "game.json").read_text())
+        self.assertIn("0.2.6", (self.root / "game.json").read_text())
         self.assertEqual(sorted(p.name for p in self.root.iterdir()),
                          [".env", "a.bin", "game.json", "main.cpp", "secret.key"])
 

@@ -9,10 +9,9 @@ import sys
 import tempfile
 
 import arclet_sdk as sdk
-from . import ENGINE_ABI, game_abi
-from . import scenes, tools as packages
+from . import ENGINE_ABI, check_sdk, game_abi, supported
+from . import tools as packages
 
-FIRST_COMPATIBLE = (0, 2, 0)  # the first published SDK with ENGINE_ABI
 
 
 def provider():
@@ -47,16 +46,15 @@ def catalog(projects=()):
     installed = {p.parent.name: p.parent for p in folder.glob("*/sdk.json") if p.parent.name[:1].isdigit()}
     rows = []
     for pin in sorted(installed.keys() | sdk.RELEASES.keys(), key=number, reverse=True):
-        if pin in installed:
+        fits = supported(pin)
+        if fits and pin in installed:
             try:
                 fits = game_abi(installed[pin]) == ENGINE_ABI
             except ValueError:
                 fits = False
-        else:
-            fits = number(pin) >= FIRST_COMPATIBLE
         size = sum(f.stat().st_size for f in installed[pin].rglob("*") if f.is_file()) if pin in installed else 0
         rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits,
-                         scenes=scenes.supported(pin), bytes=size, projects=pinned.get(pin, [])))
+                         bytes=size, projects=pinned.get(pin, [])))
     return rows
 
 
@@ -83,8 +81,6 @@ def create(path, title=None, version=None, template="code", display=None):
         raise ValueError("Install a compatible SDK first")
     if root.exists():
         raise ValueError("This folder already exists")
-    if template != "code" and not scenes.supported(version):
-        raise ValueError(f"SDK {version} has no scenes. Choose another SDK or the code template")
     sdk.game_id(root.name)
     title = title and title.strip() or None
     # The folder appears complete: a failure leaves nothing behind.
@@ -124,9 +120,10 @@ def describe(root):
 def validate(root, manifest=None):
     data = sdk.metadata(root) if manifest is None else manifest
     pin = data.get("sdk")
+    check_sdk(pin)
     path = sdk.sdk_root(pin)
     if game_abi(path) != ENGINE_ABI:
-        raise ValueError("Incompatible game ABI. Select SDK 0.2.0")
+        raise ValueError(f"SDK {pin} has another game ABI than this Studio")
     # Use the pinned packer's manifest rules without importing project code or
     # sharing a Python module cache across different SDK versions.
     script = """import sys
@@ -150,8 +147,6 @@ except (ValueError, KeyError, TypeError, AttributeError) as e:
         index = Index(root, pin)
         result["scenes"] = dict(start=index.start, items=index.items)
         if index.runtime is not None:
-            if not (path / "sdk/tools/scene_build.py").is_file():
-                raise ValueError("Selected SDK lacks the scene compiler")
             result["scenes"]["scripts"] = index.runtime
     return result
 

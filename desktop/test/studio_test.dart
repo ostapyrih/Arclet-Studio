@@ -214,14 +214,12 @@ void main() {
   Json version(
     String name, {
     bool installed = true,
-    bool scenes = true,
     List<String> projects = const [],
   }) => {
     'version': name,
     'installed': installed,
     'published': true,
     'compatible': true,
-    'scenes': scenes,
     'bytes': installed ? 3 << 20 : 0,
     'projects': projects,
   };
@@ -257,13 +255,11 @@ void main() {
     final studio = fake(folder: '/game')
       ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.1'}
       ..catalog = [
-        version('0.2.3', scenes: false),
+        {...version('0.2.3'), 'compatible': false},
         version('0.2.2', installed: false),
         version('0.2.1'),
         version('0.2.0'),
       ];
-    expect(studio.newerSdk?['version'], '0.2.3');
-    studio.features = {'scenes': true};
     expect(studio.newerSdk?['version'], '0.2.2');
     studio.project = {...studio.project!, 'sdk': '0.2.3'};
     expect(studio.newerSdk, isNull);

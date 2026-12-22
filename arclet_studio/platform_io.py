@@ -63,49 +63,6 @@ def trust_the_web():
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
 
-@contextlib.contextmanager
-def snapshots(folder):
-    """Yields take(write, size): `write` gets a file name for another program and take returns its bytes.
-
-    On Windows the name is a pipe. A real file would be written, and scanned by the antivirus,
-    for every picture of a console, and the console stands still meanwhile."""
-    if not WINDOWS:
-        path = os.path.join(folder, "pixels")
-
-        def take(write, size):
-            write(path)
-            with open(path, "rb") as file:
-                return file.read(size)
-
-        yield take
-        return
-    import _winapi
-    import itertools
-    import secrets
-    name, numbers = rf"\\.\pipe\arclet-{secrets.token_hex(8)}-", itertools.count()
-
-    def take(write, size):
-        path = name + str(next(numbers))
-        # Room for all of it, so the writer never waits for this side. Only this computer, once.
-        pipe = _winapi.CreateNamedPipe(path, 0x1 | 0x80000, 0x8, 1, size, size, 0, 0)
-        try:
-            write(path)
-            data = bytearray()
-            while len(data) < size:
-                try:
-                    part, _ = _winapi.ReadFile(pipe, size - len(data))
-                except BrokenPipeError:
-                    break
-                if not part:
-                    break
-                data += part
-            return bytes(data)
-        finally:
-            _winapi.CloseHandle(pipe)
-
-    yield take
-
-
 def lock_flash(file):
     """The OS releases the exclusive lock when the file is closed."""
     if WINDOWS:

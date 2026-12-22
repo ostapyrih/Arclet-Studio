@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 
-from . import devices, platform_io
+from . import devices
 from .run import Session, SYSTEM_PROFILES, deploy, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
@@ -59,7 +59,7 @@ class Line:
 class Panel:
     """Copies the screen out of the console's memory and repeats buttons that are held."""
     def __init__(self, stack, media, kind, work):
-        self.kind, self.take = kind, stack.enter_context(platform_io.snapshots(work))
+        self.kind, self.file = kind, Path(work) / "pixels"
         self.sound, self.lock = deque(), threading.Lock()
         self.media = Media(media, kind.width * kind.height)
         stack.callback(self.media.close)
@@ -139,7 +139,8 @@ class Panel:
         try:
             while not self.ended.is_set():
                 began = time.monotonic()
-                picture = self.take(lambda name: self.command("pmemsave", val=0x20000000, size=size, filename=name), size)
+                self.command("pmemsave", val=0x20000000, size=size, filename=str(self.file))
+                picture = self.file.read_bytes()
                 cost, sound = time.monotonic() - began, self.heard()
                 if len(picture) == size and (picture != last or sound):
                     self.media.publish(picture, sound)

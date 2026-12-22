@@ -47,6 +47,6 @@ jobs:
         shell: bash
         # A console that outlives a failed check would keep the step open through its output.
         run: |
-          code=0; python -u tests/device_smoke.py --install > devices.log 2>&1 < /dev/null || code=$?
+          code=0; timeout -k 5 420 python -u tests/device_smoke.py --install > devices.log 2>&1 < /dev/null || code=$?
           if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
           cat devices.log; exit $code
