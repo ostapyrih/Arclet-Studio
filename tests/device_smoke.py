@@ -2,6 +2,7 @@
 
 `python tests/device_smoke.py [HARDWARE ...]` needs the emulator, or --install to get it."""
 import argparse
+import faulthandler
 from pathlib import Path
 import tempfile
 import threading
@@ -131,10 +132,12 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         for hardware in args.hardware:
             for check in (exercise, browse):
+                faulthandler.dump_traceback_later(90, exit=True)
                 try:
                     check(hardware, Path(work) / check.__name__)
                 except Exception as exc:
                     failed.append(f"{hardware} {check.__name__}: {type(exc).__name__}: {exc}")
+    faulthandler.cancel_dump_traceback_later()
     if failed:
         raise SystemExit("\n".join(failed))
     print("Verified virtual consoles: " + ", ".join(args.hardware))

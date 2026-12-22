@@ -30,16 +30,6 @@ jobs:
       - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@d86429e1afd32d87dd80793bd148c8b22e351a07
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
-      - name: TEMPORARY the console code before
-        if: runner.os == 'Windows'
-        timeout-minutes: 8
-        continue-on-error: true
-        run: |
-          git fetch -q origin a79cb66ea6 --depth 1 2>$null; git fetch -q origin main
-          git checkout -q FETCH_HEAD -- arclet_studio/console.py arclet_studio/run.py
-          python tests/device_smoke.py --install
-          git checkout -q HEAD -- arclet_studio
-          exit 0
       - name: A new Windows without the root certificates of the download sites
         if: runner.os == 'Windows'
         run: |
@@ -49,6 +39,10 @@ jobs:
           exit 0
       - name: Install the tools of Studio as a person does
         run: python -c "from arclet_studio import platform_io, tools; platform_io.trust_the_web(); [tools.install(name) for name in ('server', 'emulator')]"
+      - run: python -X faulthandler -m unittest tests.test_platform_io -v
+        timeout-minutes: 2
+        if: always()
       - name: Start every console, give it a game and leave it
         if: always()
+        timeout-minutes: 8
         run: python tests/device_smoke.py --install
