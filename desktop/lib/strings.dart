@@ -216,6 +216,21 @@ const strings = <String, (String, String)>{
   'kind_file': ('Other', 'Інше'),
   'noFiles': ('Nothing found', 'Нічого не знайдено'),
   'loading': ('Loading…', 'Завантажую…'),
+  'renameEntry': ('Rename or move', 'Перейменувати або перемістити'),
+  'renameHint': (
+    'The path in the project. Scenes and assets that use the file follow it; #include lines you change yourself.',
+    'Шлях у проєкті. Сцени й асети, які використовують файл, оновляться самі, а рядки #include зміни вручну.',
+  ),
+  'deleteEntry': ('Delete', 'Видалити'),
+  'deleteTitle': ('Delete "{0}"?', 'Видалити «{0}»?'),
+  'deleteText': (
+    'It leaves the game. A copy stays in the .arclet/studio/trash folder of your account.',
+    'Він зникне з гри. Копія лишиться в папці .arclet/studio/trash твого користувача.',
+  ),
+  'deletedNote': ('Deleted: {0}', 'Видалено: {0}'),
+  'showInFolder': ('Show in folder', 'Показати в папці'),
+  'copyPath': ('Copy path', 'Копіювати шлях'),
+  'actions': ('Actions', 'Дії'),
   'pickFile': (
     'Choose a file to see what it holds.',
     'Вибери файл, щоб побачити його вміст.',
@@ -284,6 +299,7 @@ const strings = <String, (String, String)>{
   'add': ('Add', 'Додати'),
   'new_folder': ('New folder', 'Нова папка'),
   'new_scene': ('New scene', 'Нова сцена'),
+  'new_header': ('New header (.h)', 'Новий заголовок (.h)'),
   'new_script': ('New script', 'Новий скрипт'),
   'new_asset': ('Import a file', 'Імпортувати файл'),
   'name': ('Name', 'Назва'),
@@ -890,6 +906,7 @@ const strings = <String, (String, String)>{
     'Switch this game to {0}.',
     'Перемкнути цю гру на {0}.',
   ),
+  'ask.file.remove': ('Delete from the game: {0}', 'Видалити з гри: {0}'),
   'ask.project.add': (
     'Copy this file from outside the project into the game: {0}',
     'Скопіювати в гру файл ззовні проєкту: {0}',

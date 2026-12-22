@@ -706,6 +706,37 @@ class Studio extends ChangeNotifier {
     return done;
   }
 
+  /// Renames or moves an entry of the tree; Core changes the scenes with it.
+  Future<bool> moveEntry(String from, String to) =>
+      _entryChange(() => core!.call('file.move', {'path': from, 'to': to}), () {
+        if (selected case final String path
+            when path == from || path.startsWith('$from/')) {
+          selected = to + path.substring(from.length);
+        }
+      });
+
+  Future<bool> removeEntry(String path) => _entryChange(
+    () => core!.call('file.remove', {'path': path}),
+    () => note(t('deletedNote', [path]), 'info'),
+  );
+
+  Future<bool> _entryChange(
+    Future<dynamic> Function() change,
+    void Function() then,
+  ) async {
+    var done = false;
+    lastError = null;
+    await _guard(() async {
+      await _saveScenes();
+      await change();
+      done = true;
+      then();
+      outdated = live;
+      await _files();
+    }, running: true);
+    return done;
+  }
+
   /// Files dropped on the window or picked together. Pictures and samples come
   /// first: maps and songs are made of them.
   Future<void> importFiles(List<String> sources, String folder) async {

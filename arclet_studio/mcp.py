@@ -368,6 +368,21 @@ def file_write(s, path, text=None, data=None):
     return s.call("file.write", path=path, text=text, data=data)
 
 
+@tool("file.move editor.open editor.recover editor.save", ["path", "to"], path=text("File or folder in the project"),
+      to=text("Its new path, in an existing folder"))
+def file_move(s, path, to):
+    """Rename or move a file or folder. Scenes, assets.json and scripts registered in studio.json follow it; #include lines do not."""
+    s.save()
+    return s.call("file.move", path=path, to=to)
+
+
+@tool("file.remove editor.open editor.recover editor.save", ["path"], path=text("File or folder in the project"))
+def file_delete(s, path):
+    """Delete a file or folder; the person confirms. What scenes or assets still use is refused with the place that uses it."""
+    s.save()
+    return s.call("file.remove", path=path)
+
+
 @tool("project.add editor.open editor.recover editor.save", ["name"], name=text("Latin letters, digits, _ and -"),
       folder=text("Parent folder, empty for the project root"))
 def folder_add(s, name, folder=""):

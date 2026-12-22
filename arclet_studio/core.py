@@ -5,6 +5,8 @@ import base64
 import hashlib
 import json
 import os
+import secrets
+import time
 from importlib.metadata import version
 from pathlib import Path
 import subprocess
@@ -256,6 +258,23 @@ class Core:
         self.settled()
         editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
         return dict(path=files.add(root, editor, kind, folder, name, source, object))
+
+    def change_file(self, change, path, *args):
+        root = self.project()
+        self.settled()
+        self.saved_scenes()
+        if self.editor is None or not self.editor.pending:
+            result = change(root, path, *args)
+            self.editor = None  # its files are not the same any more
+            return result
+        raise ValueError("Recover or discard the autosave before editing")
+
+    def move_file(self, path, to):
+        return self.change_file(files.move, path, to)
+
+    def remove_file(self, path):
+        name = f"{time.strftime('%Y%m%d-%H%M%S')}-{self.project().name}-{secrets.token_hex(2)}"
+        return self.change_file(files.remove, path, files.trash() / name)
 
     def write_file(self, path, text=None, data=None):
         root = self.project()
@@ -879,6 +898,7 @@ class Core:
             "project.create": self.create, "project.add": self.add_file,
             "project.files": lambda: files.tree(self.project()),
             "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,
+            "file.move": self.move_file, "file.remove": self.remove_file,
             "sdk.docs": lambda name=None: files.docs(self.project(), name),
             "agents.guide": lambda: files.guide(self.project()),
             "agent.listen": self.agents.listen, "agent.answer": self.agents.answer, "agent.connect": self.agents.connect,

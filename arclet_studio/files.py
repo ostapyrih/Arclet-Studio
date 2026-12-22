@@ -9,7 +9,8 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import scenes
-from .assets import Assets, digest, originals, symbol, unused
+from .assets import Assets, digest, originals, symbol, unused, workspace
+from .editor import atomic, encode
 from .scenes import check
 
 # The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
@@ -209,7 +210,8 @@ def edit(editor, *changes):
 def add(root, editor, kind, folder="", name="", source=None, object=None):
     """Create one entry. `editor` returns the scene editor, or None in a game of plain code.
     A new script can go right on an object of a scene."""
-    check(kind in ("folder", "scene", "script", "asset"), "kind", "expected folder, scene, script or asset")
+    check(kind in ("folder", "scene", "script", "header", "asset"), "kind",
+          "expected folder, scene, script, header or asset")
     if kind == "asset":
         check(isinstance(source, str) and Path(source).is_absolute() and Path(source).is_file(),
               "source", "expected a file to import")
@@ -225,6 +227,11 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
         made = fresh(where, name)
         check(not (where == root and name in SKIP_TOP) and name not in SKIP, name, "not part of the game sources")
         made.mkdir()
+        return path(made)
+
+    if kind == "header":
+        made = fresh(where, f"{name}.h")
+        made.write_text("#pragma once\n#include <arclet/arclet.h>\n", encoding="utf-8")
         return path(made)
 
     scene_editor = editor()
@@ -272,6 +279,143 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
         made.unlink()
         raise
     return path(made)
+
+
+FIXED = ("game.json", "studio.json", "assets.json")
+
+
+def leaves(value, change, where=""):
+    """The same JSON with every string passed through `change(text, where)`."""
+    if isinstance(value, dict):
+        return {k: leaves(v, change, f"{where}/{k}") for k, v in value.items()}
+    if isinstance(value, list):
+        return [leaves(v, change, f"{where}/{i}") for i, v in enumerate(value)]
+    return change(value, where) if isinstance(value, str) else value
+
+
+def trash():
+    """Deleted files stay here, outside the game."""
+    return sdk.home() / "studio" / "trash"
+
+
+class Change:
+    """Moves files of a game together with the places that name them, all of it or nothing."""
+
+    def __init__(self, root):
+        self.root, self.moves, self.texts, self.made = root, [], {}, []
+        self.broken = scenes.use(root)[1]
+
+    def documents(self):
+        names = [n for n in FIXED if (self.root / n).is_file()]
+        for name in [*names, *(p.relative_to(self.root).as_posix() for p, _ in scenes.paths(self.root))]:
+            yield name, scenes.read(self.root / name)
+
+    def write(self, name, data):
+        self.texts[name] = (self.root / name).read_bytes()
+        atomic(self.root / name, encode(data))
+
+    def move(self, source, target):
+        for folder in reversed([p for p in target.parents if not p.exists()]):
+            folder.mkdir()
+            self.made.append(folder)
+        shutil.move(source, target)
+        self.moves.append((source, target))
+
+    def finish(self):
+        problem = scenes.use(self.root)[1]
+        check(not problem or self.broken, "file", f"the scenes still need it: {problem}")
+
+    def undo(self):
+        for source, target in reversed(self.moves):
+            shutil.move(target, source)
+        for name, body in self.texts.items():
+            (self.root / name).write_bytes(body)
+        for folder in reversed(self.made):
+            folder.rmdir()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, *_):
+        if kind:
+            self.undo()
+
+
+def existing(root, path):
+    """An entry of the project tree a person may move or delete."""
+    check(isinstance(path, str) and path not in FIXED, path, "every game needs this file" if path == "game.json"
+          else "Studio keeps this file" if path in FIXED else "expected a path in the project")
+    file = root / path
+    if not (path and file.is_dir() and not file.is_symlink()):
+        file = source(root, path)
+        check(file.is_file(), path, "no such file")
+        return file
+    return place(root, path)
+
+
+def inside(file, path):
+    """The files an entry stands for, by their paths in the project."""
+    if file.is_file():
+        return [path]
+    return [f"{path}/{p.relative_to(file).as_posix()}" for p in sorted(file.rglob("*")) if p.is_file()]
+
+
+def move(root, path, to):
+    """Rename or move a file or folder. Scenes, assets and the Store page follow it."""
+    file = existing(root, path)
+    check(isinstance(to, str) and to and to != path, "to", "expected a new path in the project")
+    check(not f"{to}/".startswith(f"{path}/"), "to", "a folder cannot go into itself")
+    folder, _, name = to.rpartition("/")
+    if file.is_dir():
+        check(NAME.fullmatch(name) and not RESERVED.fullmatch(name) and name not in SKIP
+              and not (not folder and name in SKIP_TOP), "to", "use Latin letters, digits, _ and -")
+        target = place(root, folder) / name
+    else:
+        target = source(root, to)
+        check(target.suffix.lower() == file.suffix.lower() and kind(name) == kind(file.name), "to", "keep the file type")
+    if target.exists():
+        check(target.samefile(file), to, "already exists")  # only the case of letters changes
+    else:
+        fresh(target.parent, name) if target.parent != file.parent or name.casefold() != file.name.casefold() else None
+    names = {old: to + old[len(path):] for old in inside(file, path)}
+    for old, new in names.items():
+        home = dict(scene="scenes", prefab="prefabs").get(kind(old))
+        check(not home or new.startswith(home + "/"), "to", f"{home} belong to the {home} folder")
+    imported = originals(root)
+    with Change(root) as change:
+        for name, data in list(change.documents()):
+            made = leaves(data, lambda text, _: names.get(text, text))
+            if name == "studio.json" and isinstance(made.get("runtime"), dict) and isinstance(made["runtime"].get("scripts"), dict):
+                made["runtime"]["scripts"] = {names.get(k, k): v for k, v in made["runtime"]["scripts"].items()}
+            if made != data:
+                change.write(name, made)
+        change.move(file, target)
+        change.finish()
+    if imported.keys() & names.keys():
+        atomic(workspace(root) / "originals.json", encode({names.get(k, k): v for k, v in imported.items()}))
+    return dict(path=to)
+
+
+def remove(root, path, trash):
+    """Take a file or folder out of the game. It goes to `trash`; what the game still uses stays."""
+    file = existing(root, path)
+    names = set(inside(file, path))
+    with Change(root) as change:
+        for name, data in list(change.documents()):
+            if name in names:
+                continue
+            used = []
+            leaves(data, lambda text, where: used.append(where) if text in names else None)
+            if used and name == "assets.json":
+                entry = data[int(used[0].split("/")[1])]
+                raise ValueError(f"{path}: the game uses it as the asset {entry['name']}. Remove the asset from the game first")
+            check(not used, path, f"used in {name}{used[0] if used else ''}")
+            if name == "studio.json" and isinstance(data.get("runtime"), dict) and names & (data["runtime"].get("scripts") or {}).keys():
+                data["runtime"]["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k not in names}
+                change.write(name, data)
+        change.move(file, trash / file.name)
+        change.finish()
+    return dict(path=path, trash=str(trash / file.name))
 
 
 def layout(files, ident, root=None):

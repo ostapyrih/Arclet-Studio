@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import arclet_sdk as sdk
-from arclet_studio import projects
+from arclet_studio import projects, scenes
 from arclet_studio.core import Core
 
 PIXEL = Path(__file__).resolve().parents[1] / "arclet_studio/templates/2d/assets/hero.png"
@@ -44,6 +44,44 @@ class FilesTest(unittest.TestCase):
 
     def paths(self):
         return {r["path"]: r["kind"] for r in self.rpc["project.files"]()["entries"]}
+
+    def test_move_and_remove(self):
+        root = self.make("platformer")
+        move, remove = self.rpc["file.move"], self.rpc["file.remove"]
+        before = scenes.documents(root)
+        script = next(iter(before["studio.json"]["runtime"]["scripts"]))
+        picture = next(e["file"] for e in before["assets.json"] if e.get("file", "").endswith(".png"))
+        self.rpc["project.add"]("folder", "scripts", "actors")
+        self.rpc["project.add"]("header", "", "common")
+        self.assertIn("#pragma once", (root / "common.h").read_text())
+        moved = "scripts/actors/" + script.split("/")[-1]
+        move(script, moved)
+        move(picture, "assets/renamed.png")
+        move("assets", "art")  # a whole folder
+        after = scenes.documents(root)
+        self.assertIn(moved, after["studio.json"]["runtime"]["scripts"])
+        self.assertNotIn(script, json.dumps(after))
+        self.assertIn("art/renamed.png", [e.get("file") for e in after["assets.json"]])
+        self.assertEqual(scenes.use(root), ("scenes", None))
+        kept = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        start = self.rpc["project.files"]()["start"]
+        for bad in (lambda: remove(moved), lambda: remove("art"), lambda: remove(f"scenes/{start}.scene.json"),
+                    lambda: remove("game.json"), lambda: move("game.json", "x.json"), lambda: move(moved, "main.cpp"),
+                    lambda: move(moved, "../out.cpp"), lambda: move(moved, "scripts/x.txt"), lambda: move("art", "art/in"),
+                    lambda: move(f"scenes/{start}.scene.json", f"{start}.scene.json"), lambda: move("art", "build"),
+                    lambda: remove("../home"), lambda: remove("")):
+            with self.assertRaises(ValueError):
+                bad()
+            self.assertEqual({p: p.read_bytes() for p in root.rglob("*") if p.is_file()}, kept)
+        with self.assertRaisesRegex(ValueError, "uses it as the asset"):
+            remove("art/renamed.png")
+        self.rpc["project.add"]("script", "scripts", "unused")
+        self.assertIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
+        gone = remove("scripts/unused.cpp")
+        self.assertTrue(Path(gone["trash"]).is_file())
+        self.assertNotIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
+        remove("common.h")
+        self.assertNotIn("common.h", self.paths())
 
     def test_templates(self):
         for template in projects.TEMPLATES:
