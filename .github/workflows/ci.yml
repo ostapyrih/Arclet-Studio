@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@153ebf6dfb16028bd40ad0498f6d70dc5d532953
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@151f50b583a059e485c29e8243be46f89e064e6b
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
       - run: python tests/compatibility_smoke.py
@@ -79,13 +79,13 @@ jobs:
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
-      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@153ebf6dfb16028bd40ad0498f6d70dc5d532953
+      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@151f50b583a059e485c29e8243be46f89e064e6b
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: 153ebf6dfb16028bd40ad0498f6d70dc5d532953
+          ref: 151f50b583a059e485c29e8243be46f89e064e6b
           path: sdk-source
           persist-credentials: false
       - name: Convert assets with the SDK tools
@@ -96,12 +96,12 @@ jobs:
         if: runner.os == 'Linux'
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 7cd9e0337678af714f756dcdbe2ebad00a6a13b2
+          ref: 1a064370bde1df0dbc015e484c36696d4c2a41c7
           path: cli-source
           persist-credentials: false
       - run: python -m pip install --no-deps ./cli-source
         if: runner.os == 'Linux'
-      - name: Build a native package and run SDK 0.2.1 host demos
+      - name: Build a native package and run SDK 0.2.2 host demos
         env:
           ARCLET_INSPECTOR_SMOKE: ${{ runner.os == 'Linux' && '1' || '0' }}
           ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source

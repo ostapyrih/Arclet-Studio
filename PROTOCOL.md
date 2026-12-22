@@ -113,7 +113,7 @@ linked profile. Network needs migration 070 and the game Cloud Data routes.
 Use the same Network origin as the firmware for login, upload and grants.
 Install the USB extra for Core and close other serial monitors.
 
-1. Copy SDK 0.2.1 `database-demo` to an owned developer project. Set the
+1. Copy SDK 0.2.2 `database-demo` to an owned developer project. Set the
    project ID and send it with `arclet upload .`. When both targets are built,
    download the ESP32 build from Builds and run that exact file. Enable Database in Development and
    create a private `diagnostics` collection with owner
@@ -326,7 +326,7 @@ developer image to exercise build, native launch and HOME.
 
 ## Local matchmaking
 
-Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.1 installed.
+Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.2 installed.
 The [queue demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/queue-demo) uses `arc::Matchmaking`, `arc::match` and
 `arc::Sessions::leave`. Core builds once and runs two game processes with
 separate screens, inputs and temporary saves. Each pair gets a private UDP
@@ -367,7 +367,7 @@ process closes both clients and discards the queue.
 ## Local Runtime
 
 Run `python tests/runtime_smoke.py` from the Studio checkout with Core,
-SDK 0.2.1, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
+SDK 0.2.2, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
 The [demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/runtime-demo) runs automatically. The C++ client verifies
 both servers' replies and exits with code zero on success.
 
@@ -479,7 +479,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
-with CLI 0.2.2, this Core and SDK 0.2.1 installed. The SDK still runs
+with CLI 0.2.6, this Core and SDK 0.2.2 installed. The SDK still runs
 `game_main`. The graph is validated and traced in Core only.
 
 | File | Required fields |
@@ -496,7 +496,7 @@ with CLI 0.2.2, this Core and SDK 0.2.1 installed. The SDK still runs
   Keep them when moving files or renaming labels. Update the SDK manifest
   when moving an asset file. Keep its ID and update its binding if renaming
   the SDK symbol. Parent and prefab graphs must be acyclic.
-- The current Core accepts v1 for the SDK 0.2.1 pin. Unknown fields and
+- The current Core accepts v1 for the SDK 0.2.2 pin. Unknown fields and
   duplicate JSON keys in scene documents are rejected. Keep UI preferences
   and caches outside the graph. The SDK owns game.json and assets.json.
 

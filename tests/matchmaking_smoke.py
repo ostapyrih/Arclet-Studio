@@ -59,7 +59,7 @@ if __name__ == "__main__":
     with subprocess.Popen(["arclet-studio", "serve", "--stdio"], bufsize=0,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            exercise(Client(process), sdk_root("0.2.1") / "sdk/examples/queue-demo")
+            exercise(Client(process), sdk_root("0.2.2") / "sdk/examples/queue-demo")
         finally:
             process.stdin.close()
             assert process.wait(timeout=10) == 0

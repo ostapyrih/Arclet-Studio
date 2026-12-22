@@ -99,7 +99,7 @@ Future<void> smokeWindows() async {
   final windows = Windows(folder, install);
   final dir = Directory.systemTemp.createTempSync('Studio вікно ');
   final game = Windows.canonical(dir.path);
-  File('$game/game.json').writeAsStringSync('{"id":"smoke","sdk":"0.2.1"}');
+  File('$game/game.json').writeAsStringSync('{"id":"smoke","sdk":"0.2.2"}');
   final record = File('${folder.path}/${Windows.key(game)}.json');
   int owner() => jsonDecode(record.readAsStringSync())['pid'];
 

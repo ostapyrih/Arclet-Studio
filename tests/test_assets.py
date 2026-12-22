@@ -1,4 +1,4 @@
-"""Assets through the real SDK 0.2.1 converters. Set ARCLET_TEST_SDK to its root to run."""
+"""Assets through the real SDK 0.2.2 converters. Set ARCLET_TEST_SDK to its root to run."""
 import base64
 import json
 import os
@@ -67,7 +67,7 @@ class AssetsTest(unittest.TestCase):
     def open(self, scenes=True):
         self.root = self.home / "game"
         self.root.mkdir()
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.1", name={"en": "Game"})))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.2", name={"en": "Game"})))
         (self.root / "assets").mkdir()
         if scenes:
             (self.root / "scenes").mkdir()

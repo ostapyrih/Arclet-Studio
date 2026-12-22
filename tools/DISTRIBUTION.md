@@ -53,7 +53,7 @@ The verifier needs a public key provisioned independently of the download.
 ```sh
 python tools/distribution.py stage dist/core-release studio
 python tools/distribution.py sign dist/core-release "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.6
+python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.7
 python tools/distribution.py stage dist/desktop-release desktop
 python tools/distribution.py sign dist/desktop-release "$SIGNING_KEY_FILE"
 python tools/distribution.py verify dist/desktop-release desktop "$TRUSTED_PUBLIC_KEY_FILE" 0.1.0
@@ -65,16 +65,16 @@ including file sizes and digests. It does not extract files. These commands
 prepare offline candidates. They do not publish or change the wheel release
 workflow.
 
-## Core 0.2.5 service acceptance
+## Core 0.2.7 service acceptance
 
-Check the SDK 0.2.1 payload and manager, CLI 0.2.6 wheel and Core 0.2.5
+Check the SDK 0.2.2 payload and manager, CLI 0.2.6 wheel and Core 0.2.7
 wheel against the trusted candidate manifests. Install the three wheels
 in one clean environment. Extract the service check ZIP to another directory.
 Run the following outside all checkouts. Substitute the absolute paths and
 the SDK ZIP digest from the verified SDK manifest.
 
 ```sh
-arclet sdk install 0.2.1 --archive /path/to/arclet-sdk-0.2.1.zip --archive-sha256 DIGEST
+arclet sdk install 0.2.2 --archive /path/to/arclet-sdk-0.2.2.zip --archive-sha256 DIGEST
 python /path/to/checks/services.py --via core
 python /path/to/checks/services.py --via cli
 ```
@@ -87,7 +87,5 @@ A C++17 host compiler and zlib are required for host games. See the included
 PROTOCOL.md for expected events. For a portable archive, extract it to a
 clean folder and use its Python interpreter for the Core command.
 
-CLI 0.2.1 lacks the stdio entry point. CLI 0.2.2 continues to default new
-projects to SDK 0.2.0. Service examples explicitly select SDK 0.2.1.
 The OS source export retains its SDK 0.2.0 baseline. The candidate records
 the OS and Network revisions used for compatibility checks.

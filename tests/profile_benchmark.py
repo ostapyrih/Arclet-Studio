@@ -74,7 +74,7 @@ def measure(enabled):
             with media.open("wb") as file:
                 file.truncate(8+2*(8+128*64*2+8192))
             clients.append(dict(media=str(media), saves=str(folder), player=player))
-        result = worker.host(dict(root=str(sdk_root("0.2.1") / "sdk/examples/profile-demo"),
+        result = worker.host(dict(root=str(sdk_root("0.2.2") / "sdk/examples/profile-demo"),
                                   profileRuntime=enabled, runtime=str(Path(work)/"data.sqlite"),
                                   capacity=4, player=1, clients=clients, version="0.1.0",
                                   display="mono", frames=0), emit)

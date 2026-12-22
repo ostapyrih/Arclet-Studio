@@ -1,25 +1,29 @@
-Studio can now start a real 2D game for you and show what it is made of. Core 0.2.6 is inside.
+Studio is now a scene editor: put your game together with the mouse. Core 0.2.7 is inside.
 
-- **New game:** start from an empty 2D scene, a platformer with two levels, or your own code. Choose the ID, title, SDK and the screens it is for.
-- **Files:** a new page of the editor with the project tree, search by name and type, and a view of scenes, images and code. A game with scenes opens on its start scene.
-- **Add:** new folders, scenes and scripts, and import of files. A new script is connected to the game at once; an imported PNG becomes a sprite.
+- **Scene:** drag a picture from Assets onto the scene, select and move objects. There is zoom, a grid with snapping and the frame of a Color or Mono screen.
+- **Hierarchy and Inspector:** put an object under another so they move together, change the drawing order, position, picture, components and the values of scripts.
+- **Scenes:** create new ones and choose the one the game starts from. Undo and redo work, scenes are saved before a run, and unsaved changes come back after a crash.
+- **Assets:** drop PNG, CSV, font, sound, song and text files into the window. Set frames, colors and transparency, see the result on Color and Mono, its size in the game and warnings.
+- **SDK 0.2.2:** an object can start hidden. Install it in the manager and select it in your game to use this.
 
-Scenes can be viewed but not edited yet: the scene editor comes next. The scene templates need SDK 0.2.1.
+Scripts are still edited in another program. Sound cannot be played in Studio yet.
 
-Updating from 0.1.2: close the open projects, then in the manager open **Settings** and choose **Update both**. New installation: `ArcletStudio-Setup-0.1.3.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.3_amd64.deb` for Ubuntu 22.04+ and Debian 12+.
+Updating from 0.1.3: close the open projects, then in the manager open **Settings** and choose **Update both**. New installation: `ArcletStudio-Setup-0.1.4.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.4_amd64.deb` for Ubuntu 22.04+ and Debian 12+.
 
-The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The game simulator has no sound yet. The `desktop-*` archives are for the updater, you do not need them.
+The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The `desktop-*` archives are for the updater, you do not need them.
 
 ## Українською
 
-Studio тепер сама створює справжню 2D-гру й показує, з чого вона складається. Усередині Core 0.2.6.
+Studio тепер має редактор сцен: складай гру мишкою. Усередині Core 0.2.7.
 
-- **Нова гра:** почни з порожньої 2D-сцени, платформера на два рівні або власного коду. Вибери ID, назву, SDK та екрани, для яких ця гра.
-- **Файли:** нова сторінка редактора з деревом проєкту, пошуком за назвою й типом, переглядом сцен, зображень і коду. Гра зі сценами відкривається на стартовій сцені.
-- **Додати:** нові папки, сцени й скрипти, а також імпорт файлів. Новий скрипт одразу підключено до гри, а імпортований PNG стає спрайтом.
+- **Сцена:** перетягуй картинки з «Асетів» на сцену, вибирай і рухай об’єкти. Є масштаб, сітка з прив’язкою та рамка екрана Color або Mono.
+- **Ієрархія та Inspector:** поклади об’єкт під інший, щоб вони рухались разом, змінюй порядок малювання, позицію, картинку, компоненти й значення скриптів.
+- **Сцени:** створюй нові й вибирай, з якої починається гра. Дії можна скасувати й повторити, перед запуском сцени зберігаються, а після збою незбережене відновлюється.
+- **Асети:** перетягуй у вікно файли PNG, CSV, шрифти, звук, музику й тексти. Налаштовуй кадри, кольори та прозорість, дивись вигляд на Color і Mono, розмір у грі та попередження.
+- **SDK 0.2.2:** об’єкт може бути прихованим від початку. Для цього встанови цю версію в менеджері та вибери її у своїй грі.
 
-Сцени поки можна лише переглядати, редактор сцен буде далі. Шаблони зі сценами потребують SDK 0.2.1.
+Скрипти поки редагуються в іншій програмі. Прослухати звук у Studio ще не можна.
 
-Оновлення з 0.1.2: закрий відкриті проєкти, потім у менеджері відкрий «Налаштування» й натисни «Оновити обидва». Нове встановлення: `ArcletStudio-Setup-0.1.3.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.3_amd64.deb` для Ubuntu 22.04+ і Debian 12+.
+Оновлення з 0.1.3: закрий відкриті проєкти, потім у менеджері відкрий «Налаштування» й натисни «Оновити обидва». Нове встановлення: `ArcletStudio-Setup-0.1.4.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.4_amd64.deb` для Ubuntu 22.04+ і Debian 12+.
 
-Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Звуку в симуляторі ще немає. Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
+Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
