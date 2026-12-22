@@ -529,7 +529,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
-with CLI 0.2.10, this Core and SDK 0.2.6 installed. The SDK still runs
+with CLI 0.2.12, this Core and SDK 0.2.6 installed. The SDK still runs
 `game_main`. The graph is validated and traced in Core only.
 
 | File | Required fields |
