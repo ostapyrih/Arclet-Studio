@@ -13,7 +13,8 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import assets, components, devices, files, hints, listing, picture, play, projects, platform_io, scenes, services, tools
+from . import object_cache
+from . import assets, components, devices, files, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
@@ -811,7 +812,7 @@ class Core:
             "asset.remove": lambda name: self.assets(True).remove(name),
             "asset.reimport": lambda path: self.assets(True).reimport(path),
             "scene.layout": lambda id: files.layout(self.current().files, id, self.project()), "tools.check": projects.tools,
-            "tools.install": self.install_tool, "tools.remove": self.remove_tool,
+            "cache.clear": lambda: objects.clear(object_cache()), "tools.install": self.install_tool, "tools.remove": self.remove_tool,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": self.device_list,
             "devices.create": self.created, "devices.rename": self.renamed,

@@ -407,6 +407,9 @@ class _ScenePageState extends State<ScenePage> {
     listenable: editor,
     builder: (context, _) {
       final prefs = studio.prefs;
+      if (studio.features['scenes'] != true) {
+        return _problem(context.t('noScenes'));
+      }
       if (studio.files?['problem'] case final String text
           when editor.doc == null) {
         return _problem(text);
@@ -426,7 +429,16 @@ class _ScenePageState extends State<ScenePage> {
             Expanded(
               child: Column(
                 children: [
-                  _tools(),
+                  LayoutBuilder(
+                    // In a small window the tools scroll sideways.
+                    builder: (context, size) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: size.maxWidth),
+                        child: IntrinsicWidth(child: _tools()),
+                      ),
+                    ),
+                  ),
                   const Divider(),
                   Expanded(
                     child: Listener(

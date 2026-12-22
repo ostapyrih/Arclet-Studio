@@ -104,6 +104,25 @@ class _Studio extends Studio {
 }
 
 void main() {
+  testWidgets(
+    'the smallest window shows the scene, and a game without scenes says so',
+    (tester) async {
+      tester.view.physicalSize = const Size(760, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final studio = _Studio();
+      await tester.pumpWidget(StudioApp(studio));
+      await tester.pump();
+      expect(find.byType(SceneCanvas), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      studio.features = {};
+      studio.prefs.change(() => studio.prefs.page = 'scene');
+      await tester.pump();
+      expect(find.byType(SceneCanvas), findsNothing);
+      expect(find.textContaining('This game has no scenes'), findsOneWidget);
+    },
+  );
+
   testWidgets('objects are picked, moved and edited in one window', (
     tester,
   ) async {

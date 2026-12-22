@@ -120,6 +120,7 @@ Future<void> smokeWindows() async {
   await until(false);
   await windows.open(game);
   await until(true);
+  if (!await windows.visible(game)) throw StateError('The editor is not shown');
   if (owner() == first) throw StateError('The editor did not start again');
   Process.killPid(owner(), ProcessSignal.sigkill);
   await until(false);

@@ -785,13 +785,16 @@ def console_games(s, action="games", port=None, id=None):
     return s.operation("console." + action, port=port, **(dict(id=id) if action == "remove" else {}))["console"]
 
 
-@tool("tools.install tools.remove tools.check", action=choice("list by default. install, remove: the person confirms",
-                                                             "list", "install", "remove"),
+@tool("tools.install tools.remove tools.check cache.clear", action=choice("list by default. install, remove: the person confirms. "
+      "clear_cache: the next build compiles everything again",
+                                                             "list", "install", "remove", "clear_cache"),
       name=choice("emulator: for virtual consoles. device: the compiler for virtual and real consoles. "
                   "server: what builds and runs server code of a game", "emulator", "device", "server"))
 def build_tools(s, action="list", name=None):
     """The compilers and the emulator Studio looks after: what is ready, how much space it takes, install or remove."""
-    if action != "list" and name is None:
+    if action == "clear_cache":
+        s.call("cache.clear")
+    elif action != "list" and name is None:
         raise Failure("Name the tool")
     if action == "install":
         s.operation("tools.install", timeout=3600, name=name)

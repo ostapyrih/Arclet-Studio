@@ -857,6 +857,16 @@ const strings = <String, (String, String)>{
     'цій Studio потрібна новіша версія',
   ),
   'toolDisk': ('{0} MB on disk', '{0} МБ на диску'),
+  'noScenes': (
+    'This game has no scenes: its own C++ code draws everything. Games made from the "2D game" and "Platformer" templates have scenes.',
+    'У цій грі немає сцен: усе малює її власний код C++. Сцени мають ігри, створені з шаблонів «2D-гра» та «Платформер».',
+  ),
+  'cache': ('Build cache', 'Кеш збірки'),
+  'cacheAbout': (
+    'compiled files, so the next run starts faster',
+    'скомпільовані файли, щоб наступний запуск був швидшим',
+  ),
+  'clearCache': ('Clear the build cache', 'Очистити кеш збірки'),
   'updateTool': ('Update', 'Оновити'),
   'removeTool': ('Remove "{0}"', 'Видалити «{0}»'),
   'removeToolTitle': ('Remove "{0}"?', 'Видалити «{0}»?'),

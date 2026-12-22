@@ -18,6 +18,9 @@ class Windows {
   ServerSocket? _server;
   File? _record;
 
+  /// The window has drawn itself, so the one before it may close.
+  bool ready = false;
+
   static String canonical(String project) {
     var path = Directory(project).absolute.path;
     try {
@@ -78,7 +81,9 @@ class Windows {
       client.done.ignore(); // the other side may already be gone
       try {
         final line = await _line(client);
-        if (line == '$name show' || line == '$name ping') {
+        if (line == '$name show' ||
+            line == '$name ping' ||
+            line == '$name ready' && ready) {
           // First, because the other side leaves as soon as it has the answer.
           if (line.endsWith('show')) show();
           client.writeln(name);
@@ -133,6 +138,20 @@ class Windows {
 
   Future<bool> show(String? project) =>
       _ask(File('${folder.path}/${key(project)}.json'), 'show');
+
+  /// Waits until the window for [project] is on the screen.
+  Future<bool> visible(
+    String project, {
+    Duration patience = const Duration(seconds: 30),
+  }) async {
+    final record = File('${folder.path}/${key(project)}.json');
+    final clock = Stopwatch()..start();
+    while (!await _ask(record, 'ready')) {
+      if (clock.elapsed > patience) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return true;
+  }
 
   /// Projects that have an editor open now.
   Future<List<String>> editors() async {

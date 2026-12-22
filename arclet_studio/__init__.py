@@ -62,6 +62,11 @@ def game_abi(sdk):
     return component("MAJOR"), component("MINOR")
 
 
+def object_cache():
+    from arclet_sdk import home
+    return home() / "studio/cache/objects"
+
+
 @contextmanager
 def simulation(directory, capture=False):
     """Compile for the host with the project's pinned SDK; keep resources until exit.
@@ -79,7 +84,7 @@ def simulation(directory, capture=False):
                       errors="replace") if capture else {}
         subprocess.run([sys.executable, "-X", "utf8", "-IB", Path(__file__).with_name("sim_build.py"),
                         project.sdk, project.path],
-                       env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True, **output)
+                       env=dict(os.environ, ARCLET_BUILD_DIR=tmp, ARCLET_OBJECTS=str(object_cache())), check=True, **output)
         yield Path(tmp) / ("simulator" + EXE)
 
 

@@ -143,6 +143,33 @@ class SdkPage extends StatelessWidget {
                 ),
               ),
             ToolRows(studio),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Icon(Icons.bolt_outlined, size: 18, color: context.c.muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(context.t('cache')),
+                        Text(
+                          '${context.t('cacheAbout')}  ·  ${context.t('toolDisk', [megabytes(tools['cache'] ?? 0)])}',
+                          style: context.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if ((tools['cache'] ?? 0) > 0)
+                    IconButton(
+                      tooltip: context.t('clearCache'),
+                      onPressed: studio.busy ? null : studio.clearCache,
+                      icon: const Icon(Icons.delete_outline, size: 20),
+                    ),
+                ],
+              ),
+            ),
           ],
         ],
       ),

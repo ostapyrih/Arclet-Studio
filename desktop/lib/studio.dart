@@ -730,7 +730,12 @@ class Studio extends ChangeNotifier {
 
   // Windows
 
+  /// How the manager leaves the screen, replaced in tests.
+  void Function() leave = () => exit(0);
+
   /// Opens [folder] in its own editor window, or shows the one it already has.
+  /// Then the manager closes, unless it still has work: a running console,
+  /// a download or an update. The editor has a button that opens it again.
   Future<void> edit(String folder) => _window(() async {
     if (!File('$folder/game.json').existsSync()) {
       throw StateError(t('notProject', [folder]));
@@ -738,6 +743,10 @@ class Studio extends ChangeNotifier {
     final path = Windows.canonical(folder);
     await windows!.open(path);
     prefs.remember(path);
+    if (!await windows!.visible(path)) return;
+    if (closed || busy || live || updates.applying) return;
+    await shutdown();
+    leave();
   });
 
   Future<void> showManager() => _window(() => windows!.open(null));
@@ -891,6 +900,11 @@ class Studio extends ChangeNotifier {
     await core!.call('tools.remove', {'name': name});
     tools = await core!.call('tools.check');
     note(t('logRemovedTool', [t('tool.$name')]), 'ready');
+  });
+
+  Future<void> clearCache() => _guard(() async {
+    await core!.call('cache.clear');
+    tools = await core!.call('tools.check');
   });
 
   /// Asks for what a console run needs and is not on this computer yet.

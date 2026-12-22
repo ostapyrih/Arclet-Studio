@@ -69,6 +69,11 @@ Future<void> main(List<String> args) async {
   final studio = Studio(prefs, install, windows: windows, folder: folder);
   if (benchmark) Benchmark(studio);
   runApp(StudioApp(studio));
+  unawaited(
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then(
+      (_) => windows?.ready = true,
+    ),
+  );
   await launch(studio);
   if (benchmark && studio.project != null) await studio.start();
 }
@@ -139,11 +144,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Timer? _updates, _editors, _devices;
   Map<String, IconData> get pages => studio.manager
       ? managerPages
-      : {
-          for (final e in editorPages.entries)
-            if (e.key != 'scene' || studio.features['scenes'] == true)
-              e.key: e.value,
-        };
+      : {for (final e in editorPages.entries) e.key: e.value};
   String get page => pages.containsKey(prefs.page)
       ? prefs.page
       : studio.manager

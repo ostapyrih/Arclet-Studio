@@ -919,7 +919,9 @@ int main(int argc, char **argv) {
   p.memory_stats = [](ArcMemoryStats *stats) { *stats = game_memory.stats(); };
   p.memory_active = [] { return game_memory.active(); };
 #ifdef ARCLET_SIM_RESOURCES
-  g_resource = fopen(ARCLET_SIM_RESOURCES, "rb");
+  // The build puts the file next to the simulator.
+  const std::string self = argv[0];
+  g_resource = fopen((self.substr(0, self.find_last_of("/\\") + 1) + "resources.bin").c_str(), "rb");
   const long bytes = g_resource && fseek(g_resource, 0, SEEK_END) == 0 ? ftell(g_resource) : -1;
   if (bytes < 0 || bytes > INT32_MAX) {
     fputs("[sim] could not open package resources\n", stderr);

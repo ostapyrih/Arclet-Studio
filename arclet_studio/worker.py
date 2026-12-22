@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from . import build_info, native_session, NativeRequest, simulation, tools
+from . import build_info, native_session, NativeRequest, object_cache, objects, simulation, tools
 from .projects import provider, validate
 from .play import Live
 from .devconsole import BoardError
@@ -269,12 +269,16 @@ def perform(params, emit):
                 # The SDK builds server code itself, with the same tools as a Local run.
                 if not tools.ready("server"):
                     raise ValueError("Server code needs its build tools: install them in Studio on the SDK page")
+            # The SDK puts this in front of its compiler; servers and releases build without it.
+            os.environ["ARCLET_COMPILER_LAUNCHER"] = json.dumps([sys.executable, "-X", "utf8", "-IB", objects.__file__])
+            os.environ["ARCLET_OBJECTS"] = str(object_cache())
             try:
                 package, info = build_info(root)
             except subprocess.CalledProcessError as exc:
                 log.seek(0)
                 exc.output = log.read().decode("utf-8", "replace")
                 raise
+            objects.trim(object_cache())
         return dict(package=str(package), compatibility=info)
     code = host(params, emit) if params["target"] == "host" else native(params, emit)
     return dict(exitCode=code)

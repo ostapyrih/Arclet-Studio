@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 import arclet_sdk as sdk
-from . import ENGINE_ABI, check_sdk, game_abi, supported
+from . import ENGINE_ABI, check_sdk, game_abi, object_cache, objects, supported
 from . import tools as packages
 
 
@@ -109,7 +109,7 @@ def tools():
     windows = os.name == "nt"
     compiler = os.environ.get("CXX") or ("g++" if windows else "c++")
     return dict(compiler=bool(shutil.which(compiler)), compilerName=compiler,
-                packages=packages.state())
+                packages=packages.state(), cache=objects.size(object_cache()))
 
 
 def describe(root):
