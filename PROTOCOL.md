@@ -61,7 +61,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `release.create`, `release.link`, `release.compare`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, tie it to the existing project `game` by taking its Game ID, compare game.json with the server, send the Store page (`prefer` is `local` or `remote` for every conflict, or an object with a side for each `field`), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
 | | `release.compare` changes nothing. Its event has `differences`: `field`, `local`, `remote` and `change` of `send`, `take` or `conflict`. |
 | `release.fetch` | Download the server's `esp32` build of this version, check its size and SHA-512 and keep it as `build/<id>.development.arc` for a Development session. Reports like the steps above; `changed` tells that the sources differ from the uploaded ones. |
-| `services.read` | Without parameters: the `environment` and every service with `declared` and the `environments` a run can use it in. With `service`, Local only, what it holds: `collections` with rules and up to 200 `items` each (documents for `database`, sizes for `storage`), `achievements` of the selected player, `sessions` and the records `stored` by server code. Leaves no trace in the inspector. |
+| `services.read` | Without parameters: the `environment` and every service with `declared` and the `environments` a run can use it in. With `service`, Local only, what it holds: `collections` with rules and up to 200 `items` each (documents for `database`, sizes for `storage`), `achievements` of the selected player or `sessions`. Server code keeps its data in `database` and `storage`. Leaves no trace in the inspector. |
 | `listing.read`, `listing.write` | The Store page in game.json: `name`, `description`, `genre`, `author`, `version`, `icon`, `cover`, `screenshots`, the known `genres` and what is `missing` for a review. Writing takes `values` with only the fields to change; an empty one removes the field. Pictures are paths in the project. |
 | `listing.image`, `listing.capture` | Copy a PNG or JPEG `source` into `store` for a `slot` of `icon`, `cover` or `screenshot`, or add what the running simulator `operation` shows now as a screenshot. Both return the page. |
 | `devices.list` | `ports`: detected serial port candidates; USB requires the pyserial extra, verify board identity before selecting a port. `consoles`: virtual consoles with `id`, `name`, `hardware`, `title`, `display`, `width`, `height`, `audio`, `running` (in any window) and the `system` version last seen. `hardware`: the kinds that can be created. |
@@ -291,7 +291,7 @@ the JSON output of `arclet rules export` under the same studio directory.
 
 Private rows are partitioned by player. Shared seeds omit `player`.
 Local players have `signedIn` and have `isOwner` only for private rows. Rules
-guard players only; the game's own server code on Arclet Network bypasses them. Omitted actions deny access. Rules support `and`, `or`, `not`
+guard players only; the game's own [server code](#local-runtime) bypasses them here as on Arclet Network. Omitted actions deny access. Rules support `and`, `or`, `not`
 and field constraints. Seeds are trusted initial data, validated against
 the collection fields. Changing seeds takes effect on `data.reset`, which
 also clears this project's temporary saves and inspector history. Reset
@@ -413,15 +413,21 @@ Local does not read remote templates, deploy code or access any Network lane.
 The inspector groups numeric instance IDs by operation. In the demo:
 
 1. `prepare` starts A. `join` requests admission and `connect` confirms UDP.
-2. `arc::Services::rpc` calls the compiled handler in a fresh VM. A retry
-   with the same nonce and input returns the saved reply with `replay: true`.
-   RPC state is per player except for methods starting with `shared_`.
-   SQLite keeps state and receipts between runs until `data.reset` or Core exit.
+2. `arc::Services::rpc` calls the compiled `ARC_SERVER_CALL` handler in a fresh VM.
+   A retry with the same nonce and input within an hour returns the saved reply with
+   `replay: true`.
 3. The source hook denies one transfer (403). The client verifies that A
    still serves packets. A second transfer starts B. Once its UDP welcome
    arrives, `transfer` links `fromInstance` to the destination `instance`.
 4. The inspector records the first tick and packet per instance. The game
    verifies B's reply. Closing the operation stops all remaining instances.
+
+Server code that includes `<arclet/cloud_server.h>` reads and writes Local Database and
+Files with full rights, in calls and in instances, as on Arclet Network. The writes of a
+call are saved together, or not at all without a reply. An instance is asked for its
+requests after every event, and ending the run gives it `ARC_FINISH` and up to three
+seconds to save. `data.reset` clears this data. Local needs no access to be opened first;
+Network does, so a call before the first Database or Files request logs a hint.
 
 Use `operation`, `buildVersion`, `player` and `instance` to correlate events.
 The inspector omits keys, credentials, RPC names, nonces and payloads.

@@ -10,7 +10,10 @@ import time
 import unicodedata
 
 from .matchmaking import LocalTransport, Seat
+from .server_cloud import CALL, POLL, Actor, Mailbox, ServerCloud
 from .wasm import Engine, Trap
+
+CALL_VM = 0  # instances count from 1
 
 
 @dataclass
@@ -21,6 +24,9 @@ class Instance:
     incoming: int = 0
     outgoing: int = 0
     reported: set = field(default_factory=set)
+    mailbox: Mailbox | None = None
+    actor: Actor | None = None
+    request: bytes | None = None
 
 
 @dataclass
@@ -51,13 +57,23 @@ class Runtime(LocalTransport):
         self.origin = time.monotonic_ns()
         self.serial = 0
         self.tick = time.monotonic()
+        self.cloud = ServerCloud(stack, params)
+        self.opened = set()
         self.db = sqlite3.connect(params["runtime"])
         stack.callback(self.db.close)
         self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS records(owner INTEGER, method BLOB, value BLOB, PRIMARY KEY(owner,method));
             CREATE TABLE IF NOT EXISTS receipts(player INTEGER, nonce BLOB, digest BLOB, value BLOB,
                 created INTEGER, PRIMARY KEY(player,nonce));
         """)
+        stack.callback(self.close)
+
+    def close(self):
+        """The last event of every instance, so that a world saves itself."""
+        for inst in list(self.instances.values()):
+            self.finish(inst)
+
+    def service_used(self, player):
+        self.opened.add(player)
 
     @property
     def client(self):
@@ -81,28 +97,79 @@ class Runtime(LocalTransport):
             raise Rejected(409)
         digest = hashlib.sha256(self.version.encode() + b"/" + method + b"/" + data).digest()
         with self.db:
-            self.db.execute("DELETE FROM receipts WHERE created < ?", (int(time.time()) - 86400,))
+            self.db.execute("DELETE FROM receipts WHERE created < ?", (int(time.time()) - 3600,))
             previous = self.db.execute("SELECT digest,value FROM receipts WHERE player=? AND nonce=?",
                                        (self.player, nonce)).fetchone()
             if previous:
                 if previous[0] != digest:
                     raise Rejected(409)
                 return previous[1], True
-            if self.db.execute("SELECT count(*) FROM receipts WHERE player=?", (self.player,)).fetchone()[0] >= 4096:
-                raise Rejected(409)
-            owner = 0 if method.startswith(b"shared_") else self.player
-            row = self.db.execute("SELECT value FROM records WHERE owner=? AND method=?", (owner, method)).fetchone()
-            if not row and self.db.execute("SELECT count(*) FROM records WHERE owner=?", (owner,)).fetchone()[0] >= 512:
-                raise Rejected(409)
-            old = row[0] if row else b""
-            frame = struct.pack("<Q25sBB64s128s3x", self.player, method, len(data), len(old), data, old)
-            size, answer = self.engine.call(0, "arc_rpc", data=frame)
-            if size is None or not 0 <= size <= 128:
-                raise Rejected(409)
-            self.db.execute("INSERT OR REPLACE INTO records VALUES (?,?,?)", (owner, method, answer))
+            if self.player not in self.opened:
+                self.opened.add(self.player)
+                self.emit("log", source="studio", player=self.player, text="On Arclet Network a game opens Database or "
+                          "Files once before it calls the server: a missing object is enough")
+            answer = self.invoke(method, data)
             self.db.execute("INSERT INTO receipts VALUES (?,?,?,?,?)",
                             (self.player, nonce, digest, answer, int(time.time())))
             return answer, False
+
+    def invoke(self, method, data):
+        """A call in a VM of its own. All its writes are saved together, or none."""
+        cost = {}
+        self.engine.call(CALL_VM, "start")
+        try:
+            box, actor = Mailbox(self.engine, CALL_VM), Actor(self.cloud, self.player)
+            if box.size is None:
+                raise Rejected(409)
+            payload, status = struct.pack("<Q28sI", self.player, method, len(data)) + data, CALL
+            with self.cloud.transaction() as keep:
+                while True:
+                    try:
+                        request, answer = box.step(payload, status)
+                    finally:
+                        for key, value in (self.engine.metrics or {}).items():
+                            cost[key] = max(cost.get(key, 0), value) if key == "memoryBytes" else cost.get(key, 0) + value
+                    if answer is not None:
+                        keep()
+                        return answer
+                    if request is None:
+                        raise Rejected(409)  # no reply: the server refused
+                    status, payload = actor.answer(request, box.size)
+        finally:
+            try:
+                self.engine.call(CALL_VM, "drop")
+            except Trap:
+                pass  # the host has stopped, which is reported already
+            self.engine.metrics = cost or None
+
+    def ask(self, inst, payload=b"", status=POLL):
+        """What the instance wants to read or save. The answer is one more event of its own."""
+        if inst.mailbox is None or inst.mailbox.size is None or status == POLL and inst.request is not None:
+            return
+        metrics = self.engine.metrics
+        inst.request, answer = inst.mailbox.step(payload, status)
+        self.engine.metrics = metrics
+        if answer is not None:
+            raise Trap("SDK server answered without a call")
+
+    def serve(self, inst):
+        with self.cloud.transaction() as keep:
+            status, payload = inst.actor.answer(inst.request, inst.mailbox.size)
+            if status == 200:
+                keep()
+        inst.request = None
+        self.ask(inst, payload, status)
+
+    def finish(self, inst):
+        """ARC_FINISH and the last save, for at most 3 seconds."""
+        try:
+            self.engine.call(inst.ident, "arc_event", 5, 0, 0)
+            self.ask(inst)
+            limit = time.monotonic() + 3
+            while inst.request is not None and time.monotonic() < limit:
+                self.serve(inst)
+        except Trap:
+            pass
 
     def hook(self, inst, name, *args, data=b""):
         result, _ = self.engine.call(inst.ident, name, *args, data=data)
@@ -118,8 +185,10 @@ class Runtime(LocalTransport):
             inst = Instance(self.serial)
             try:
                 self.engine.call(inst.ident, "start")
+                inst.mailbox, inst.actor = Mailbox(self.engine, inst.ident), Actor(self.cloud)
                 self.hook(inst, "arc_instance", len(key), data=key)
                 self.hook(inst, "arc_init", self.capacity)
+                self.ask(inst)
             except (Rejected, Trap):
                 self.engine.call(inst.ident, "drop")
                 raise
@@ -221,6 +290,8 @@ class Runtime(LocalTransport):
         action = ("", "join", "packet", "tick", "leave")[kind]
         try:
             self.run_event(inst, kind, data, slot)
+            if inst in self.instances.values():
+                self.ask(inst)
         except Trap:
             self.sample(action, inst, failed=True)
             self.event("connect" if kind == 1 else action, inst, 500)
@@ -235,6 +306,7 @@ class Runtime(LocalTransport):
     def run_event(self, inst, kind, data, slot):
         result, payload = self.engine.call(inst.ident, "arc_event", kind, slot, len(data), data=data)
         if result == -2:
+            self.finish(inst)
             self.drop(inst)
             return
         if result < 0 or (result >> 8) > 32 or (result & 255) > 230:
@@ -305,6 +377,13 @@ class Runtime(LocalTransport):
                 self.player = player
                 self.event("connect", client.pending, 408)
                 self.detach(client.pending)
+        for inst in list(self.instances.values()):
+            if inst.request is not None:
+                try:
+                    self.serve(inst)
+                except Trap:
+                    self.event("tick", inst, 500)
+                    self.drop(inst)
         if now >= self.tick:
             self.tick = now + .1
             for inst in list(self.instances.values()):

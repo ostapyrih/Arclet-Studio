@@ -35,7 +35,7 @@ class ServicesTest(unittest.TestCase):
         self.meta(server=["server.cpp"], sessions=dict(wasm=True, max_players=2, relay=True))
         rows = {r["service"]: r["declared"] for r in self.read()["services"]}
         self.assertEqual([n for n in rows if rows[n]], ["matchmaking", "runtime"])
-        self.assertEqual(self.read("runtime")["stored"], [])
+        self.assertEqual(self.read("runtime")["sessions"]["max_players"], 2)
         self.assertEqual(self.read("matchmaking")["sessions"]["max_players"], 2)
 
     def test_contents(self):

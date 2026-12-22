@@ -65,6 +65,11 @@ def host(params, emit):
             if paired:
                 def notify(event, player=client["player"], **data):
                     emit(event, player=player, **data)
+            if isinstance(transport, Runtime):
+                def notify(event, send=notify, player=opts["player"], **data):
+                    if event in ("database.end", "storage.end"):
+                        transport.service_used(player)
+                    send(event, **data)
             for service in (bridge, award_bridge):
                 pump = stack.enter_context(service(opts, args, notify))
                 if pump:
