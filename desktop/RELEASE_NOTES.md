@@ -4,7 +4,7 @@ Virtual consoles work on Windows, and Studio moves to game SDK 0.2.6. Core 0.2.1
 
 **Fixed**
 - **Games on a virtual console:** Windows lost some bytes of a game on its way, and the console answered “truncated image”.
-- **A console that does not start** is started once more by itself. Before, Studio kept waiting.
+- **Virtual Kodeck** starts on a slow computer: its sound no longer takes all the time of the console. If any console still does not start, Studio starts it once more by itself.
 - **Tools for server code** download on a Windows that does not have the needed root certificates yet. A broken download continues, and a failure says what went wrong.
 - **Keys of a game** no longer move the buttons and lists of Studio around it.
 - **Console text** can be selected and copied.
@@ -30,7 +30,7 @@ The Windows program has no Microsoft certificate yet, so SmartScreen may ask: Mo
 
 **Виправлено**
 - **Ігри на віртуальній консолі:** Windows губила частину байтів гри дорогою, і консоль відповідала «truncated image».
-- **Консоль, яка не стартувала,** Studio сама запускає ще раз. Раніше вона просто чекала.
+- **Віртуальна Kodeck** запускається й на повільному компʼютері: звук більше не забирає в консолі весь час. Якщо якась консоль усе ж не стартувала, Studio сама запускає її ще раз.
 - **Інструменти серверного коду** завантажуються й на Windows, де ще немає потрібних кореневих сертифікатів. Обірване завантаження продовжується, а помилка пояснює причину.
 - **Кнопки гри** більше не рухають кнопки й списки Studio навколо неї.
 - **Текст у Console** можна виділити й скопіювати.
