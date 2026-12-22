@@ -848,7 +848,7 @@ def profile(s, action, run_id=None, before=None, after=None):
 
 @tool("sdk.catalog sdk.install sdk.select sdk.remove session.stop editor.open editor.recover editor.save", ["action"],
       action=choice("use changes the version in game.json after a check; remove deletes an installed version (the person confirms)",
-                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.4"))
+                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.6"))
 def sdk_versions(s, action, version=None):
     """SDK versions on this computer and published ones, and the version this game is pinned to."""
     if action == "list":

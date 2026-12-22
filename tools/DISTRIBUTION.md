@@ -67,7 +67,7 @@ Run the following outside all checkouts. Substitute the absolute paths and
 the SDK ZIP digest from the verified SDK manifest.
 
 ```sh
-arclet sdk install 0.2.3 --archive /path/to/arclet-sdk-0.2.3.zip --archive-sha256 DIGEST
+arclet sdk install 0.2.6 --archive /path/to/arclet-sdk-0.2.6.zip --archive-sha256 DIGEST
 python /path/to/checks/services.py --via core
 python /path/to/checks/services.py --via cli
 ```

@@ -10,7 +10,7 @@ Do not expose stdio to untrusted clients or forward it directly to the web.
 Send one UTF-8 JSON-RPC 2.0 object or batch per line. Continuously drain stdout.
 Only protocol messages appear on stdout. Server diagnostics belong on stderr.
 Omit the ID for notifications. Use distinct integer or string IDs for requests.
-Read `core.info` first. Read the installed Core package version from `version` (optional before 0.2.3).
+Read `core.info` first. Read the installed Core package version from `version`.
 Check [Desktop compatibility](desktop/compatibility.json), ignore unfamiliar
 fields and check advertised capabilities before using optional operations.
 
@@ -548,7 +548,7 @@ with CLI 0.2.10, this Core and SDK 0.2.6 installed. The SDK still runs
   Keep them when moving files or renaming labels. Update the SDK manifest
   when moving an asset file. Keep its ID and update its binding if renaming
   the SDK symbol. Parent and prefab graphs must be acyclic.
-- Scenes need SDK 0.2.4 or newer. Unknown fields and
+- Studio works with SDK 0.2.6 or newer. Unknown fields and
   duplicate JSON keys in scene documents are rejected. Keep UI preferences
   and caches outside the graph. The SDK owns game.json and assets.json.
 
