@@ -226,6 +226,117 @@ void main() {
     await studio.shutdown();
   });
 
+  testWidgets('several objects are changed together', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Studio(), editor = studio.editor as _Editor;
+    editor.files['scenes/other.scene.json'] = {
+      'id': 'other',
+      'name': 'Other',
+      'objects': <Json>[],
+    };
+    (editor.files['scenes/main.scene.json']['objects'] as List).add({
+      'id': 'star',
+      'name': 'Star',
+      'components': <Json>[],
+    });
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pump();
+    await tester.tap(find.text('Star').first);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('Hero').first);
+    await tester.tap(find.text('Hat').first);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.text('3 objects'), findsOneWidget);
+    // The hat moves with its hero.
+    expect(editor.roots, ['hero', 'star']);
+    await editor.removeChosen();
+    expect(editor.asked, [
+      {'op': 'remove', 'id': 'hero'},
+      {'op': 'remove', 'id': 'star'},
+    ]);
+    editor.asked.clear();
+    editor.copy();
+    await editor.paste();
+    expect(editor.asked.removeLast()['op'], 'duplicate');
+    editor.id = 'other';
+    await editor.paste();
+    expect(editor.asked.removeLast(), {
+      'op': 'copy',
+      'id': 'hero',
+      'ids': ['star'],
+      'scene': 'other',
+    });
+    editor.id = 'main';
+    editor.select(null);
+    await tester.pump();
+    // The first number of the game comes with the component that needs it.
+    await editor.attach('star', [
+      {'type': 'Count', 'value': ''},
+    ]);
+    expect(editor.asked.first, SceneEditor.newValue('score'));
+    expect(editor.asked.last['value'], containsPair('value', 'score'));
+    editor.asked.clear();
+    await tester.ensureVisible(find.text('Add a number'));
+    await tester.tap(find.text('Add a number'));
+    expect(editor.asked.single, SceneEditor.newValue('score'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
+  testWidgets('the new components have fields for every value', (tester) async {
+    tester.view.physicalSize = const Size(1280, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Studio(), editor = studio.editor as _Editor;
+    editor.files['studio.json']['runtime']['values'] = {
+      'coins': {'start': 0, 'save': false},
+    };
+    final Json specs = editor.catalog['components'];
+    Json fresh(String type) => {
+      'id': 'star_$type',
+      'type': type,
+      for (final MapEntry(:key, :value)
+          in (specs[type]['fields'] as Json).entries)
+        key: value['kind'] == 'value' ? 'coins' : value['new'],
+    };
+    (editor.files['scenes/main.scene.json']['objects'] as List).add({
+      'id': 'star',
+      'name': 'Star',
+      'components': [
+        for (final type in [
+          'Box',
+          'Body',
+          'Life',
+          'Spawner',
+          'Count',
+          'Condition',
+          'Camera',
+        ])
+          fresh(type),
+      ],
+    });
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pump();
+    editor.select('star');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Movement'), findsOneWidget);
+    expect(find.text('Shown if'), findsOneWidget);
+    // A made object appears again and again only with that event.
+    expect(find.text('Every, ms'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^[cfvk]_')),
+      findsNothing,
+      reason: 'every name has words',
+    );
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
   testWidgets('tiles are painted in one stroke', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;

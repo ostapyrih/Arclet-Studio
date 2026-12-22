@@ -1,4 +1,190 @@
 {
+ "font": {
+  "width": 5,
+  "height": 8,
+  "spacing": 1,
+  "codes": [
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   123,
+   124,
+   125,
+   126,
+   171,
+   176,
+   187,
+   700,
+   1025,
+   1028,
+   1030,
+   1031,
+   1040,
+   1041,
+   1042,
+   1043,
+   1044,
+   1045,
+   1046,
+   1047,
+   1048,
+   1049,
+   1050,
+   1051,
+   1052,
+   1053,
+   1054,
+   1055,
+   1056,
+   1057,
+   1058,
+   1059,
+   1060,
+   1061,
+   1062,
+   1063,
+   1064,
+   1065,
+   1066,
+   1067,
+   1068,
+   1069,
+   1070,
+   1071,
+   1072,
+   1073,
+   1074,
+   1075,
+   1076,
+   1077,
+   1078,
+   1079,
+   1080,
+   1081,
+   1082,
+   1083,
+   1084,
+   1085,
+   1086,
+   1087,
+   1088,
+   1089,
+   1090,
+   1091,
+   1092,
+   1093,
+   1094,
+   1095,
+   1096,
+   1097,
+   1098,
+   1099,
+   1100,
+   1101,
+   1102,
+   1103,
+   1105,
+   1108,
+   1110,
+   1111,
+   1168,
+   1169,
+   8211,
+   8212,
+   8217,
+   8230,
+   8470
+  ],
+  "bits": "AAAAAAAAAAAgICAgIAAgAFBQUAAAAAAAUFD4UPhQUAAgeKBwKPAgAMDIECBAmBgAQKCgQKiQaAAwMCBAAAAAABAgQEBAIBAAQCAQEBAgQAAgqHD4cKggAAAgIPggIAAAAAAAADAwIEAAAAD4AAAAAAAAAAAAMDAAAAgQIECAAABwiJioyIhwACBgICAgIHAAcIgIcICA+AD4CBAwCIhwABAwUJD4EBAA+IDwCAiIcAA4QIDwiIhwAPgICBAgQIAAcIiIcIiIcABwiIh4CBDgAAAAIAAgAAAAAAAgACAgQAAIECBAIBAIAAAA+AD4AAAAQCAQCBAgQABwiAgwIAAgAHCIqLiwgHgAIFCIiPiIiADwiIjwiIjwAHCIgICAiHAA8IiIiIiI8AD4gIDwgID4APiAgPCAgIAAeIiAgJiIeACIiIj4iIiIAHAgICAgIHAAOBAQEBCQYACIkKDAoJCIAICAgICAgPgAiNioqKiIiACIiMiomIiIAHCIiIiIiHAA8IiI8ICAgABwiIiIqJBoAPCIiPCgkIgAcIiAcAiIcAD4qCAgICAgAIiIiIiIiHAAiIiIiIhQIACIiIioqKhQAIiIUCBQiIgAiIhQICAgIAD4CBBwQID4AHhAQEBAQHgAAIBAIBAIAAB4CAgICAh4ACBQiAAAAAAAAAAAAAAA+ABgYCAQAAAAAAAAYBBwkHgAgICwyIjIsAAAAHCIgIhwAAgIaJiImGgAAABwiPiAcAAQKCBwICAgAAAAcJiYaAhwgICwyIiIiAAgAGAgICBwABAAEBAQkGAAgICQoMCgkABgICAgICBwAAAA0KioqKgAAACwyIiIiAAAAHCIiIhwAAAAsMjIsICAAABomJhoCAgAALDIgICAAAAAeIBwCPAAICD4ICAoEAAAAIiIiJhoAAAAiIiIUCAAAACIiKioUAAAAIhQIFCIAAAAiIh4CIhwAAD4ECBA+AAQICBAICAQACAgIAAgICAAQCAgECAgQABAqBAAAAAAAAAAKFCgUCgAYJBgAAAAAAAAAKBQKFCgADAwIEAAAAAAUPiA8ICA+ABwiIDggIhwAHAgICAgIHAAUABwICAgcAAgUIiI+IiIAPiAgPCIiPAA8IiI8IiI8AD4gICAgICAAHBQUFBQ+IgA+ICA8ICA+ACoqHAgcKioAHCICDAIiHAAiIiYqMiIiABQIIiYqMiIAIiQoMCgkIgAOEhISEhIiACI2KioqIiIAIiIiPiIiIgAcIiIiIiIcAD4iIiIiIiIAPCIiPCAgIAAcIiAgICIcAD4qCAgICAgAIiIiHgIiHAAIHCoqKhwIACIiFAgUIiIAJCQkJCQkPgIiIiIeAgICACoqKioqKj4AKioqKioqPgIwEBAcEhIcACIiIjIqKjIAICAgPCIiPAAcIgIOAiIcACQqKjoqKiQAHiIiHgoSIgAAABgEHCQeAAIcIDwiIhwAAAA8IjwiPAAAAD4gICAgAAAAHBQUPiIAAAAcIj4gHAAAACocCBwqAAAAPAIcAjwAAAAiJioyIgAUCCImKjIiAAAAJCgwKCQAAAAOEhISIgAAACI2KiIiAAAAIiI+IiIAAAAcIiIiHAAAAD4iIiIiAAAALDIyLCAgAAAcIiAiHAAAAD4ICAgIAAAAIiIeAiIcAAgcKiocCAAAACIUCBQiAAAAJCQkJD4CAAAiIh4CAgAAACoqKio+AAAAKioqKj4CAAAwEBwSHAAAACIiMioyAAAAICA8IjwAAAAcAg4CHAAAACQqOiokAAAAHiIeEiIAABQcIj4gHAAAABwgPCAcAAgAGAgICBwAFAAYCAgIHAACPiAgICAgAAACPiAgICAAAAAAHAAAAAAAAAA+AAAAAAwMCBAAAAAAAAAAAAAAKgAkNCwkJAACAA="
+ },
  "components": {
   "Position2D": {
    "fields": {
@@ -82,6 +268,21 @@
     "solid": {
      "kind": "tiles",
      "new": []
+    },
+    "through": {
+     "kind": "tiles",
+     "new": [],
+     "usual": []
+    },
+    "moving": {
+     "kind": "moving",
+     "new": [],
+     "usual": []
+    },
+    "changes": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     }
    },
    "scene": false,
@@ -252,11 +453,249 @@
     "solid": {
      "kind": "bool",
      "new": false
+    },
+    "through": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
+    },
+    "tag": {
+     "kind": "tag",
+     "new": "",
+     "usual": ""
+    },
+    "touches": {
+     "kind": "tag",
+     "new": "",
+     "usual": ""
     }
    },
    "scene": false,
    "single": false,
    "several": false
+  },
+  "Body": {
+   "fields": {
+    "speed_x": {
+     "kind": "int",
+     "min": -2000,
+     "max": 2000,
+     "new": 0
+    },
+    "speed_y": {
+     "kind": "int",
+     "min": -2000,
+     "max": 2000,
+     "new": 0
+    },
+    "gravity": {
+     "kind": "int",
+     "min": -4000,
+     "max": 4000,
+     "new": 600
+    },
+    "fall": {
+     "kind": "int",
+     "min": 0,
+     "max": 2000,
+     "new": 240
+    },
+    "bounce": {
+     "kind": "int",
+     "min": 0,
+     "max": 100,
+     "new": 0
+    },
+    "turn": {
+     "kind": "bool",
+     "new": false
+    },
+    "ledges": {
+     "kind": "bool",
+     "new": false
+    },
+    "face": {
+     "kind": "bool",
+     "new": true
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Path": {
+   "fields": {
+    "x": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 32
+    },
+    "y": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "time": {
+     "kind": "int",
+     "min": 50,
+     "max": 60000,
+     "new": 1500
+    },
+    "wait": {
+     "kind": "int",
+     "min": 0,
+     "max": 60000,
+     "new": 0
+    },
+    "way": {
+     "kind": "choice",
+     "values": [
+      "back",
+      "loop",
+      "once"
+     ],
+     "optional": false,
+     "new": "back"
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Life": {
+   "fields": {
+    "time": {
+     "kind": "int",
+     "min": 0,
+     "max": 60000,
+     "new": 0
+    },
+    "outside": {
+     "kind": "bool",
+     "new": false
+    },
+    "wall": {
+     "kind": "bool",
+     "new": false
+    },
+    "touch": {
+     "kind": "bool",
+     "new": false
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Spawner": {
+   "fields": {
+    "event": {
+     "kind": "choice",
+     "values": [
+      "every",
+      "start",
+      "touch",
+      "remove",
+      "press"
+     ],
+     "optional": false,
+     "new": "every"
+    },
+    "prefab": {
+     "kind": "prefab",
+     "optional": false,
+     "new": null
+    },
+    "every": {
+     "kind": "int",
+     "min": 50,
+     "max": 60000,
+     "new": 1000
+    },
+    "x": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "y": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": true
+  },
+  "Count": {
+   "fields": {
+    "event": {
+     "kind": "choice",
+     "values": [
+      "touch",
+      "start",
+      "remove",
+      "press"
+     ],
+     "optional": false,
+     "new": "touch"
+    },
+    "value": {
+     "kind": "value",
+     "optional": false,
+     "new": null
+    },
+    "action": {
+     "kind": "choice",
+     "values": [
+      "add",
+      "set"
+     ],
+     "optional": false,
+     "new": "add"
+    },
+    "amount": {
+     "kind": "int",
+     "min": -2147483648,
+     "max": 2147483647,
+     "new": 1
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": true
+  },
+  "Condition": {
+   "fields": {
+    "value": {
+     "kind": "value",
+     "optional": false,
+     "new": null
+    },
+    "test": {
+     "kind": "choice",
+     "values": [
+      "at-least",
+      "less",
+      "equal"
+     ],
+     "optional": false,
+     "new": "at-least"
+    },
+    "amount": {
+     "kind": "int",
+     "min": -2147483648,
+     "max": 2147483647,
+     "new": 1
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": true
   },
   "Script": {
    "fields": {
@@ -331,6 +770,27 @@
      "kind": "object",
      "optional": false,
      "new": null
+    },
+    "smooth": {
+     "kind": "int",
+     "min": 0,
+     "max": 2000,
+     "new": 0,
+     "usual": 0
+    },
+    "free_x": {
+     "kind": "int",
+     "min": 0,
+     "max": 4096,
+     "new": 0,
+     "usual": 0
+    },
+    "free_y": {
+     "kind": "int",
+     "min": 0,
+     "max": 4096,
+     "new": 0,
+     "usual": 0
     }
    },
    "scene": true,
@@ -590,6 +1050,26 @@
    "new": null
   }
  },
+ "moving": {
+  "tile": {
+   "kind": "int",
+   "min": 0,
+   "max": 254,
+   "new": 0
+  },
+  "count": {
+   "kind": "int",
+   "min": 2,
+   "max": 254,
+   "new": 2
+  },
+  "ms": {
+   "kind": "int",
+   "min": 20,
+   "max": 60000,
+   "new": 200
+  }
+ },
  "script": {
   "int": {
    "kind": "int",
@@ -633,6 +1113,11 @@
   },
   "scene": {
    "kind": "scene",
+   "optional": true,
+   "new": null
+  },
+  "prefab": {
+   "kind": "prefab",
    "optional": true,
    "new": null
   }

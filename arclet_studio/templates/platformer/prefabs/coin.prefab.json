@@ -33,15 +33,26 @@
           "type": "Box",
           "width": 8,
           "height": 8,
-          "solid": false
+          "solid": false,
+          "through": false,
+          "tag": "",
+          "touches": "hero"
         },
         {
-          "id": "coin_body_script",
-          "type": "Script",
-          "source": "scripts/coin.cpp",
-          "values": {
-            "worth": 1
-          }
+          "id": "coin_body_count",
+          "type": "Count",
+          "event": "touch",
+          "value": "coins",
+          "action": "add",
+          "amount": 1
+        },
+        {
+          "id": "coin_body_life",
+          "type": "Life",
+          "time": 0,
+          "outside": false,
+          "wall": false,
+          "touch": true
         },
         {
           "id": "coin_body_sound",

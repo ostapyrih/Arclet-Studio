@@ -611,11 +611,15 @@ child in `value`, `remove` with an object or component ID, and `set` with
 `field` and `value`. IDs and type tags are immutable. Removing an object also
 removes its children. `duplicate` copies an object with its children and puts
 the copy after them. `copy` takes the destination `scene` and detaches the copy
-from its parent. Both allocate fresh IDs, retain asset and prefab links, and
+from its parent; a link to an object that is not copied becomes null. With `ids`,
+more objects of the same scene, they are copied together and the result is a list
+of IDs. Both allocate fresh IDs, retain asset and prefab links, and
 make links among the copies follow them. `move` puts an object with its
 children under `parent` (none without it), `before` or `after` another object
 in drawing order, or last under that parent. The object keeps its place on the
-screen: its own position is recalculated. An object can have
+screen: its own position is recalculated. `value` sets a number of the whole
+game by its name: `value` is `{start, save}`, or null to remove a number that
+nothing uses; `renamed` also changes every place that uses it. An object can have
 `visible`; a hidden one still runs its script. Use `import` with a new binding ID and an
 SDK sprite or image entry in `asset`. Place PNG sources inside the project
 first. Conversions use the pinned SDK and cache results by source, settings,
@@ -683,8 +687,8 @@ The scene draft does not change until `play.keep`. Pass `player` in a paired ses
 | Method | Parameters and result |
 | --- | --- |
 | `play.control` | `operation` and `action`: `pause`, `step` (one frame) or `resume`. Pauses both players together. Works for games without scenes too. |
-| `play.state` | `operation`. Returns `paused`, the `scene` ID and its `objects` with slot, place, state, clip and script values. |
-| `play.change` | `operation`, `slot`, `field` (`x`, `y`, `state`, `visible` or a script value) and `value`. Works from the next frame. |
+| `play.state` | `operation`. Returns `paused`, the `scene` ID and the `numbers` of the game and its `objects` with slot, place, state, clip and script values. |
+| `play.change` | `operation`, `slot`, `field` (`x`, `y`, `state`, `visible` or a script value) and `value`. With `slot` -1, `field` names a number of the game; such a change is not listed in `play.changes`. Works from the next frame. |
 | `play.changes` | What was changed since the start. Stays after the session until the next one. |
 | `play.keep` | Puts the changes, or only the places in `changes`, into the draft as one undo group. Copies made by the game and `state` cannot be kept. |
 

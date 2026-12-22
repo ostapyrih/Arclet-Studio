@@ -2,11 +2,15 @@
   "en": {
     "TITLE": "TWO DOORS",
     "PLAY": "PLAY",
-    "COINS": "COINS {}"
+    "COINS": "COINS {coins}",
+    "LIVES": "LIVES {lives}",
+    "BEST": "BEST {best}"
   },
   "uk": {
     "TITLE": "ДВОЄ ДВЕРЕЙ",
     "PLAY": "ГРАТИ",
-    "COINS": "МОНЕТИ {}"
+    "COINS": "МОНЕТИ {coins}",
+    "LIVES": "ЖИТТЯ {lives}",
+    "BEST": "РЕКОРД {best}"
   }
 }

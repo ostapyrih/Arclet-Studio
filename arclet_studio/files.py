@@ -482,6 +482,14 @@ def layout(files, ident, root=None):
     tables, entries = {}, {e.get("name"): e for e in files.get("assets.json", [])}
 
     def words(c):
+        """The text as it first shows: with the numbers of the game at their start."""
+        numbers = files["studio.json"].get("runtime", {}).get("values", {})
+        found = plain(c)
+        for name, spec in numbers.items():
+            found = {k: v.replace("{" + name + "}", str(spec["start"])) for k, v in found.items()}
+        return found
+
+    def plain(c):
         if c["strings"] is None:
             return dict(en=c["text"], uk=c["text"])
         if c["strings"] not in tables:

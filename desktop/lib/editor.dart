@@ -17,6 +17,12 @@ class SceneEditor extends ChangeNotifier {
 
   /// The scene or prefab on the canvas and the object selected in it.
   String? id, object;
+
+  /// More selected objects next to [object].
+  Set<String> also = const {};
+
+  /// Objects taken with Copy: the scene or prefab they are in, and their IDs.
+  (String, List<String>)? taken;
   Json? layout;
 
   /// Every graphic of the game with all its frames, by asset ID.
@@ -44,6 +50,18 @@ class SceneEditor extends ChangeNotifier {
   Map<String, dynamic> get bindings => files['studio.json']?['assets'] ?? {};
   Map<String, dynamic> get scripts =>
       files['studio.json']?['runtime']?['scripts'] ?? {};
+
+  /// The numbers all scenes share: name to {start, save}.
+  Json get values => files['studio.json']?['runtime']?['values'] ?? const {};
+
+  /// Every tag that a Box of the game has or waits for.
+  Set<String> get tags => {
+    for (final doc in [...scenes, ...prefabs])
+      for (final Json o in doc['objects'])
+        if (component(o, 'Box') case final Json box)
+          for (final key in ['tag', 'touches'])
+            if ('${box[key] ?? ''}'.isNotEmpty) box[key],
+  };
   String? get start => files['studio.json']?['start'];
 
   /// Assets of the given types: ID to name.
@@ -103,6 +121,24 @@ class SceneEditor extends ChangeNotifier {
             const [])
       if (component(o, 'Entry') != null) o['id']: o['name'],
   };
+
+  Set<String> get chosen => {?object, ...also};
+
+  /// The selected objects without those that move with a selected parent.
+  List<String> get roots {
+    final all = {for (final o in objects) o['id'] as String: o['parent']};
+    bool under(String id) {
+      for (var up = all[id]; up != null; up = all[up]) {
+        if (chosen.contains(up)) return true;
+      }
+      return false;
+    }
+
+    return [
+      for (final id in all.keys)
+        if (chosen.contains(id) && !under(id)) id,
+    ];
+  }
 
   void use(Brush? next) {
     brush = next;
@@ -180,6 +216,8 @@ class SceneEditor extends ChangeNotifier {
       object = null;
     }
     if (selected == null) object = null;
+    final here = {for (final o in objects) o['id']};
+    also = object == null ? const {} : also.where(here.contains).toSet();
     if (layer == null) brush = null;
     if (catalog.isEmpty) {
       catalog = await _call('scene.components');
@@ -225,14 +263,28 @@ class SceneEditor extends ChangeNotifier {
     if (next == id) return;
     id = next;
     object = null;
+    also = const {};
     layout = null;
     notifyListeners();
     await load();
   }
 
-  void select(String? next) {
-    if (next == object) return;
-    object = next;
+  /// Selects one object, or with [more] adds it to the others or takes it out.
+  void select(String? next, {bool more = false}) {
+    if (more && next != null && object != null) {
+      if (!chosen.contains(next)) {
+        also = chosen;
+        object = next;
+      } else {
+        final left = chosen..remove(next);
+        object = left.firstOrNull;
+        also = left.skip(1).toSet();
+      }
+    } else {
+      if (next == object && also.isEmpty) return;
+      object = next;
+      also = const {};
+    }
     brush = layer == null ? null : brush;
     notifyListeners();
   }
@@ -258,8 +310,16 @@ class SceneEditor extends ChangeNotifier {
         ].where((text) => '${text ?? ''}'.isNotEmpty).join(': '),
       );
     }
-    if (follow) object = (reply['ids'] as List).last;
-    if (then != null) object = then;
+    if (follow) {
+      final last = (reply['ids'] as List).last;
+      final made = List<String>.from(last is List ? last : [last]);
+      object = made.first;
+      also = made.skip(1).toSet();
+    }
+    if (then != null) {
+      object = then;
+      also = const {};
+    }
     await _take(await _call('editor.open'));
   });
 
@@ -360,17 +420,92 @@ class SceneEditor extends ChangeNotifier {
   Future<bool> remove(String id) => apply([
     {'op': 'remove', 'id': id},
   ]);
-  Future<bool> duplicate(String id) => apply([
-    {'op': 'duplicate', 'id': id},
+
+  /// Removes the selected objects.
+  Future<bool> removeChosen() => apply([
+    for (final id in roots) {'op': 'remove', 'id': id},
+  ]);
+  Future<bool> duplicate() => apply([
+    {'op': 'duplicate', 'id': roots.first, 'ids': roots.sublist(1)},
   ], follow: true);
+
+  void copy() {
+    if (object == null) return;
+    taken = (id!, roots);
+    notifyListeners();
+  }
+
+  /// Puts what was copied into the open scene or prefab, also from another one.
+  Future<bool> paste() async {
+    final (from, ids) = taken!;
+    final there = {
+      for (final d in [...scenes, ...prefabs])
+        if (d['id'] == from)
+          for (final Json o in d['objects']) o['id'],
+    };
+    final left = ids.where(there.contains).toList();
+    if (left.isEmpty) {
+      taken = null;
+      notifyListeners();
+      return false;
+    }
+    return apply([
+      {
+        'op': from == id ? 'duplicate' : 'copy',
+        'id': left.first,
+        'ids': left.sublist(1),
+        if (from != id) 'scene': id,
+      },
+    ], follow: true);
+  }
+
+  /// A name no number of the game has yet.
+  String freshValue([String stem = 'score']) {
+    var name = stem;
+    for (var n = 2; values.containsKey(name); n++) {
+      name = '$stem$n';
+    }
+    return name;
+  }
+
+  /// Adds components to an object. A game without numbers gets its first one
+  /// with the first component that needs it.
+  Future<bool> attach(String id, List<Json> parts) {
+    final needs = parts.any((p) => p.containsKey('value') && p['value'] == '');
+    final name = freshValue();
+    return apply([
+      if (needs) newValue(name),
+      for (final part in parts)
+        {
+          'op': 'add',
+          'id': id,
+          'value': {
+            'id': fresh(),
+            ...part,
+            if (part['value'] == '') 'value': name,
+          },
+        },
+    ]);
+  }
+
+  static Json newValue(String name) => {
+    'op': 'value',
+    'id': name,
+    'value': {'start': 0, 'save': false},
+  };
   Future<bool> set(String id, String field, Object? value) => apply([
     {'op': 'set', 'id': id, 'field': field, 'value': value},
   ]);
 
-  /// Moves an object by whole pixels, with everything under it.
+  /// Moves the selected objects by whole pixels, with everything under them.
   Future<bool> nudge(String id, int dx, int dy) {
     if (dx == 0 && dy == 0) return Future.value(true);
-    return _edit(() => _shift(id, dx, dy));
+    return _edit(
+      () => [
+        for (final one in roots.contains(id) ? roots : [id])
+          ..._shift(one, dx, dy),
+      ],
+    );
   }
 
   List<Json> _shift(String id, int dx, int dy) {

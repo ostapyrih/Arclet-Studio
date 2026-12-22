@@ -16,7 +16,8 @@ Project page, "Connect an agent".
 A game is made in **one of two ways**, never both. Both are current. `project_info` says which:
 
 - **Scenes** (`studio.json` exists): the SDK generates `game_main` from the scenes; you write behaviour
-  in `scripts/*.cpp`. Do not add a `game_main`.
+  in `scripts/*.cpp`. Do not add a `game_main`. Look for a component first: movement, platforms,
+  spawning, counters and conditions need no script.
 - **Own code** (no `studio.json`): `game_main` in C++ draws everything. Do not add scenes or
   `studio.json`; the scene tools are not for this game.
 

@@ -52,14 +52,17 @@ class _ScenePageState extends State<ScenePage> {
                 ? editor.redo
                 : editor.undo,
             LogicalKeyboardKey.keyY: editor.redo,
-            if (object != null)
-              LogicalKeyboardKey.keyD: () => editor.duplicate(object),
+            if (object != null) ...{
+              LogicalKeyboardKey.keyD: editor.duplicate,
+              LogicalKeyboardKey.keyC: editor.copy,
+            },
+            if (editor.taken != null) LogicalKeyboardKey.keyV: editor.paste,
           }[key]
         : object == null || !_focus.hasPrimaryFocus
         ? null
         : {
-            LogicalKeyboardKey.delete: () => editor.remove(object),
-            LogicalKeyboardKey.backspace: () => editor.remove(object),
+            LogicalKeyboardKey.delete: editor.removeChosen,
+            LogicalKeyboardKey.backspace: editor.removeChosen,
             LogicalKeyboardKey.escape: () => editor.select(null),
             LogicalKeyboardKey.arrowLeft: () => editor.nudge(object, -far, 0),
             LogicalKeyboardKey.arrowRight: () => editor.nudge(object, far, 0),
@@ -134,6 +137,7 @@ class _ScenePageState extends State<ScenePage> {
     'newShape': ['Shape'],
     'newParticles': ['Particles'],
     'newArea': ['Box'],
+    'newPlatform': ['Shape', 'Box', 'Path'],
     'newExit': ['Exit'],
     'newEntry': ['Entry'],
     'newCamera': ['Camera'],
@@ -146,6 +150,10 @@ class _ScenePageState extends State<ScenePage> {
       final made = Inspector.made(editor, type);
       if (made == null) return null;
       parts.addAll(made);
+    }
+    if (kind == 'newPlatform') {
+      parts[0].addAll({'width': 24, 'height': 4});
+      parts[1].addAll({'width': 24, 'height': 4, 'through': true});
     }
     if (kind == 'newButton') {
       parts.insert(0, {
@@ -237,12 +245,12 @@ class _ScenePageState extends State<ScenePage> {
             _icon(
               Icons.copy_outlined,
               'duplicate',
-              object == null ? null : () => editor.duplicate(object),
+              object == null ? null : editor.duplicate,
             ),
             _icon(
               Icons.delete_outline,
               'deleteObject',
-              object == null ? null : () => editor.remove(object),
+              object == null ? null : editor.removeChosen,
             ),
           ],
         ),
@@ -534,7 +542,7 @@ class _RowState extends State<_Row> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c, on = editor.object == id;
+    final c = context.c, on = editor.chosen.contains(id);
     final shown = editor.placed(id)?['visible'] != false;
     final family = editor.children(id).isNotEmpty;
     final row = Container(
@@ -626,7 +634,16 @@ class _RowState extends State<_Row> {
         ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => editor.select(id),
+          onTap: () {
+            final keys = HardwareKeyboard.instance;
+            editor.select(
+              id,
+              more:
+                  keys.isShiftPressed ||
+                  keys.isControlPressed ||
+                  keys.isMetaPressed,
+            );
+          },
           child: row,
         ),
       ),

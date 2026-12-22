@@ -31,6 +31,16 @@
   },
   {
     "type": "sprite",
+    "name": "slime",
+    "file": "assets/slime.png",
+    "bpp": 4,
+    "frame": [
+      8,
+      8
+    ]
+  },
+  {
+    "type": "sprite",
     "name": "door",
     "file": "assets/door.png",
     "bpp": 4

@@ -28,6 +28,22 @@
           "style": "curtain",
           "time": 300,
           "color": 0
+        },
+        {
+          "id": "screen_coins",
+          "type": "Count",
+          "event": "start",
+          "value": "coins",
+          "action": "set",
+          "amount": 0
+        },
+        {
+          "id": "screen_lives",
+          "type": "Count",
+          "event": "start",
+          "value": "lives",
+          "action": "set",
+          "amount": 3
         }
       ]
     },
@@ -125,6 +141,35 @@
         }
       ],
       "parent": "screen"
+    },
+    {
+      "id": "best",
+      "name": "Record",
+      "parent": "screen",
+      "components": [
+        {
+          "id": "best_spot",
+          "type": "Position2D",
+          "x": 0,
+          "y": 24
+        },
+        {
+          "id": "best_text",
+          "type": "Text",
+          "text": "BEST",
+          "strings": "words_text",
+          "color": 10,
+          "align": "center",
+          "object": null
+        },
+        {
+          "id": "best_condition",
+          "type": "Condition",
+          "value": "best",
+          "test": "at-least",
+          "amount": 1
+        }
+      ]
     }
   ]
 }

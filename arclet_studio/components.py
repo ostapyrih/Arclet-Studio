@@ -31,6 +31,10 @@ def link(kind, optional=False):
     return dict(kind=kind, optional=optional, new=None)
 
 
+def tag():
+    return dict(kind="tag", new="")
+
+
 def usual(spec):
     """A field that a file may leave out: it has the value of a new one then."""
     return dict(spec, usual=spec["new"])
@@ -41,7 +45,8 @@ COMPONENTS = {
     "Position2D": dict(x=integer(), y=integer()),
     "Sprite": dict(asset=asset(*GRAPHIC), frame=usual(integer(0, 65535, 0)), flip=usual(flag())),
     "Animation": dict(clips=dict(kind="clips", new=[]), flip=usual(flag())),
-    "Tiles": dict(asset=asset("sprite"), rows=dict(kind="rows", new=["-1"]), solid=dict(kind="tiles", new=[])),
+    "Tiles": dict(asset=asset("sprite"), rows=dict(kind="rows", new=["-1"]), solid=dict(kind="tiles", new=[]),
+                  through=usual(dict(kind="tiles", new=[])), moving=usual(dict(kind="moving", new=[])), changes=usual(flag())),
     "Shape": dict(form=choice("rect", "circle", "line", "line-up"), width=integer(1, 4096, 16), height=integer(1, 4096, 16),
                   fill=flag(True), color=integer(0, 254, 7), mono=integer(0, 254, 7)),
     "Layer": dict(order=integer(-1000, 1000, 0), move_x=integer(0, 100, 100), move_y=integer(0, 100, 100),
@@ -50,12 +55,24 @@ COMPONENTS = {
                       life=integer(10, 10000, 500), speed=integer(0, 1000, 40), direction=integer(0, 359, 90),
                       spread=integer(0, 360, 360), gravity=integer(-2000, 2000, 60), size=integer(1, 16, 1),
                       color=integer(0, 254, 7)),
-    "Box": dict(width=integer(1, new=8), height=integer(1, new=8), solid=flag()),
+    "Box": dict(width=integer(1, new=8), height=integer(1, new=8), solid=flag(), through=usual(flag()),
+                tag=usual(tag()), touches=usual(tag())),
+    "Body": dict(speed_x=integer(-2000, 2000, 0), speed_y=integer(-2000, 2000, 0), gravity=integer(-4000, 4000, 600),
+                 fall=integer(0, 2000, 240), bounce=integer(0, 100, 0), turn=flag(), ledges=flag(), face=flag(True)),
+    "Path": dict(x=integer(new=32), y=integer(), time=integer(50, 60000, 1500), wait=integer(0, 60000, 0),
+                 way=choice("back", "loop", "once")),
+    "Life": dict(time=integer(0, 60000, 0), outside=flag(), wall=flag(), touch=flag()),
+    "Spawner": dict(event=choice("every", "start", "touch", "remove", "press"), prefab=link("prefab"),
+                    every=integer(50, 60000, 1000), x=integer(), y=integer()),
+    "Count": dict(event=choice("touch", "start", "remove", "press"), value=link("value"), action=choice("add", "set"),
+                  amount=integer(-2147483648, 2147483647, 1)),
+    "Condition": dict(value=link("value"), test=choice("at-least", "less", "equal"), amount=integer(-2147483648, 2147483647, 1)),
     "Script": dict(source=dict(kind="script", new=None)),
     "Sound": dict(event=choice("start", "touch", "remove", "press"), action=usual(choice("play", "stop")),
                   asset=asset("sample", "song"), volume=usual(integer(0, 15, 12)), pan=usual(integer(-100, 100, 0)),
                   repeat=usual(flag())),
-    "Camera": dict(object=link("object")),
+    "Camera": dict(object=link("object"), smooth=usual(integer(0, 2000, 0)), free_x=usual(integer(0, 4096, 0)),
+                   free_y=usual(integer(0, 4096, 0))),
     "Exit": dict(target=link("scene"), entry=link("entry", True), object=link("object"),
                  button=choice(*BUTTONS, optional=True)),
     "Entry": dict(object=link("object")),
@@ -70,15 +87,17 @@ COMPONENTS = {
 SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade")
 # One in a scene.
 SINGLE = ("Camera", "Background", "Fade")
-SEVERAL = ("Sound", "Transition", "Particles")
+SEVERAL = ("Sound", "Transition", "Particles", "Spawner", "Count", "Condition")
 LOOKS = ("Sprite", "Tiles", "Animation", "Shape")
 CLIP = dict(name=dict(kind="name"), asset=asset(*GRAPHIC), frames=dict(kind="frames", new=[0]), ms=integer(1, 60000, 100),
             loop=flag(True), when=choice("still", "moving", "rising", "falling", optional=True),
             next=dict(kind="clip", optional=True, new=None), sound=asset("sample", optional=True))
+# A tile that shows `count` pictures of the sprite from its own one on.
+MOVING = dict(tile=integer(0, 254, 0), count=integer(2, 254, 2), ms=integer(20, 60000, 200))
 # The types of the values a script asks the author for.
 FIELDS = {"int": dict(kind="int", min=-2147483648, max=2147483647, new=0), "bool": flag(),
           "object": link("object", True), "sprite": asset(*GRAPHIC, optional=True),
-          "sound": asset("sample", optional=True), "music": asset("song", optional=True), "scene": link("scene", True)}
+          "sound": asset("sample", optional=True), "music": asset("song", optional=True), "scene": link("scene", True), "prefab": link("prefab", True)}
 
 
 def font():
@@ -93,7 +112,7 @@ def font():
 def catalog():
     """For clients: every component with its fields, the types of script fields and the font of texts."""
     return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, single=n in SINGLE, several=n in SEVERAL) for n, f in COMPONENTS.items()},
-                clip=CLIP, script=FIELDS)
+                clip=CLIP, moving=MOVING, script=FIELDS)
 
 
 def need(ok, where, reason):
@@ -106,7 +125,8 @@ def check(value, spec, where, ref):
     kind = spec["kind"]
     if value is None:
         need(spec.get("optional"), where, {"asset": "choose an asset", "object": "choose an object",
-                                           "scene": "choose a scene", "script": "choose a script"}.get(kind, "a value is missing"))
+                                           "scene": "choose a scene", "script": "choose a script",
+                                           "prefab": "choose a prefab", "value": "choose a number of the game"}.get(kind, "a value is missing"))
     elif kind == "int":
         need(type(value) is int and spec["min"] <= value <= spec["max"], where,
              f"expected a whole number from {spec['min']} to {spec['max']}")
@@ -114,11 +134,20 @@ def check(value, spec, where, ref):
         need(type(value) is bool, where, "expected true or false")
     elif kind == "choice":
         need(value in spec["values"], where, "expected one of " + ", ".join(spec["values"]))
-    elif kind in ("asset", "object", "scene", "entry"):
+    elif kind in ("asset", "object", "scene", "entry", "prefab", "value"):
         need(isinstance(value, str), where, "expected an ID")
         ref(kind, value, where, spec.get("types"))
     elif kind == "text":
         need(isinstance(value, str), where, "expected text")
+    elif kind == "tag":
+        need(isinstance(value, str) and (not value or NAME.fullmatch(value)), where, "use Latin letters, digits, _ and -")
+    elif kind == "moving":
+        need(isinstance(value, list) and len(value) <= 64 and all(isinstance(m, dict) and m.keys() == MOVING.keys() for m in value),
+             where, "expected a list of " + ", ".join(MOVING))
+        for i, item in enumerate(value):
+            for key, field in MOVING.items():
+                check(item[key], field, f"{where}/{i}/{key}", ref)
+        need(len({m["tile"] for m in value}) == len(value), where, "a tile moves in one way")
     elif kind == "name":
         need(isinstance(value, str) and NAME.fullmatch(value), where, "use Latin letters, digits, _ and -")
     elif kind == "rows":

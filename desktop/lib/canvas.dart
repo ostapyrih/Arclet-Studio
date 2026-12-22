@@ -185,7 +185,7 @@ class ScenePicture extends StatelessWidget {
               null,
               const {},
               null,
-              selected,
+              {?selected},
             ),
           ),
         );
@@ -370,10 +370,14 @@ class SceneCanvasState extends State<SceneCanvas> {
       editor.select(null);
       return;
     }
-    final top = hits.last;
+    final top = hits.last, keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed || keys.isControlPressed || keys.isMetaPressed) {
+      _panning = true;
+      return editor.select(top.id, more: true);
+    }
     // The selected object can be dragged from under another one; a plain click
     // still picks what is on top.
-    final keep = hits.any((s) => s.id == editor.object);
+    final keep = hits.any((s) => editor.chosen.contains(s.id));
     _under = keep ? top.id : null;
     if (!keep) editor.select(top.id);
     // A level is not something to pull by accident: the first click picks it.
@@ -465,7 +469,7 @@ class SceneCanvasState extends State<SceneCanvas> {
         });
       }
       final moving = _moved != (0, 0) && editor.object != null
-          ? editor.family(editor.object!)
+          ? {for (final id in editor.chosen) ...editor.family(id)}
           : const <String>{};
       final layer = _layer;
       return DragTarget<Carried>(
@@ -521,7 +525,7 @@ class SceneCanvasState extends State<SceneCanvas> {
                   layer,
                   _stroke,
                   _hover,
-                  editor.object,
+                  editor.chosen,
                 ),
               ),
             ),
@@ -546,7 +550,7 @@ class _Painter extends CustomPainter {
   final (Json, Sheet, Offset)? layer;
   final Map<(int, int), int> stroke;
   final (int, int)? hover;
-  final String? selected;
+  final Set<String> selected;
   const _Painter(
     this.shapes,
     this.editor,
@@ -605,6 +609,33 @@ class _Painter extends CustomPainter {
       for (final y in rows)
         for (final x in columns) Offset(x, y) & at.size,
     ];
+  }
+
+  /// Where the selected objects with a Path go.
+  void _paths(Canvas canvas, Paint outline, Rect Function(_Shape) place) {
+    outline.strokeWidth = 1;
+    for (final id in selected) {
+      final object = editor.objects.where((o) => o['id'] == id).firstOrNull;
+      final inside = editor.prefab(object?['prefab'])?['objects'] as List?;
+      final Json? own =
+          editor.component(object, 'Path') ??
+          editor.component(inside?.firstOrNull, 'Path');
+      if (own == null) continue;
+      final Json path = {...own, ...?object?['overrides']?[own['id']]};
+      final by = Offset(
+        (path['x'] as int).toDouble(),
+        (path['y'] as int).toDouble(),
+      );
+      final parts = shapes.where((s) => s.id == id);
+      if (parts.isEmpty) continue;
+      final at = parts.map(place).reduce((a, b) => a.expandToInclude(b));
+      final end = at.shift(by * scale);
+      outline.color = Palette.dark.mint.withValues(alpha: .7);
+      canvas
+        ..drawLine(at.center, end.center, outline)
+        ..drawRect(end, outline)
+        ..drawCircle(end.center, 3, outline);
+    }
   }
 
   void _figure(Canvas canvas, Json shape, Rect at, bool shown) {
@@ -788,12 +819,13 @@ class _Painter extends CustomPainter {
       ..color = Palette.dark.mint
       ..strokeWidth = layer == null ? 2 : 1;
     for (final shape in shapes) {
-      if (shape.id != selected) continue;
+      if (!selected.contains(shape.id)) continue;
       final at = place(shape);
       shape.kind == 'mark'
           ? canvas.drawCircle(at.topLeft, 8, outline)
           : canvas.drawRect(at.inflate(1), outline);
     }
+    _paths(canvas, outline, place);
     if (incoming) {
       canvas.drawRect((Offset.zero & size).deflate(1), outline);
     }

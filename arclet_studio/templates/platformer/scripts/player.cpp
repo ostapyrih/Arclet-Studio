@@ -1,34 +1,42 @@
-// Runs and jumps, collects coins. The door is an Exit in the scene.
+// Runs and jumps. Its Body in the scene falls and stops at walls; coins count
+// themselves, slimes walk by themselves and the door is an Exit.
 #include "scene_data.h"
 
 namespace {
 using namespace arc::scene;
 
-int fall = 0;  // vertical speed, pixels per frame
-
 void create(World &w, Actor &a) {
-  a.state = w.carry;  // coins from the previous level
-  fall = 0;
+  a.state = w.value("coins");  // what the hero came to this level with
+}
+
+// The level again, or the menu after the last life.
+void lose(World &w, Actor &a) {
+  if (w.pending >= 0) return;  // already on the way
+  w.value("coins") = a.state;
+  if (--w.value("lives") > 0) w.restart();
+  else w.go("menu");
 }
 
 void update(World &w, Actor &a) {
-  const int step = int(arc::held(ARC_BTN_RIGHT)) - int(arc::held(ARC_BTN_LEFT));
-  if (step) a.flip = step < 0;
-  w.move(a, step * a.integer("speed"), 0);
-
+  a.vx = (int(arc::held(ARC_BTN_RIGHT)) - int(arc::held(ARC_BTN_LEFT))) * a.integer("speed");
   if (arc::pressed(ARC_BTN_A) && w.grounded(a)) {
-    fall = -a.integer("jump");
+    a.vy = -a.integer("jump");
     play(a.sound("jump_sound"));
   }
-  if (w.move(a, 0, fall)) fall = 0;
-  if (fall < 6) ++fall;
-  if (a.y > w.level->height + 20) w.restart();  // fell: the level again
+  int &best = w.value("best");
+  if (w.value("coins") > best) best = w.value("coins");
+  if (a.y > w.level->height + 20) lose(w, a);
 }
 
 void contact(World &w, Actor &a, Actor &other) {
-  if (!other.is(game_scripts::Coin)) return;
-  a.state += other.integer("worth");
-  w.remove(other);
+  if (!other.tagged("enemy")) return;
+  if (a.vy > 0 && a.y + a.height < other.y + other.height) {  // came down on it
+    a.vy = -a.integer("jump") / 2;
+    w.shake(2, 150);
+    w.remove(other);
+  } else {
+    lose(w, a);
+  }
 }
 }  // namespace
 

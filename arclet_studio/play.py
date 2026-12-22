@@ -73,7 +73,14 @@ class Live:
                             mean_frame_us=elapsed // frames, **values)
 
     def change(self, slot, field, value):
+        """Change a value of an object, or with slot -1 a number of the whole game."""
         state = self.state()
+        if slot == -1:
+            values = state.get("numbers", {})
+            check(field in values, field, "not a number of this game")
+            check(type(value) is int and -2147483648 <= value <= 2147483647, field, "expected a whole number")
+            self.send(slot, "#" + field, value)
+            return dict(scene=state["scene"], object="", copy=False, field=field, value=value, before=values[field])
         found = next((o for o in state["objects"] if o["slot"] == slot), None)
         check(found is not None, "slot", "no such object in the running scene")
         values = {k: found[k] for k in OWN if k in found} if field in OWN else found.get("values", {})
@@ -81,7 +88,11 @@ class Live:
         now = values[field]
         check(type(value) is type(now) and -2147483648 <= value <= 2147483647, field,
               "expected true or false" if type(now) is bool else "expected a whole number")
-        name = OWN.get(field, field).encode()
+        self.send(slot, OWN.get(field, field), value)
+        return dict(scene=state["scene"], object=found["id"], copy=found["copy"], field=field, value=value, before=now)
+
+    def send(self, slot, field, value):
+        name = field.encode()
         check(len(name) < 64, field, "the name is too long")
         with self.open() as file:
             at = self.word(file, WRITTEN)
@@ -89,7 +100,6 @@ class Live:
             file.seek(HEAD + at % 16 * ROW)
             file.write(struct.pack("=ii64s", slot, value, name))
             self.word(file, WRITTEN, at + 1)
-        return dict(scene=state["scene"], object=found["id"], copy=found["copy"], field=field, value=value, before=now)
 
 
 class Changes:
@@ -100,8 +110,9 @@ class Changes:
         self.rows = []
 
     def add(self, change):
-        """Remember the last value of each field. A copy made by the game is not in the scene."""
-        if change["copy"] or change["field"] == "state":
+        """Remember the last value of each field. A copy made by the game is not in the scene,
+        and a number of the game goes on changing by itself."""
+        if change["copy"] or change["field"] == "state" or not change["object"]:
             return
         key = change["scene"], change["object"], change["field"]
         row = next((r for r in self.rows if (r["scene"], r["object"], r["field"]) == key), None)

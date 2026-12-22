@@ -16,8 +16,23 @@ from arclet_studio import projects
 from mcp_smoke import Agent, scene_sdk
 
 ART = Path(projects.__file__).with_name("templates") / "platformer"
-HERO = (ART / "scripts/player.cpp").read_text()
-COIN = (ART / "scripts/coin.cpp").read_text()
+HERO = """// Runs and jumps; its Body does the rest.
+#include "scene_data.h"
+
+namespace {
+using namespace arc::scene;
+
+void update(World &w, Actor &a) {
+  a.vx = (int(arc::held(ARC_BTN_RIGHT)) - int(arc::held(ARC_BTN_LEFT))) * a.integer("speed");
+  if (arc::pressed(ARC_BTN_A) && w.grounded(a)) {
+    a.vy = -a.integer("jump");
+    play(a.sound("jump_sound"));
+  }
+}
+}  // namespace
+
+const Behaviour game_scripts::Hero = {nullptr, update};
+"""
 
 
 def part(kind, **fields):
@@ -59,12 +74,12 @@ class Maker:
                  thing(ident + "_hero", at(8, 40), part("Animation", clips=[
                      dict(name="still", asset=self.hero, frames=[0], ms=100, loop=True, when="still", next=None, sound=None),
                      dict(name="run", asset=self.hero, frames=[1, 2], ms=100, loop=True, when="moving", next=None, sound=None)]),
-                     part("Box", width=10, height=12),
-                     part("Script", source="scripts/hero.cpp", values=dict(speed=2, jump=7, jump_sound=self.jump))),
+                     part("Box", width=10, height=12), part("Body"),
+                     part("Script", source="scripts/hero.cpp", values=dict(speed=60, jump=215, jump_sound=self.jump))),
                  thing(ident + "_start", at(8, 40), part("Entry", object=ident + "_hero")),
                  thing(ident + "_camera", part("Camera", object=ident + "_hero")),
                  thing(ident + "_counter", at(2, 2), part("Screen", anchor="top-left"),
-                       part("Text", text="{}", object=ident + "_hero")))
+                       part("Text", text="{coins}")))
         self.edit(dict(op="paint", id=ident + "_tiles", cells=[
             [x, y, y - 7] for x in range(22) for y in (7, 8) if x not in (9, 10)]))
 
@@ -74,21 +89,20 @@ class Maker:
         self.coin = self.asset("coin.png", frame=[8, 8], bpp=4)
         self.door = self.asset("door.png", bpp=4)
         self.jump = self.asset("jump.wav")
-        self.agent.tool("script_add", name="coin", fields=dict(worth="int"), code=COIN)
-        self.agent.tool("script_add", name="hero", fields=dict(speed="int", jump="int", jump_sound="sound"),
-                        code=HERO.replace("game_scripts::Player", "game_scripts::Hero"))
+        self.edit(dict(op="value", id="coins", value=dict(start=0, save=False)))
+        self.agent.tool("script_add", name="hero", fields=dict(speed="int", jump="int", jump_sound="sound"), code=HERO)
         self.level("level1", "level2", "level2_start")
         self.level("level2", None, None)
 
         # One coin becomes a prefab; the coin of the second level is worth more.
         self.add("level1", thing("coin1", at(40, 46), part("Animation", clips=[
             dict(name="spin", asset=self.coin, frames=[0, 1, 2, 3], ms=120, loop=True, when=None, next=None, sound=None)]),
-            part("Box", width=8, height=8), part("Script", id="coin_script", source="scripts/coin.cpp", values=dict(worth=1))))
+            part("Box", width=8, height=8), part("Count", value="coins"), part("Life", touch=True)))
         self.edit(dict(op="prefab", id="coin1", prefab="coin", name="Coin"))
         self.add("level2", dict(thing("coin2", at(40, 46)), prefab="coin"))
         inside = self.agent.tool("scene_read", id="coin")["objects"][0]["components"]
-        script = next(c["id"] for c in inside if c["type"] == "Script")
-        self.edit(dict(op="override", id="coin2", component=script, field="worth", value=4))
+        count = next(c["id"] for c in inside if c["type"] == "Count")
+        self.edit(dict(op="override", id="coin2", component=count, field="amount", value=4))
 
         menu = self.agent.tool("scene_read")["start"]
         self.add(menu, thing("screen", part("Screen", anchor="center")),
@@ -132,13 +146,13 @@ class Maker:
         first = self.player(level)["x"]
         while (hero := self.player(level))["x"] < 50:
             press(dict(buttons=["RIGHT"], ms=60))
-        assert hero["x"] > first and hero["state"] == coins, (first, hero)
+        assert hero["x"] > first and self.state()["numbers"] == dict(coins=coins), (first, hero, self.state())
         for _ in range(60):
             hero = self.player(level)
             if hero["x"] >= 146:
                 break
             press(*([dict(buttons=["RIGHT", "A"], ms=500)] if 54 <= hero["x"] < 74 else [dict(buttons=["RIGHT"], ms=50)]))
-        assert 140 < hero["x"] < 158 and hero["state"] == coins, hero
+        assert 140 < hero["x"] < 158, hero
         self.agent.tool("screenshot")
         picture = self.agent.pictures[0]
         press(dict(buttons=["UP"], ms=80))

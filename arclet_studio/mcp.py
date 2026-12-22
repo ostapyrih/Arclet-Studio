@@ -431,15 +431,18 @@ def scene_read(s, id=None):
                         for n, d in files.items() if n.endswith(".scene.json")],
                 prefabs=[dict(id=d["id"], name=d["name"]) for n, d in files.items() if n.endswith(".prefab.json")],
                 assets=studio["assets"], scripts=studio.get("runtime", {}).get("scripts", {}),
+                values=studio.get("runtime", {}).get("values", {}),
                 **({"problem": wrong + ". Studio cannot show the scenes until this is repaired"}
                    if (wrong := scenes.use(s.root)[1]) else {}))
 
 
 CHANGE = dict(type="object", required=["op", "id"], properties=dict(
     op=choice("What to do", "add", "set", "field", "remove", "move", "duplicate", "copy", "create", "start",
-              "paint", "prefab", "override", "reset", "promote"),
+              "paint", "prefab", "override", "reset", "promote", "value"),
     id=text("The scene, object or component it is about"),
-    value=dict(description="add: the new object or component. set, field: the new value"),
+    value=dict(description="add: the new object or component. set, field: the new value. value: {start, save}, or null to remove the number"),
+    renamed=text("value: the new name; everything that uses the number follows"),
+    ids=dict(type="array", items=dict(type="string"), description="copy, duplicate: more objects of the same scene, copied together"),
     field=text("set: a property such as name, x, y, asset, visible, prefab. field, override: a value; reset, promote: only this one"),
     component=text("override, reset, promote: the component of the prefab"),
     cells=dict(type="array", items=dict(type="array", items=dict(type="integer"), minItems=3, maxItems=3),
@@ -471,8 +474,9 @@ def scene_components(s):
 def scene_edit(s, changes):
     """Change scenes. Objects are drawn in list order, x and y are relative to the parent object.
 Add an object to a scene: {"op":"add","id":"level1","value":{"name":"Hero","components":[{"type":"Position2D","x":40,"y":100},{"type":"Sprite","asset":"hero_art"},{"type":"Script","source":"scripts/hero.cpp","values":{"speed":2}}]}}.
-Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box, Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
+Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box (solid, floors one can jump through, a tag and which tag it notices), Body (speed, gravity, walls), Path (moving platforms), Life (when it goes away), Spawner (makes objects from a prefab), Count and Condition (numbers of the game), Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
 Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
+Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. Count changes one at an event, a Condition shows its object only while one is large or small enough, a Text shows it as {coins}, a script uses world.value("coins"). Prefer these components to a script.
 Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab.
 Change a property: {"op":"set","id":COMPONENT,"field":"x","value":10}; a script value: {"op":"field","id":COMPONENT,"field":"speed","value":3}. Remove: {"op":"remove","id":...}. New scene: {"op":"create","id":"level2","name":"Level 2"}; first scene of the game: {"op":"start","id":"level2"}.
 IDs of new objects and components may be left out; the reply has them."""
@@ -780,7 +784,7 @@ def screenshot(s, player=None):
       action=choice("state: the scene with its objects and script values; change: set one value in the running game only; "
                     "changes: what was changed so; keep: carry changes into the scene draft",
                     "state", "pause", "step", "resume", "change", "changes", "keep"),
-      slot=number("change: the object's slot from state"), field=text("change: x, y, state, visible or a script value"),
+      slot=number("change: the object's slot from state, or -1 for one of `numbers` of the whole game"), field=text("change: x, y, state, visible or a script value; with slot -1 the name of the number"),
       value=dict(type=["integer", "boolean"], description="change: the new value"),
       numbers=dict(type="array", items=dict(type="integer"), description="keep: places in the list of changes; all by default"),
       player=number("The player, when two are running"))

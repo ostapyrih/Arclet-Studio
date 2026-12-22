@@ -21,11 +21,26 @@ class LevelTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.root = Path(temp.name) / "game"
         shutil.copytree(Path(components.__file__).parent / "templates/platformer", self.root)
+        self.script()
         (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.7")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)
         self.rpc = self.core.methods()
+
+    def script(self):
+        """The coin also has a script with a value of its own."""
+        (self.root / "scripts/coin.cpp").write_text("// fixture")
+        def change(name, edit):
+            path = self.root / name
+            data = json.loads(path.read_bytes())
+            edit(data)
+            path.write_text(json.dumps(data))
+        change("studio.json", lambda d: d["runtime"]["scripts"].update({"scripts/coin.cpp": dict(type="Coin", fields=dict(worth="int"))}))
+        change("prefabs/coin.prefab.json", lambda d: d["objects"][0]["components"].append(
+            dict(id="coin_script", type="Script", source="scripts/coin.cpp", values=dict(worth=1))))
+        change("scenes/level1.scene.json", lambda d: next(o for o in d["objects"] if o["id"] == "l1_coin4").update(
+            overrides=dict(coin_script=dict(worth=5))))
 
     def do(self, *ops, refused=None):
         result = self.rpc["editor.apply"](list(ops))
@@ -75,6 +90,44 @@ class LevelTest(unittest.TestCase):
                               (dict(type="Particles", count=65), "1 to 64")):
             self.do(dict(op="add", id="sun", value=value), refused=reason)
         self.do(dict(op="set", id=self.part("l1_door", "Sprite")["id"], field="frame", value=1), refused="1 frames")
+
+    def test_movement(self):
+        self.do(dict(op="add", id="level1", value=dict(id="ball", components=[dict(type="Box"), dict(type="Body"), dict(type="Life")])))
+        self.assertEqual((self.part("ball", "Body")["gravity"], self.part("ball", "Box")["tag"]), (600, ""))
+        ball = self.part("ball", "Box")["id"]
+        for op, reason in ((dict(op="add", id="ball", value=dict(type="Path")), "only one of Body and Path"),
+                           (dict(op="remove", id=ball), "needs a Box"),
+                           (dict(op="set", id=ball, field="tag", value="two words"), "Latin"),
+                           (dict(op="add", id="ball", value=dict(type="Spawner", prefab="nobody")), "missing prefab")):
+            self.do(op, refused=reason)
+        self.do(dict(op="add", id="ball", value=dict(type="Spawner", prefab="coin")),
+                dict(op="add", id="ball", value=dict(type="Spawner", prefab="coin", event="touch")),
+                dict(op="add", id="coin", value=dict(id="ring", components=[])), refused="a prefab of one object")
+        tiles = self.part("l1_ground", "Tiles")["id"]
+        self.do(dict(op="set", id=tiles, field="moving", value=[dict(tile=3, count=2, ms=100)]))
+        self.do(dict(op="set", id=tiles, field="moving", value=[dict(tile=4, count=2, ms=100)]), refused="5 tiles")
+
+    def test_numbers(self):
+        self.do(dict(op="value", id="keys", value=dict(start=1, save=True)),
+                dict(op="add", id="l1_door", value=dict(id="locked", type="Condition", value="keys")),
+                dict(op="add", id="l1_coin1", value=dict(type="Text", text="{keys} of 3")))
+        self.assertEqual(self.do(dict(op="value", id="keys", renamed="gems", value=dict(start=2, save=False)))["ids"], ["gems"])
+        self.assertEqual((self.part("l1_door", "Condition")["value"], self.part("l1_coin1", "Text")["text"]), ("gems", "{gems} of 3"))
+        self.assertEqual(self.files()["studio.json"]["runtime"]["values"]["gems"], dict(start=2, save=False))
+        self.do(dict(op="value", id="gems", value=None), refused="use this number")
+        self.do(dict(op="remove", id="locked"), dict(op="value", id="gems", value=None))
+        self.do(dict(op="value", id="bad", value=dict(start="1", save=False)), refused="whole number")
+        self.do(dict(op="set", id="coin_body_count", field="value", value="none"), refused="no number none")
+        self.do(dict(op="override", id="l1_coin1", component="coin_body_count", field="value", value="none"), refused="no number none")
+
+    def test_copy_several(self):
+        ids = self.do(dict(op="copy", id="l1_door", ids=["l1_hero", "l1_coin1"], scene="level2"))["ids"][0]
+        level = "scenes/level2.scene.json"
+        self.assertEqual(self.part(ids[0], "Exit", level)["object"], ids[1])
+        self.assertEqual(self.object(ids[2], level)["prefab"], "coin")
+        self.do(dict(op="copy", id="l1_door", scene="level2"), refused="choose an object")
+        ids = self.do(dict(op="duplicate", id="l1_coin1", ids=["l1_coin2"]))["ids"][0]
+        self.assertEqual(len(ids), 2)
 
     def test_checks(self):
         clips = self.part("l1_hero", "Animation")["clips"]
@@ -166,7 +219,7 @@ class LevelTest(unittest.TestCase):
         self.core.played = changes
         self.assertTrue(self.rpc["play.keep"]([0, 2])["applied"])
         self.assertEqual(self.part("l1_hero", "Position2D")["x"], 30)
-        self.assertEqual(self.part("l1_hero", "Script")["values"]["speed"], 2)
+        self.assertEqual(self.part("l1_hero", "Script")["values"]["speed"], 60)
         self.assertEqual(list(self.object("l1_coin1")["overrides"].values()), [dict(worth=9)])
         self.assertEqual(len(self.rpc["play.changes"]()), 2)
         self.rpc["play.keep"]()

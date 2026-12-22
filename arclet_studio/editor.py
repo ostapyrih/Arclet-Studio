@@ -259,6 +259,38 @@ def complete(files, value):
     return value
 
 
+def game_number(files, name, spec, renamed=None):
+    """Add, change, rename or remove a number of the game, with everything that uses it."""
+    runtime = files["studio.json"]["runtime"]
+    values = runtime.setdefault("values", {})
+    places = []
+    for item, _ in entries(files):
+        fields = components.COMPONENTS.get(item.get("type"), {})
+        places += [(item, k) for k, f in fields.items() if f["kind"] == "value" and item.get(k) == name]
+        for ident, changed in item.get("overrides", {}).items():
+            fields = components.COMPONENTS.get(find(files, ident)[0]["type"], {})
+            places += [(changed, k) for k in changed if fields.get(k, {}).get("kind") == "value" and changed[k] == name]
+    if spec is None:
+        check(name in values, name, "the game has no such number")
+        check(not places, name, "objects of the game use this number")
+        del values[name]
+    elif renamed and renamed != name:
+        check(name in values, name, "the game has no such number")
+        check(renamed not in values, renamed, "the game already has this number")
+        runtime["values"] = {renamed if k == name else k: spec if k == name else v for k, v in values.items()}
+        for holder, key in places:
+            holder[key] = renamed
+        for item, _ in entries(files):
+            texts = [item] if item.get("type") == "Text" else list(item.get("overrides", {}).values())
+            for holder in texts:
+                if isinstance(holder.get("text"), str) and not holder.get("strings"):
+                    holder["text"] = holder["text"].replace("{" + name + "}", "{" + renamed + "}")
+    else:
+        values[name] = spec
+    if not runtime["values"]:
+        del runtime["values"]
+
+
 def change(files, op, root=None):
     action = op["op"]
     ident = op["id"]
@@ -314,6 +346,9 @@ def change(files, op, root=None):
                                 del changed[key]
                             if not changed:
                                 reset(item, c["id"])
+    elif action == "value":
+        game_number(files, ident, op["value"], op.get("renamed"))
+        return op.get("renamed") or ident
     elif action == "start":
         files["studio.json"]["start"] = ident
     else:
@@ -365,16 +400,32 @@ def change(files, op, root=None):
                     (source["values"] if source["type"] == "Script" else source)[key] = values[key]
                     reset(item, component, key)
         elif action in ("copy", "duplicate") and "components" in item:
-            block = family(siblings, item)
+            # "ids" are more objects of the same scene: links among all of them follow the copies.
+            chosen = [item]
+            for other in op.get("ids", ()):
+                found = next((o for o in siblings if o["id"] == other), None)
+                check(found is not None, ident, f"missing object {other}")
+                if found not in chosen:
+                    chosen.append(found)
+            inside = {o["id"] for one in chosen for o in family(siblings, one)}
+            block = [o for o in siblings if o["id"] in inside]
             copies = clone(files, block)
             new = copies[block.index(item)]
             if action == "copy":
                 destination, _ = find(files, op["scene"])
-                new.pop("parent", None)
+                here = {o["id"] for o in [*destination["objects"], *copies]}
+                for obj in copies:
+                    if obj.get("parent") not in here:
+                        obj.pop("parent", None)
+                    for holder, key in linked(files, obj):
+                        if holder[key] not in here:  # an object of the other scene
+                            holder[key] = None
                 destination["objects"].extend(copies)
             else:
                 at = siblings.index(block[-1]) + 1
                 siblings[at:at] = copies
+            if "ids" in op:
+                return [copies[block.index(o)]["id"] for o in chosen]
             return new["id"]
         else:
             raise ValueError(f"Unsupported operation on {ident}")

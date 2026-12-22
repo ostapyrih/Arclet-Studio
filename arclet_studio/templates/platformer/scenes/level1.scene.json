@@ -97,7 +97,9 @@
           ],
           "solid": [
             0,
-            1,
+            1
+          ],
+          "through": [
             2
           ]
         }
@@ -187,10 +189,23 @@
       ],
       "prefab": "coin",
       "overrides": {
-        "coin_body_script": {
-          "worth": 5
+        "coin_body_count": {
+          "amount": 5
         }
       }
+    },
+    {
+      "id": "l1_slime1",
+      "name": "Slime 1",
+      "prefab": "slime",
+      "components": [
+        {
+          "id": "l1_slime1_spot",
+          "type": "Position2D",
+          "x": 152,
+          "y": 48
+        }
+      ]
     },
     {
       "id": "l1_entry",
@@ -279,15 +294,30 @@
           "type": "Box",
           "width": 10,
           "height": 12,
-          "solid": false
+          "solid": false,
+          "through": false,
+          "tag": "hero",
+          "touches": ""
+        },
+        {
+          "id": "l1_hero_body",
+          "type": "Body",
+          "speed_x": 0,
+          "speed_y": 0,
+          "gravity": 900,
+          "fall": 180,
+          "bounce": 0,
+          "turn": false,
+          "ledges": false,
+          "face": true
         },
         {
           "id": "l1_hero_script",
           "type": "Script",
           "source": "scripts/player.cpp",
           "values": {
-            "speed": 2,
-            "jump": 7,
+            "speed": 60,
+            "jump": 215,
             "jump_sound": "hop"
           }
         }
@@ -300,7 +330,10 @@
         {
           "id": "l1_camera_camera",
           "type": "Camera",
-          "object": "l1_hero"
+          "object": "l1_hero",
+          "smooth": 120,
+          "free_x": 12,
+          "free_y": 0
         }
       ]
     },
@@ -326,7 +359,33 @@
           "strings": "words_text",
           "color": 7,
           "align": "left",
-          "object": "l1_hero"
+          "object": null
+        }
+      ]
+    },
+    {
+      "id": "l1_lives",
+      "name": "Lives",
+      "components": [
+        {
+          "id": "l1_lives_spot",
+          "type": "Position2D",
+          "x": -2,
+          "y": 2
+        },
+        {
+          "id": "l1_lives_screen",
+          "type": "Screen",
+          "anchor": "top-right"
+        },
+        {
+          "id": "l1_lives_text",
+          "type": "Text",
+          "text": "LIVES",
+          "strings": "words_text",
+          "color": 7,
+          "align": "right",
+          "object": null
         }
       ]
     }

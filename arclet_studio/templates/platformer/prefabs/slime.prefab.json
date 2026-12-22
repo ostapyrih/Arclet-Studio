@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "slime",
+  "name": "Slime",
+  "objects": [
+    {
+      "id": "slime_body",
+      "name": "Slime",
+      "components": [
+        {
+          "id": "slime_body_animation",
+          "type": "Animation",
+          "flip": false,
+          "clips": [
+            {
+              "name": "crawl",
+              "asset": "slime_art",
+              "frames": [
+                0,
+                1
+              ],
+              "ms": 200,
+              "loop": true,
+              "when": null,
+              "next": null,
+              "sound": null
+            }
+          ]
+        },
+        {
+          "id": "slime_body_box",
+          "type": "Box",
+          "width": 8,
+          "height": 8,
+          "solid": false,
+          "through": false,
+          "tag": "enemy",
+          "touches": "hero"
+        },
+        {
+          "id": "slime_body_body",
+          "type": "Body",
+          "speed_x": 18,
+          "speed_y": 0,
+          "gravity": 600,
+          "fall": 240,
+          "bounce": 0,
+          "turn": true,
+          "ledges": true,
+          "face": true
+        },
+        {
+          "id": "slime_body_sparks",
+          "type": "Particles",
+          "event": "remove",
+          "count": 12,
+          "life": 400,
+          "speed": 60,
+          "direction": 90,
+          "spread": 160,
+          "gravity": 200,
+          "size": 1,
+          "color": 11
+        }
+      ]
+    }
+  ]
+}

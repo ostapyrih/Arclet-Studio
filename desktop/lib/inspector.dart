@@ -54,6 +54,12 @@ class Inspector extends StatelessWidget {
         'asset' => editor.bound(spec['types']).keys.firstOrNull,
         'scene' => (other ?? editor.doc)?['id'],
         'object' => hero?['id'],
+        'prefab' =>
+          editor.prefabs
+              .where((p) => (p['objects'] as List).length == 1)
+              .firstOrNull?['id'],
+        // Empty: SceneEditor.attach makes the first number of the game.
+        'value' => editor.values.keys.firstOrNull ?? '',
         _ => null,
       };
       if (value[key] == null) return null;
@@ -75,7 +81,8 @@ class Inspector extends StatelessWidget {
       value['clips'] = [ClipsField.fresh(editor, 'clip', picture)];
     }
     return [
-      if (type == 'Exit' && editor.component(on, 'Box') == null)
+      if ((type == 'Exit' || type == 'Body') &&
+          editor.component(on, 'Box') == null)
         {'type': 'Box', 'width': 16, 'height': 16, 'solid': false},
       value,
     ];
@@ -189,6 +196,8 @@ class Inspector extends StatelessWidget {
       if (e.key == 'Script' ||
           has.contains(e.key) && e.value['several'] != true ||
           e.value['scene'] == true && !editor.isScene ||
+          e.key == 'Body' && has.contains('Path') ||
+          e.key == 'Path' && has.contains('Body') ||
           looks.contains(e.key) && has.any(looks.contains)) {
         continue;
       }
@@ -296,14 +305,7 @@ class Inspector extends StatelessWidget {
           enabled: possible.isNotEmpty,
           onSelected: (parts) => parts.isEmpty
               ? _newScript(context, object)
-              : editor.apply([
-                  for (final part in parts)
-                    {
-                      'op': 'add',
-                      'id': id,
-                      'value': {'id': SceneEditor.fresh(), ...part},
-                    },
-                ]),
+              : editor.attach(id, parts),
           itemBuilder: (_) => [
             for (final e in possible.entries)
               PopupMenuItem(value: e.value, height: 38, child: Text(e.key)),
@@ -417,11 +419,29 @@ class Inspector extends StatelessWidget {
               ),
       const SizedBox(height: 14),
       Text(context.t('sceneHint'), style: context.small),
+      const Divider(height: 25),
+      NumbersField(editor),
     ],
   );
 
   @override
   Widget build(BuildContext context) {
+    if (editor.also.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.t('chosenMany', [editor.chosen.length]),
+              style: context.heading,
+            ),
+            const SizedBox(height: 6),
+            Text(context.t('chosenHint'), style: context.small),
+          ],
+        ),
+      );
+    }
     if (editor.selected case final Json object) return _object(context, object);
     if (editor.doc case final Json doc) return _document(context, doc);
     return Center(child: Text(context.t('loading'), style: context.small));
@@ -585,6 +605,80 @@ class ComponentFields extends StatelessWidget {
         ...?none,
         for (final doc in editor.scenes) doc['id']: doc['name'],
       }, set),
+      'prefab' => _Landing(
+        (what) =>
+            what.kind == 'prefab' &&
+            (editor.prefab(what.id)?['objects'] as List?)?.length == 1,
+        set,
+        Choice(value as String?, {
+          ...?none,
+          for (final doc in editor.prefabs)
+            if ((doc['objects'] as List).length == 1 || doc['id'] == value)
+              doc['id']: doc['name'],
+        }, set),
+      ),
+      'value' => Row(
+        children: [
+          Expanded(
+            child: Choice(value as String?, {
+              for (final name in editor.values.keys) name: name,
+            }, set),
+          ),
+          IconButton(
+            tooltip: context.t('gameNumbers'),
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.tune, size: 16, color: context.c.muted),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => Language(
+                code: studio.prefs.code,
+                child: AlertDialog(
+                  content: SizedBox(
+                    width: 380,
+                    child: ListenableBuilder(
+                      listenable: editor,
+                      builder: (_, _) =>
+                          SingleChildScrollView(child: NumbersField(editor)),
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(studio.t('close')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      'tag' => Row(
+        children: [
+          Expanded(
+            child: ValueField(
+              value: value as String? ?? '',
+              empty: true,
+              commit: set,
+            ),
+          ),
+          if (editor.tags.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: context.t('usedTags'),
+              icon: Icon(
+                Icons.arrow_drop_down,
+                size: 18,
+                color: context.c.muted,
+              ),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              onSelected: set,
+              itemBuilder: (_) => [
+                for (final tag in editor.tags)
+                  PopupMenuItem(value: tag, height: 36, child: Text(tag)),
+              ],
+            ),
+        ],
+      ),
       'entry' => Choice(value as String?, {
         null: context.t('sceneStart'),
         ...editor.entries(_now('target', component['target']) as String?),
@@ -684,6 +778,9 @@ class ComponentFields extends StatelessWidget {
     Object? own(String key) => component[key] ?? fields[key]?['usual'];
     final hidden = <String>{};
     String? sound;
+    if (type == 'Spawner' && _now('event', component['event']) != 'every') {
+      hidden.add('every');
+    }
     if (type == 'Sound') {
       sound = editor.bindings[_now('asset', component['asset'])];
       if (_now('action', own('action')) == 'stop') {
@@ -711,7 +808,16 @@ class ComponentFields extends StatelessWidget {
                 editor,
                 component['asset'],
                 List<int>.from(component['solid']),
-                (solid) => send('solid', solid),
+                List<int>.from(component['through'] ?? const []),
+                send,
+              ),
+          ] else if (spec['kind'] == 'moving') ...[
+            if (paints)
+              _MovingField(
+                editor,
+                component['asset'],
+                List<Json>.from(component['moving'] ?? const []),
+                (moving) => send('moving', moving),
               ),
           ] else if (spec['kind'] != 'tiles')
             Pair(
@@ -719,6 +825,11 @@ class ComponentFields extends StatelessWidget {
               _field(context, key, spec, own(key)),
               reset: back(key),
             ),
+        if (type == 'Text' && editor.values.isNotEmpty)
+          Text(
+            context.t('textNumbers', ['{${editor.values.keys.first}}']),
+            style: context.small,
+          ),
         if (sound != null && !hidden.contains('volume'))
           Align(
             alignment: Alignment.centerLeft,
@@ -889,17 +1000,153 @@ class _Colour extends StatelessWidget {
   );
 }
 
+/// The numbers all scenes share, such as coins and lives.
+class NumbersField extends StatelessWidget {
+  final SceneEditor editor;
+  const NumbersField(this.editor, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    Future<bool> put(String name, Object? value, [String? renamed]) =>
+        editor.apply([
+          {'op': 'value', 'id': name, 'value': value, 'renamed': ?renamed},
+        ]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(context.t('gameNumbers'), style: context.heading),
+        const SizedBox(height: 4),
+        Text(context.t('gameNumbersHint'), style: context.small),
+        const SizedBox(height: 6),
+        for (final MapEntry(key: name, :value) in editor.values.entries)
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: ValueField(
+                  value: name,
+                  commit: (next) => put(name, value, next),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: ValueField(
+                  value: '${value['start']}',
+                  number: true,
+                  commit: (text) =>
+                      put(name, {...value, 'start': int.parse(text)}),
+                ),
+              ),
+              Tooltip(
+                message: context.t('numberSaved'),
+                child: Checkbox(
+                  visualDensity: VisualDensity.compact,
+                  value: value['save'] == true,
+                  onChanged: (next) => put(name, {...value, 'save': next}),
+                ),
+              ),
+              IconButton(
+                tooltip: context.t('removeField'),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 15, color: context.c.muted),
+                onPressed: () => put(name, null),
+              ),
+            ],
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () =>
+                editor.apply([SceneEditor.newValue(editor.freshValue())]),
+            icon: const Icon(Icons.add, size: 16),
+            label: Text(context.t('addNumber')),
+          ),
+        ),
+        if (editor.error case final String error)
+          Text(error, style: context.small.copyWith(color: context.c.rose)),
+      ],
+    );
+  }
+}
+
+/// Tiles that show several pictures one after another: water, lava, torches.
+class _MovingField extends StatelessWidget {
+  final SceneEditor editor;
+  final String asset;
+  final List<Json> moving;
+  final ValueChanged<List<Json>> set;
+  const _MovingField(this.editor, this.asset, this.moving, this.set);
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = editor.art[asset], tile = editor.tile;
+    if (sheet == null) return const SizedBox();
+    final scale = math.max(1, (18 / sheet.width).ceil()).toDouble();
+    Widget number(Json row, String key) => Expanded(
+      child: ValueField(
+        value: '${row[key]}',
+        number: true,
+        commit: (text) => set([
+          for (final one in moving)
+            one == row ? {...one, key: int.parse(text)} : one,
+        ]),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (moving.isNotEmpty)
+          Text(context.t('movingHint'), style: context.small),
+        for (final row in moving)
+          Row(
+            children: [
+              CellView(sheet, row['tile'], scale: scale),
+              const SizedBox(width: 10),
+              number(row, 'count'),
+              const SizedBox(width: 10),
+              number(row, 'ms'),
+              IconButton(
+                tooltip: context.t('removeField'),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 15, color: context.c.muted),
+                onPressed: () => set([
+                  for (final one in moving)
+                    if (one != row) one,
+                ]),
+              ),
+            ],
+          ),
+        if (tile + 1 < sheet.count && moving.every((m) => m['tile'] != tile))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => set([
+                ...moving,
+                {'tile': tile, 'count': 2, 'ms': 200},
+              ]),
+              icon: CellView(sheet, tile, scale: scale),
+              label: Text(context.t('addMoving')),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// The tiles of a layer: what the brush draws, and which of them are solid.
 class TilePalette extends StatefulWidget {
   final SceneEditor editor;
   final String asset;
-  final List<int> solid;
-  final ValueChanged<List<int>> setSolid;
+  final List<int> solid, through;
+  final void Function(String key, List<int> tiles) mark;
   const TilePalette(
     this.editor,
     this.asset,
     this.solid,
-    this.setSolid, {
+    this.through,
+    this.mark, {
     super.key,
   });
   @override
@@ -907,7 +1154,8 @@ class TilePalette extends StatefulWidget {
 }
 
 class _TilePaletteState extends State<TilePalette> {
-  bool _marking = false;
+  /// The field that a click on a tile changes instead of choosing it.
+  String? _marks;
   SceneEditor get editor => widget.editor;
 
   @override
@@ -923,7 +1171,7 @@ class _TilePaletteState extends State<TilePalette> {
           icon: Icon(icon, size: 18, color: on ? c.mint : c.muted),
         );
     void use(Brush? brush) {
-      setState(() => _marking = false);
+      setState(() => _marks = null);
       editor.use(brush);
     }
 
@@ -935,7 +1183,7 @@ class _TilePaletteState extends State<TilePalette> {
             tool(
               Icons.near_me_outlined,
               'toolSelect',
-              editor.brush == null && !_marking,
+              editor.brush == null && _marks == null,
               () => use(null),
             ),
             tool(
@@ -956,14 +1204,22 @@ class _TilePaletteState extends State<TilePalette> {
               editor.brush == Brush.erase,
               () => use(Brush.erase),
             ),
-            tool(Icons.shield_outlined, 'toolSolid', _marking, () {
-              editor.use(null);
-              setState(() => _marking = !_marking);
-            }),
+            for (final (key, icon, tip) in const [
+              ('solid', Icons.shield_outlined, 'toolSolid'),
+              ('through', Icons.vertical_align_top, 'toolThrough'),
+            ])
+              tool(icon, tip, _marks == key, () {
+                editor.use(null);
+                setState(() => _marks = _marks == key ? null : key);
+              }),
           ],
         ),
         Text(
-          context.t(_marking ? 'solidHint' : 'brushHint'),
+          context.t(switch (_marks) {
+            'solid' => 'solidHint',
+            'through' => 'throughHint',
+            _ => 'brushHint',
+          }),
           style: context.small,
         ),
         const SizedBox(height: 6),
@@ -977,11 +1233,15 @@ class _TilePaletteState extends State<TilePalette> {
                 for (var i = 0; i < math.min(sheet.count, 255); i++)
                   InkWell(
                     onTap: () {
-                      if (_marking) {
-                        widget.setSolid(
-                          widget.solid.contains(i)
-                              ? [...widget.solid.where((n) => n != i)]
-                              : ([...widget.solid, i]..sort()),
+                      if (_marks case final String key) {
+                        final now = key == 'solid'
+                            ? widget.solid
+                            : widget.through;
+                        widget.mark(
+                          key,
+                          now.contains(i)
+                              ? [...now.where((n) => n != i)]
+                              : ([...now, i]..sort()),
                         );
                       } else {
                         editor.pick(i);
@@ -992,10 +1252,16 @@ class _TilePaletteState extends State<TilePalette> {
                         color: Colors.black,
                         border: Border.all(
                           width: 2,
-                          color: !_marking && editor.tile == i
+                          color: _marks == null && editor.tile == i
                               ? c.mint
                               : widget.solid.contains(i)
-                              ? c.rose.withValues(alpha: _marking ? 1 : .5)
+                              ? c.rose.withValues(
+                                  alpha: _marks == 'solid' ? 1 : .5,
+                                )
+                              : widget.through.contains(i)
+                              ? c.blue.withValues(
+                                  alpha: _marks == 'through' ? 1 : .5,
+                                )
                               : Colors.transparent,
                         ),
                       ),
@@ -1309,7 +1575,7 @@ class _ClipsFieldState extends State<ClipsField> {
 /// Escape brings the old one back.
 class ValueField extends StatefulWidget {
   final String value;
-  final bool number;
+  final bool number, empty;
   final TextStyle? style;
   final ValueChanged<String> commit;
   const ValueField({
@@ -1317,6 +1583,7 @@ class ValueField extends StatefulWidget {
     required this.value,
     required this.commit,
     this.number = false,
+    this.empty = false,
     this.style,
   });
   @override
@@ -1336,7 +1603,8 @@ class _ValueFieldState extends State<ValueField> {
   void _commit() {
     final text = _text.text.trim();
     if (text == (_sent ?? widget.value)) return;
-    if (text.isEmpty || widget.number && int.tryParse(text) == null) {
+    if (text.isEmpty && !widget.empty ||
+        widget.number && int.tryParse(text) == null) {
       _text.text = widget.value;
     } else {
       _sent = text;

@@ -283,6 +283,10 @@ class _PlayPanelState extends State<PlayPanel> {
                               '${studio.play!['scene']}',
                               style: context.small,
                             ),
+                          for (final e
+                              in ((studio.play?['numbers'] ?? const {}) as Map)
+                                  .entries)
+                            _value(-1, e.key, e.value),
                           for (final o in objects) _object(o),
                         ],
                       );

@@ -9,9 +9,24 @@
     "hop": "jump",
     "coin_ring": "coin_sound",
     "tune": "theme",
-    "words_text": "words"
+    "words_text": "words",
+    "slime_art": "slime"
   },
   "runtime": {
+    "values": {
+      "coins": {
+        "start": 0,
+        "save": false
+      },
+      "lives": {
+        "start": 3,
+        "save": false
+      },
+      "best": {
+        "start": 0,
+        "save": true
+      }
+    },
     "scripts": {
       "scripts/player.cpp": {
         "type": "Player",
@@ -19,12 +34,6 @@
           "speed": "int",
           "jump": "int",
           "jump_sound": "sound"
-        }
-      },
-      "scripts/coin.cpp": {
-        "type": "Coin",
-        "fields": {
-          "worth": "int"
         }
       }
     }

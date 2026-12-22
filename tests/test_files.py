@@ -130,7 +130,7 @@ class FilesTest(unittest.TestCase):
         self.assertTrue(rows["l1_ground"]["tiles"][0]["solid"])
         self.assertEqual((rows["l1_hills"]["layer"]["order"], rows["l1_hills"]["shapes"][0]["form"]), (-10, "circle"))
         self.assertEqual(rows["l1_sky"]["marks"], ["Fade"])
-        self.assertEqual(rows["l1_counter"]["texts"][0]["uk"], "МОНЕТИ {}")
+        self.assertEqual(rows["l1_counter"]["texts"][0]["uk"], "МОНЕТИ 0")
         self.assertEqual((rows["l1_door"]["marks"], rows["l1_counter"]["anchor"]), (["Exit"], "top-left"))
         with self.assertRaises(ValueError):
             self.rpc["scene.layout"]("missing")

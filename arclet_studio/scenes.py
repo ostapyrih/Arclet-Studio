@@ -119,16 +119,21 @@ class Index:
         self.items, self.uses, self.transitions = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
         self.bound, self.held, self.changed = {}, {}, []
+        self.sizes = {}
         self.root = root
         if files is None:
             files = documents(root)
         data = files["studio.json"]
         fields(data, "studio.json", ("schema", "start", "assets", "runtime"))
         version(data, pin, "studio.json")
+        self.numbers = self.game_values(data["runtime"])
         self.runtime = self.settings(data["runtime"])
         self.start = data["start"]
         self.ref(self.start, "scene", "studio.json/start")
         self.assets(root, data["assets"], files.get("assets.json", []))
+        for path, document in files.items():
+            if path.endswith(".prefab.json") and isinstance(document, dict) and isinstance(document.get("objects"), list):
+                self.sizes[document.get("id")] = len(document["objects"])
         for path, document in files.items():
             if path.endswith((".scene.json", ".prefab.json")):
                 kind = "scene" if path.endswith(".scene.json") else "prefab"
@@ -155,9 +160,27 @@ class Index:
               and (self.root / source).resolve().is_relative_to(self.root)
               and (self.root / source).is_file(), at, "expected project scripts/*.cpp")
 
+    def game_values(self, settings):
+        """The numbers all scenes share."""
+        values, at = settings.get("values", {}) if isinstance(settings, dict) else {}, "studio.json/runtime/values"
+        check(isinstance(values, dict) and len(values) <= 256, at, "expected up to 256 numbers by name")
+        for name, spec in values.items():
+            where = f"{at}/{name}"
+            check(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,30}", name), where, "use up to 31 Latin letters, digits and _")
+            fields(spec, where, ("start", "save"))
+            components.check(spec["start"], components.FIELDS["int"], where + "/start", None)
+            components.check(spec["save"], components.flag(), where + "/save", None)
+        check(sum(spec["save"] for spec in values.values()) <= 64, at, "at most 64 numbers are saved")
+        return values
+
+    def single(self, prefab, at):
+        """What appears during the game is one object."""
+        size = self.sizes.get(prefab, 1)
+        check(size == 1, at, f"{prefab} has {size} objects. What appears during the game is a prefab of one object")
+
     def settings(self, settings):
         at = "studio.json/runtime"
-        fields(settings, at, (), ("scripts", "spare", "metrics"))
+        fields(settings, at, (), ("scripts", "spare", "metrics", "values"))
         spare = settings.get("spare", 0)
         check(type(spare) is int and 0 <= spare <= 65535, at + "/spare", "expected uint16")
         check(type(settings.get("metrics", False)) is bool, at + "/metrics", "expected boolean")
@@ -248,6 +271,8 @@ class Index:
         for name in set(types).difference(components.SEVERAL):
             check(types.count(name) == 1, at, f"only one {name} per object")
         check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles, Animation and Shape per object")
+        check("Body" not in types or "Box" in types, at, "Body needs a Box: its size for walls and floors")
+        check(not {"Body", "Path"} <= set(types), at, "only one of Body and Path per object")
         check("Exit" not in types or "Box" in types, at, "Exit needs a Box: the area where it works")
 
     def component(self, c, at, doc, kind):
@@ -268,7 +293,11 @@ class Index:
         def ref(kind, target, where, types):
             if kind == "entry":
                 self.ref(target, "object", where, c["target"])
+            elif kind == "value":
+                check(target in self.numbers, where, f"the game has no number {target}")
             else:
+                if kind == "prefab":
+                    self.single(target, where)
                 self.ref(target, kind, where, scope if kind == "object" else None)
             if types and target in self.bound:
                 found = self.bound[target]["type"]
@@ -289,6 +318,7 @@ class Index:
         elif c["type"] == "Tiles":
             count = self.frames(c["asset"], at + "/asset")
             check(max(map(max, components.cells(c["rows"]))) < count, at + "/rows", f"the sprite has {count} tiles")
+            check(all(m["tile"] + m["count"] <= count for m in c.get("moving", ())), at + "/moving", f"the sprite has {count} tiles")
         elif c["type"] == "Sprite":
             count = self.frames(c["asset"], at + "/asset")
             check(c.get("frame", 0) < count, at + "/frame", f"the picture has {count} frames, from 0")
@@ -320,6 +350,10 @@ class Index:
                 else:
                     spec = known[key]
                 def ref(kind, target, place, types):
+                    if kind == "value":
+                        return check(target in self.numbers, place, f"the game has no number {target}")
+                    if kind == "prefab":
+                        self.single(target, place)
                     self.ref(target, "object" if kind == "entry" else kind, place, scope if kind == "object" else None)
                     if types and target in self.bound:
                         check(self.bound[target]["type"] in types, place, "expected " + " or ".join(types))
