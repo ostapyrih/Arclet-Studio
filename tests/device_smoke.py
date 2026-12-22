@@ -28,6 +28,12 @@ def exercise(hardware, media):
         for run in ("new", "again"):
             start = time.monotonic()
             with session(dict(device=ident, package=str(GAME), media=str(media)), emit) as game:
+                # The game starts when the network has let go of the radio. Arclet OS before 0.2.22 loses HOME until then.
+                text = ""
+                while not text.startswith("[loader] '"):
+                    assert time.monotonic() - start < 60, "the game was not loaded"
+                    if text := game.poll():
+                        emit("log", text=text)
                 panel, launched = game.panel, time.monotonic() - start
                 costs, command = [], panel.command
 
