@@ -15,6 +15,7 @@ from arclet_studio.core import Core
 from arclet_studio.picture import png
 
 TOKEN = "a" * 64
+BUILD = b"\xffserver build"
 
 
 def shot(level):
@@ -23,7 +24,7 @@ def shot(level):
 
 class API(BaseHTTPRequestHandler):
     def reply(self, code, body):
-        data = json.dumps(body).encode() if isinstance(body, dict) else body.encode()
+        data = json.dumps(body).encode() if isinstance(body, dict) else body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -38,7 +39,7 @@ class API(BaseHTTPRequestHandler):
 
     def release(self):
         return dict(game="demo", version=0x10203, source_digest=self.server.source, targets=[
-            dict(target="esp32", status="built", attempt=1, bytes=9, sha512="ab", compiler="gcc"),
+            dict(target="esp32", status="built", attempt=1, bytes=len(BUILD), sha512=hashlib.sha512(BUILD).hexdigest(), compiler="gcc"),
             dict(target="esp32s3", status="failed", attempt=1, error="main.cpp:1: no")])
 
     def handle_request(self, body):
@@ -64,6 +65,10 @@ class API(BaseHTTPRequestHandler):
             return self.reply(200, dict(manifest=s.manifest, services={}, revision=0, listing=s.page))
         if path.startswith("assets/demo/"):
             return self.reply(200, developer_image(body))
+        if path.startswith("builds/demo/"):
+            return self.reply(200, s.build)
+        if self.command == "GET" and not s.source:
+            return self.reply(404, "404 page not found")
         if path == "releases/demo":
             digest = hashlib.sha512(body).hexdigest()
             if s.source not in (None, digest):
@@ -93,7 +98,7 @@ class StoreTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), API)
         self.server.calls, self.server.created, self.server.source = [], None, None
-        self.server.submitted, self.server.manifest = False, {}
+        self.server.submitted, self.server.manifest, self.server.build = False, {}, BUILD
         self.server.page = dict(name={}, description={}, assets={}, genre=None)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -152,7 +157,8 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.server.page["description"], {"uk": "Сад"})
 
         state = self.ask("release.upload")
-        self.assertEqual(state["targets"], [dict(target="esp32", status="built", bytes=9, sha512="ab"),
+        self.assertEqual(state["targets"], [dict(target="esp32", status="built", bytes=len(BUILD),
+                                                 sha512=hashlib.sha512(BUILD).hexdigest()),
                                             dict(target="esp32s3", status="failed", error="main.cpp:1: no")])
         self.assertFalse(state["changed"])
         (self.root / "main.cpp").write_text("int y;\n")
@@ -215,6 +221,28 @@ class StoreTest(unittest.TestCase):
             page = listing.add(self.root, "icon", shot(level))
         self.assertEqual(page["icon"], "store/icon.png")
         self.assertEqual((self.root / "store/icon.png").read_bytes(), shot(2))
+
+    def test_development_runs_the_exact_build_of_the_server(self):
+        package = self.root / "build/demo.development.arc"
+        self.ask("release.create")
+        self.assertIn("Upload version 1.2.3", self.ask("release.fetch")["reason"])
+        self.ask("release.upload")
+        self.server.build = BUILD[:-1] + b"?"
+        self.assertIn("damaged", self.ask("release.fetch")["reason"])
+        self.assertFalse(package.exists())
+        self.server.build = BUILD
+        self.assertTrue(self.ask("release.fetch")["done"])
+        self.assertEqual(package.read_bytes(), BUILD)
+        self.core.environment_set("Development")
+        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=["mono"])), \
+                patch("arclet_studio.core.sdk.Project.open") as project, patch.object(self.core, "start") as start, \
+                patch.object(self.core, "services", return_value={"database"}):
+            project.return_value.id = "demo"
+            self.core.launch("usb", port="mono")
+            self.assertEqual(start.call_args.kwargs["package"], str(package))
+            package.unlink()
+            with self.assertRaisesRegex(ValueError, "release.fetch"):
+                self.core.launch("usb", port="mono")
 
 
 if __name__ == "__main__":

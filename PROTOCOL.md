@@ -59,11 +59,13 @@ interleave with replies. Correlate by operation number, independent of request I
 | `account.projects` | Return at once, then report with one `projects` event: the `nick` and the `projects` of the account with `game`, `title`, `owned` and `review_status`, or `reason`. |
 | `release.status` | Return at once, then report with one `release` event: `game`, `version`, `page`, `nick`, `project` and `targets`. `project` is null when the account has none for this game, otherwise `title`, `owned`, `published` and the last `reviews` with `kind` (`build`, `listing`), `status` (`review`, `changes`, `approved`, `published`), `version` and `comment`. Each target has `target`, `status` (`queued`, `building`, `built`, `failed`), `bytes`, `sha512` and `error`; none means this version was not uploaded. `changed` is true when the project's sources differ from the uploaded ones. |
 | `release.create`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, send the Store page (`prefer` of `local` or `remote` resolves a conflict), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
+| `release.fetch` | Download the server's `esp32` build of this version, check its size and SHA-512 and keep it as `build/<id>.development.arc` for a Development session. Reports like the steps above; `changed` tells that the sources differ from the uploaded ones. |
+| `services.read` | Without parameters: the `environment` and every service with `declared` and the `environments` a run can use it in. With `service`, Local only, what it holds: `collections` with rules and up to 200 `items` each (documents for `database`, sizes for `storage`), `achievements` of the selected player, `sessions` and the records `stored` by server code. Leaves no trace in the inspector. |
 | `listing.read`, `listing.write` | The Store page in game.json: `name`, `description`, `genre`, `author`, `version`, `icon`, `cover`, `screenshots`, the known `genres` and what is `missing` for a review. Writing takes `values` with only the fields to change; an empty one removes the field. Pictures are paths in the project. |
 | `listing.image`, `listing.capture` | Copy a PNG or JPEG `source` into `store` for a `slot` of `icon`, `cover` or `screenshot`, or add what the running simulator `operation` shows now as a screenshot. Both return the page. |
 | `devices.list` | `ports`: detected serial port candidates; USB requires the pyserial extra, verify board identity before selecting a port. `consoles`: virtual consoles with `id`, `name`, `hardware`, `title`, `display`, `width`, `height`, `audio`, `running` (in any window) and the `system` version last seen. `hardware`: the kinds that can be created. |
 | `devices.create`, `devices.rename`, `devices.reset`, `devices.remove` | A virtual console of a `hardware` with an optional `name` keeps its own Arclet OS, games and saves. Reset makes it new again, remove deletes it; both are refused while it runs. Every change sends a `devices` event. |
-| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a virtual `device`, for `usb` a detected `port`. These use the last built project package. With `home` a virtual console starts at its home screen, which needs no project. |
+| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a virtual `device`, for `usb` a detected `port`. These use the last built project package; in Development `usb` takes the one of `release.fetch`. With `home` a virtual console starts at its home screen, which needs no project. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. A virtual console takes `buttons` too. It and a console on USB accept a single `key` from U D L R A B Q. Q requests HOME. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
@@ -128,8 +130,8 @@ Use the same Network origin as the firmware for login, upload and grants.
 Install the USB extra for Core and close other serial monitors.
 
 1. Copy SDK 0.2.4 `database-demo` to an owned developer project. Set the
-   project ID and send it with `arclet upload .`. When both targets are built,
-   download the ESP32 build from Builds and run that exact file. Enable Database in Development and
+   project ID and send it with `arclet upload .` or the Store page. When the
+   `esp32` target is built, `release.fetch` brings that exact file. Enable Database in Development and
    create a private `diagnostics` collection with owner
    read/create/update/delete. Create a shared `notice` collection with
    signed-in read and server-only writes, and add a `news` record to it.
@@ -140,6 +142,7 @@ Install the USB extra for Core and close other serial monitors.
 {"jsonrpc":"2.0","id":20,"method":"environment.set","params":{"name":"Development"}}
 {"jsonrpc":"2.0","id":21,"method":"inspector.subscribe","params":{"enabled":true}}
 {"jsonrpc":"2.0","id":22,"method":"devices.list"}
+{"jsonrpc":"2.0","id":24,"method":"release.fetch"}
 {"jsonrpc":"2.0","id":23,"method":"session.start","params":{"target":"usb","port":"/dev/ttyUSB0"}}
 ```
 

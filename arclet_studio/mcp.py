@@ -606,7 +606,8 @@ def asset_remove(s, name):
 
 # The running game
 
-@tool("editor.open editor.recover editor.save core.info session.start editor.run session.stop devices.list project.build",
+@tool("editor.open editor.recover editor.save core.info session.start editor.run session.stop devices.list project.build "
+      "core.state release.fetch",
       display=choice("Color 320x240 or Mono 128x64", "color", "mono"),
       scene=text("Start from this scene of the draft instead of the start scene"),
       players=dict(type="array", items=dict(type="integer"), minItems=2, maxItems=2,
@@ -616,11 +617,15 @@ def asset_remove(s, name):
       wait_ms=number("How long to let it run before the picture, 700 by default", minimum=0, maximum=30000),
       target=choice("host: the simulator. device: a virtual console with the real system and memory limits. "
                     "usb: the connected console, the person confirms, and there is no picture", "host", "usb", "device"),
-      device=text("The virtual console's id from devices; without it, the only one"))
-def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en", device=None):
+      device=text("The virtual console's id from devices; without it, the only one"),
+      service=choice("Development only: the service to reach when the game uses both", "database", "storage"))
+def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en", device=None, service=None):
     """Save, compile and start the game, replacing one that runs, and show its screen. Compiler errors come back by file and line. The game keeps running in real time between calls."""
     stop(s)
     s.save()
+    development, note = s.call("core.state")["environment"] == "Development", None
+    if development and target != "usb":
+        raise Failure("Development runs on Breadboard Mono by USB. Use target usb, or go back to Local with services")
     if target != "host":
         found = s.call("devices.list")
         if target == "device":
@@ -637,12 +642,18 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
             if len(ports) != 1:
                 raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
             params["port"] = ports[0]
-        s.operation("project.build")  # never an older game than the sources
+        if development:
+            fetched = ask_server(s, "fetch")
+            if fetched.get("changed"):
+                note = "The sources changed since this version was uploaded; the console runs the uploaded ones"
+            params["service"] = service
+        else:
+            s.operation("project.build")  # never an older game than the sources
         s.running = s.operation("session.start", **params)
         if s.running["event"] != "running":
             raise Failure("The game ended at once\n" + s.lines(s.running["operation"]))
         if target == "usb":
-            return dict(running=True, target=target)
+            return dict(running=True, target=target, **({"note": note} if note else {}))
         s.link.wait(lambda e: e.get("operation") == s.running["operation"] and e["event"] in END, wait_ms / 1000)
         return [s.look(), s.lines(s.running["operation"]) or "Running"]
     if scene is not None:
@@ -773,6 +784,17 @@ def build_tools(s, action="list", name=None):
 
 # Services and test players
 
+@tool("services.read environment.set", environment=choice(
+      "Switch first. Local keeps everything on this computer. Development uses the real test services of the game with the "
+      "person's account, so the person confirms", "Local", "Development"),
+      service=choice("Local only: what this service holds", "database", "storage", "achievements", "matchmaking", "runtime"))
+def service_data(s, environment=None, service=None):
+    """The services the game declares, where each one runs, and with `service` its test data: collections and documents, achievements, or records of the server code."""
+    if environment:
+        s.call("environment.set", name=environment)
+    return s.call("services.read", service=service)
+
+
 @tool("inspector.list database.request storage.request achievements.list achievements.connection achievements.sync",
       service=choice("Without it, the last requests the game made", "database", "storage", "achievements"),
       action=choice("database, storage: get, put, delete. achievements: list, sync, online, offline",
@@ -877,6 +899,11 @@ def server_release(s, action=None):
         raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in on the Store page of Arclet Studio")
     if action in ("upload", "sync"):
         s.save()
+    return ask_server(s, action)
+
+
+def ask_server(s, action=None):
+    """One request to Arclet Network and the event that answers it."""
     with s.link.news:
         for event in [e for e in s.link.events if e["event"] == "release"]:
             s.link.events.remove(event)

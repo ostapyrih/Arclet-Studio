@@ -59,7 +59,7 @@ class AgentTest(unittest.TestCase):
                                ("project.add", dict(kind="asset", source=str(self.root / "../secret.png")))):
             reply = handle(methods, json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)))
             self.assertIn("confirm", reply["error"]["message"], method)
-        for method in ("project.open", "account.login", "environment.set", "agent.answer", "agent.listen"):
+        for method in ("project.open", "account.login", "agent.answer", "agent.listen"):
             reply = handle(methods, json.dumps(dict(jsonrpc="2.0", id=1, method=method)))
             self.assertEqual(reply["error"]["code"], -32601)
 

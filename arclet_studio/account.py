@@ -5,12 +5,16 @@ with an `account`, `projects` or `release` event. The credential stays in the sy
 never enters the protocol.
 """
 import contextlib
+import hashlib
 import json
 import sys
 import threading
 from urllib.error import HTTPError, URLError
 
 import arclet_sdk as sdk
+
+
+DEVELOPMENT_TARGET = "esp32"  # Breadboard Mono, the only console with the Development protocol
 
 
 def cli():
@@ -209,6 +213,29 @@ class Account:
         package = developer_upload.package(root)
         module.post(base, f"/api/v1/developer/releases/{game}", package.blob, developer_upload.SOURCE,
                     Authorization="Bearer " + token).close()
+
+    @staticmethod
+    def _fetch(root, game, version, module, base, token):
+        """The exact build of the server for the console that runs in Development."""
+        auth = dict(Authorization="Bearer " + token)
+        try:
+            with module.get(base, f"/api/v1/developer/releases/{game}/{version}", **auth) as response:
+                targets = json.loads(response.read(1 << 20))["targets"]
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            exc.close()
+            raise ValueError(f"Upload version {version} to the server first") from None
+        build = next(t for t in targets if t["target"] == DEVELOPMENT_TARGET)
+        if build["status"] != "built":
+            raise ValueError(f"The server has not built version {version} for {DEVELOPMENT_TARGET}: {build['status']}")
+        with module.get(base, f"/api/v1/developer/builds/{game}/{build['sha512']}", **auth) as response:
+            blob = response.read(build["bytes"] + 1)
+        if len(blob) != build["bytes"] or hashlib.sha512(blob).hexdigest() != build["sha512"]:
+            raise ValueError("The build from the server is damaged. Try again")
+        folder = root / "build"
+        folder.mkdir(exist_ok=True)
+        (folder / f"{game}.development.arc").write_bytes(blob)
 
     @staticmethod
     def _rebuild(root, game, version, module, base, token):

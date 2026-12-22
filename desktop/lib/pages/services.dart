@@ -1,10 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../core.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
+import 'account.dart';
 
-/// Requests of the Local environment. Core never sends bodies or credentials.
+const serviceNames = {
+  'project': 'Project',
+  'database': 'Cloud Database',
+  'storage': 'Cloud Files',
+  'achievements': 'Achievements',
+  'matchmaking': 'Matchmaking',
+  'runtime': 'Server Runtime',
+};
+const _icons = {
+  'database': Icons.table_rows_outlined,
+  'storage': Icons.insert_drive_file_outlined,
+  'achievements': Icons.emoji_events_outlined,
+  'matchmaking': Icons.groups_outlined,
+  'runtime': Icons.memory_rounded,
+};
+
+/// The services of the game in the chosen environment: what each one holds and
+/// what the game asked it. Core never sends bodies or credentials of requests.
 class ServicesPage extends StatefulWidget {
   final Studio studio;
   const ServicesPage(this.studio, {super.key});
@@ -13,18 +32,16 @@ class ServicesPage extends StatefulWidget {
 }
 
 class _ServicesPageState extends State<ServicesPage> {
-  String? player, service;
+  String? player;
   bool? ok;
   int? selected;
+  Studio get studio => widget.studio;
 
-  static const names = {
-    'project': 'Project',
-    'database': 'Cloud Database',
-    'storage': 'Cloud Files',
-    'achievements': 'Achievements',
-    'matchmaking': 'Matchmaking',
-    'runtime': 'Server Runtime',
-  };
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => studio.readServices());
+  }
 
   Widget filter<T>(
     T? value,
@@ -45,42 +62,29 @@ class _ServicesPageState extends State<ServicesPage> {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final studio = widget.studio, c = context.c;
-    final all = studio.requests.values.toList();
-    final rows = [
-      for (final row in all.reversed)
-        if ((player == null || row['player'] == player) &&
-            (service == null || row['service'] == service) &&
-            (ok == null || row['ok'] == ok))
-          row,
-    ];
-    final detail = studio.requests[selected];
-    final declared =
-        (studio.features['services'] as List? ?? []).isNotEmpty ||
-        studio.features['achievements'] == true ||
-        studio.features['runtime'] == true;
-    String result(Map<String, dynamic> row) => row['phase'] != 'finished'
-        ? context.t('pending')
-        : '${row['code'] ?? (row['ok'] ? 'OK' : row['reason'])}';
-    String duration(Map<String, dynamic> row) => row['durationUs'] == null
-        ? ''
-        : '${(row['durationUs'] / 1000).toStringAsFixed(1)} ms';
-    Color color(Map<String, dynamic> row) => row['phase'] != 'finished'
-        ? c.muted
-        : row['ok']
-        ? c.mint
-        : c.rose;
-
-    return PageFrame(
-      title: context.t('services'),
-      actions: [
+  List<Widget> _actions() {
+    final free = !studio.busy && studio.project != null;
+    return [
+      Tooltip(
+        message: context.t('environmentTip'),
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 'Local', label: Text('Local')),
+            ButtonSegment(value: 'Development', label: Text('Development')),
+          ],
+          selected: {studio.environment},
+          onSelectionChanged: free
+              ? (names) => studio.setEnvironment(names.single)
+              : null,
+        ),
+      ),
+      if (studio.local) ...[
         if (studio.project != null)
           DropdownButtonHideUnderline(
             child: DropdownButton<int>(
               value: studio.player,
-              style: TextStyle(color: c.text, fontSize: 13),
+              style: TextStyle(color: context.c.text, fontSize: 13),
               items: [
                 for (final n in studio.players)
                   DropdownMenuItem(
@@ -92,13 +96,11 @@ class _ServicesPageState extends State<ServicesPage> {
             ),
           ),
         OutlinedButton(
-          onPressed: studio.busy || studio.project == null
-              ? null
-              : studio.addPlayer,
+          onPressed: free ? studio.addPlayer : null,
           child: Text(context.t('addPlayer')),
         ),
         OutlinedButton(
-          onPressed: studio.busy || studio.project == null
+          onPressed: !free
               ? null
               : () async {
                   if (await confirm(
@@ -114,166 +116,483 @@ class _ServicesPageState extends State<ServicesPage> {
           child: Text(context.t('resetData')),
         ),
       ],
-      child: studio.project == null || all.isEmpty
-          ? Center(
+    ];
+  }
+
+  Widget _item(String? name, {bool declared = true}) {
+    final c = context.c, on = studio.service == name;
+    final count = [
+      for (final row in studio.requests.values)
+        if (name == null || row['service'] == name) row,
+    ].length;
+    return InkWell(
+      onTap: () => studio.showService(name),
+      child: Container(
+        color: on ? c.raised : null,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              _icons[name] ?? Icons.swap_vert_rounded,
+              size: 18,
+              color: on ? c.mint : c.muted,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
               child: Text(
-                context.t(
-                  studio.project == null
-                      ? 'noProject'
-                      : declared
-                      ? 'servicesEmpty'
-                      : 'servicesNone',
-                ),
-                style: context.small,
+                name == null ? context.t('allRequests') : serviceNames[name]!,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: declared ? c.text : c.muted),
               ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+            if (count > 0) Text('$count', style: context.small),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // What a service holds
+
+  Widget _note(String text) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Text(text, style: context.small),
+  );
+
+  Widget _development(Json row) {
+    final reach = (row['environments'] as List).contains('Development');
+    final both = (studio.features['services'] as List? ?? const []).length > 1;
+    final page = '${studio.release?['page'] ?? ''}';
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(context.t(reach ? 'developmentAbout' : 'localOnly')),
+        if (reach) ...[
+          const SizedBox(height: 8),
+          Text(context.t('developmentData'), style: context.small),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 14,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (reach && both) ...[
+              Text(context.t('serviceReach'), style: context.small),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final name in const ['database', 'storage'])
+                    ButtonSegment(
+                      value: name,
+                      label: Text(serviceNames[name]!),
+                    ),
+                ],
+                selected: {studio.cloudService},
+                onSelectionChanged: studio.busy
+                    ? null
+                    : (names) =>
+                          setState(() => studio.cloudService = names.single),
+              ),
+            ],
+            if (page.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () =>
+                    browse(page.replaceFirst('view=builds', 'view=services')),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: Text(context.t('openServices')),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _collection(Json row, bool files) {
+    final List allowed = row['allowed'], items = row['items'];
+    return ExpansionTile(
+      key: PageStorageKey('${studio.service}/${row['name']}'),
+      initiallyExpanded: true,
+      shape: const Border(),
+      dense: true,
+      title: Text('${row['name']}  ·  ${row['count']}'),
+      subtitle: Text(
+        '${context.t('scope.${row['scope']}')}. '
+        '${allowed.isEmpty ? context.t('mayNothing') : context.t('mayPlayers', [allowed.map((a) => context.t('action.$a')).join(', ')])}',
+        style: context.small,
+      ),
+      children: [
+        if (items.isEmpty) _note(context.t('collectionEmpty')),
+        for (final Json item in items)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 8,
-                  children: [
-                    filter<String>(player, context.t('allPlayers'), {
-                      for (final row in all)
-                        row['player'] as String: row['player'] as String,
-                    }, (v) => player = v),
-                    filter<String>(service, context.t('allServices'), {
-                      for (final row in all)
-                        row['service'] as String:
-                            names[row['service']] ?? row['service'],
-                    }, (v) => service = v),
-                    filter<bool>(ok, context.t('allResults'), {
-                      true: context.t('succeeded'),
-                      false: context.t('failed'),
-                    }, (v) => ok = v),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                SizedBox(
+                  width: 190,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        flex: 5,
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: rows.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    context.t('nothingFound'),
-                                    style: context.small,
-                                  ),
-                                )
-                              : ListView.builder(
-                                  itemExtent: 36,
-                                  itemCount: rows.length,
-                                  itemBuilder: (context, i) {
-                                    final row = rows[i];
-                                    final int id = row['requestId'];
-                                    return InkWell(
-                                      onTap: () =>
-                                          setState(() => selected = id),
-                                      child: Container(
-                                        color: id == selected ? c.raised : null,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            SizedBox(
-                                              width: 76,
-                                              child: Text(
-                                                result(row),
-                                                overflow: TextOverflow.ellipsis,
-                                                style: context.mono.copyWith(
-                                                  color: color(row),
-                                                ),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                '${names[row['service']] ?? row['service']} · ${row['action']}',
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            Text(
-                                              row['player'],
-                                              style: context.small,
-                                            ),
-                                            SizedBox(
-                                              width: 82,
-                                              child: Text(
-                                                duration(row),
-                                                textAlign: TextAlign.right,
-                                                style: context.mono,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        flex: 3,
-                        child: Card(
-                          child: detail == null
-                              ? Center(
-                                  child: Text(
-                                    context.t('selectRequest'),
-                                    style: context.small,
-                                  ),
-                                )
-                              : ListView(
-                                  padding: const EdgeInsets.all(16),
-                                  children: [
-                                    Text(
-                                      context.t('details'),
-                                      style: context.heading,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    for (final field in detail.entries)
-                                      if (field.key != 'event' &&
-                                          field.value != null)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 4,
-                                          ),
-                                          child: Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              SizedBox(
-                                                width: 104,
-                                                child: Text(
-                                                  field.key,
-                                                  style: context.small,
-                                                ),
-                                              ),
-                                              Expanded(
-                                                child: SelectableText(
-                                                  '${field.value}',
-                                                  style: context.mono.copyWith(
-                                                    color: c.text,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                        ),
+                      SelectableText(item['key'], maxLines: 1),
+                      Text(
+                        [
+                          if (item['player'] != null)
+                            context.t('player', [item['player']]),
+                          '${item['bytes']} B',
+                          'rev ${item['revision']}',
+                        ].join(' · '),
+                        style: context.small,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(width: 12),
+                if (!files)
+                  Expanded(
+                    child: SelectableText(
+                      item['document'],
+                      style: context.mono.copyWith(color: context.c.text),
+                    ),
+                  ),
               ],
+            ),
+          ),
+        if (row['count'] > items.length)
+          _note(context.t('shownOf', [items.length, row['count']])),
+      ],
+    );
+  }
+
+  Widget _achievements(Json held) => ListView(
+    children: [
+      SwitchListTile(
+        dense: true,
+        value: held['online'],
+        onChanged: studio.connect,
+        title: Text(context.t('playerOnline')),
+      ),
+      for (final Json item in held['items'])
+        ListTile(
+          dense: true,
+          leading: Icon(
+            item['unlocked'] ? Icons.emoji_events : Icons.lock_outline,
+            size: 19,
+            color: item['unlocked'] ? context.c.mint : context.c.muted,
+          ),
+          title: Text('${item['title']}'),
+          subtitle: Text(
+            [
+              item['id'],
+              if (item['unlocked']) context.t('unlocked'),
+              if (item['pending']) context.t('waitsNetwork'),
+            ].join('  ·  '),
+            style: context.small,
+          ),
+          trailing: Text(
+            '${item['progress']} / ${item['goal']}',
+            style: context.mono,
+          ),
+        ),
+    ],
+  );
+
+  Widget _sessions(Json held) => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      Text(context.t('seats', [held['sessions']['max_players'] ?? 1])),
+      if (held['service'] == 'runtime') ...[
+        const SizedBox(height: 10),
+        if (held['stored'].isEmpty)
+          Text(context.t('storedNone'), style: context.small),
+        for (final Json row in held['stored'])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(
+              '${row['player'] == null ? context.t('scope.shared') : context.t('player', [row['player']])}: '
+              '${context.t('stored', [row['records'], row['bytes']])}',
+              style: context.mono,
+            ),
+          ),
+      ],
+    ],
+  );
+
+  Widget _holds(Json row) {
+    if (row['declared'] != true) return _note(context.t('notDeclared'));
+    if (!studio.local) return _development(row);
+    if (studio.contentsError case final String problem) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: SelectableText(problem, style: TextStyle(color: context.c.rose)),
+      );
+    }
+    final held = studio.contents;
+    if (held == null || held['service'] != row['service']) {
+      return _note(context.t('loading'));
+    }
+    if (held['items'] != null) return _achievements(held);
+    if (held['sessions'] != null) return _sessions(held);
+    final List all = held['collections'];
+    if (all.isEmpty) return _note(context.t('noCollections', [held['file']]));
+    return ListView(
+      children: [
+        for (final Json c in all) _collection(c, row['service'] == 'storage'),
+      ],
+    );
+  }
+
+  // Requests
+
+  String _result(Json row) => row['phase'] != 'finished'
+      ? context.t('pending')
+      : '${row['code'] ?? (row['ok'] ? 'OK' : row['reason'])}';
+
+  String _time(Json row) => row['durationUs'] == null
+      ? ''
+      : '${(row['durationUs'] / 1000).toStringAsFixed(1)} ms';
+
+  Color _color(Json row) => row['phase'] != 'finished'
+      ? context.c.muted
+      : row['ok']
+      ? context.c.mint
+      : context.c.rose;
+
+  Widget _row(Json row) => InkWell(
+    onTap: () => setState(() => selected = row['requestId']),
+    child: Container(
+      color: row['requestId'] == selected ? context.c.raised : null,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 70,
+            child: Text(
+              _result(row),
+              overflow: TextOverflow.ellipsis,
+              style: context.mono.copyWith(color: _color(row)),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              '${serviceNames[row['service']] ?? row['service']} · ${row['action']}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Text(row['player'], style: context.small),
+          SizedBox(
+            width: 82,
+            child: Text(
+              _time(row),
+              textAlign: TextAlign.right,
+              style: context.mono,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _detail(Json row) {
+    const request = [
+      'requestId',
+      'service',
+      'action',
+      'player',
+      'environment',
+      'build',
+      'buildVersion',
+      'startedAt',
+      'sentBytes',
+    ];
+    const response = ['code', 'source', 'reason', 'state', 'receivedBytes'];
+    Widget line(String key, Object value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 108,
+            child: Text(
+              // Counters of one service keep the name Core gave them.
+              request.contains(key) ||
+                      response.contains(key) ||
+                      key == 'durationUs'
+                  ? context.t('field.$key')
+                  : key,
+              style: context.small,
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              '$value',
+              style: context.mono.copyWith(color: context.c.text),
+            ),
+          ),
+        ],
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(context.t('request'), style: context.heading),
+        const SizedBox(height: 6),
+        for (final key in request)
+          if (row[key] != null)
+            line(
+              key,
+              key == 'service'
+                  ? serviceNames[row[key]] ?? row[key]
+                  : key == 'startedAt'
+                  ? '${DateTime.parse(row[key]).toLocal()}'
+                  : row[key],
+            ),
+        const SizedBox(height: 14),
+        Text(context.t('response'), style: context.heading),
+        const SizedBox(height: 6),
+        if (row['phase'] != 'finished')
+          Text(context.t('pending'), style: context.small)
+        else ...[
+          for (final key in response)
+            if (row[key] != null) line(key, row[key]),
+          line('durationUs', _time(row)),
+          for (final field in row.entries)
+            if (!request.contains(field.key) &&
+                !response.contains(field.key) &&
+                !const [
+                  'event',
+                  'phase',
+                  'ok',
+                  'operation',
+                  'durationUs',
+                ].contains(field.key) &&
+                field.value != null)
+              line(field.key, field.value),
+        ],
+        const SizedBox(height: 14),
+        Text(context.t('noBodies'), style: context.small),
+      ],
+    );
+  }
+
+  Widget _requests() {
+    final all = [
+      for (final row in studio.requests.values)
+        if (studio.service == null || row['service'] == studio.service) row,
+    ];
+    final rows = [
+      for (final row in all.reversed)
+        if ((player == null || row['player'] == player) &&
+            (ok == null || row['ok'] == ok))
+          row,
+    ];
+    final detail = all.where((r) => r['requestId'] == selected).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 24,
+          runSpacing: 8,
+          children: [
+            filter<String>(player, context.t('allPlayers'), {
+              for (final row in all)
+                row['player'] as String: row['player'] as String,
+            }, (v) => player = v),
+            filter<bool>(ok, context.t('allResults'), {
+              true: context.t('succeeded'),
+              false: context.t('failed'),
+            }, (v) => ok = v),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: rows.isEmpty
+                      ? Center(
+                          child: Text(
+                            context.t(
+                              all.isEmpty ? 'servicesEmpty' : 'nothingFound',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: context.small,
+                          ),
+                        )
+                      : ListView.builder(
+                          itemExtent: 36,
+                          itemCount: rows.length,
+                          itemBuilder: (context, i) => _row(rows[i]),
+                        ),
+                ),
+              ),
+              if (detail != null) ...[
+                const SizedBox(width: 14),
+                Expanded(flex: 4, child: Card(child: _detail(detail))),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = studio.services;
+    final open = rows.where((r) => r['service'] == studio.service).firstOrNull;
+    return PageFrame(
+      title: context.t('services'),
+      actions: _actions(),
+      child: studio.project == null
+          ? Center(child: Text(context.t('noProject'), style: context.small))
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 190,
+                    child: Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ListView(
+                        children: [
+                          _item(null),
+                          const Divider(),
+                          for (final row in rows)
+                            _item(row['service'], declared: row['declared']),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!studio.local && open == null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              context.t('developmentAbout'),
+                              style: context.small,
+                            ),
+                          ),
+                        if (open != null) ...[
+                          Expanded(child: Card(child: _holds(open))),
+                          const SizedBox(height: 14),
+                        ],
+                        if (open == null || open['declared'] == true)
+                          Expanded(child: _requests()),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
     );
   }

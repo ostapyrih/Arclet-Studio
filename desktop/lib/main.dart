@@ -693,7 +693,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   const SizedBox(width: 14),
                   Text(
                     [
-                      if (!studio.manager) 'Local',
+                      if (!studio.manager) studio.environment,
                       if (studio.project?['sdk'] != null)
                         'SDK ${studio.project!['sdk']}',
                       if (studio.coreVersion.isNotEmpty)

@@ -31,6 +31,8 @@ def outside(params, core):
 # instead of READ or WRITE tells which calls a person confirms in the window first.
 ALWAYS = lambda params, core: True
 POLICY = {
+    "environment.set": lambda params, core: params.get("name") != "Local",
+    "services.read": READ,
     "core.info": READ, "core.state": READ, "tools.check": READ,
     "project.files": READ, "project.validate": READ, "project.build": READ, "project.bundle": READ,
     "project.add": outside, "file.read": READ, "file.write": WRITE,
@@ -52,7 +54,7 @@ POLICY = {
     "profile.start": READ, "profile.read": READ, "profile.pause": READ, "profile.resume": READ,
     "profile.stop": READ, "profile.compare": READ,
     "sdk.catalog": READ, "sdk.install": WRITE, "sdk.select": WRITE, "sdk.remove": ALWAYS, "sdk.docs": READ,
-    "account.state": READ, "release.status": READ,
+    "account.state": READ, "release.status": READ, "release.fetch": READ,
     "release.create": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
     "release.rebuild": ALWAYS, "release.submit": ALWAYS,
     "listing.read": READ, "listing.write": WRITE, "listing.image": outside, "listing.capture": WRITE,
@@ -61,7 +63,6 @@ PRIVATE = {
     "project.open": "the agent works in the project chosen for it",
     "project.create": "the agent works in the project chosen for it",
     "project.sync": "changes the project on the server",
-    "environment.set": "Development reaches the network with the person's account",
     "account.projects": "the agent works in the project chosen for it",
     "account.login": "signing in belongs to the person",
     "account.cancel": "signing in belongs to the person",

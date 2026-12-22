@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import assets, components, devices, files, hints, listing, picture, play, projects, platform_io, scenes, tools
+from . import assets, components, devices, files, hints, listing, picture, play, projects, platform_io, scenes, services, tools
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
@@ -582,9 +582,10 @@ class Core:
             self.emulated(device)
         else:
             raise ValueError("Unknown target")
-        package = root / "build" / (project.id + ".arc")
+        package = root / "build" / (project.id + (".development.arc" if development else ".arc"))
         if not package.is_file():
-            raise ValueError("Run project.build first")
+            raise ValueError("Run release.fetch first: Development takes the build of the server" if development
+                             else "Run project.build first")
         return self.start("session.start", target=target, device=device, port=port, package=str(package),
                           development=project.id if development else None, service=service, version=sdk.metadata(root).get("version"))
 
@@ -760,6 +761,7 @@ class Core:
             "release.sync": self.sync_listing,
             "release.upload": lambda: self.account.request(self.project(), "upload"),
             "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
+            "release.fetch": lambda: self.account.request(self.project(), "fetch"),
             "release.submit": lambda: self.account.request(self.project(), "submit"),
             "listing.read": lambda: listing.read(self.project()), "listing.write": self.write_listing,
             "listing.image": self.listing_image, "listing.capture": self.capture,
@@ -786,6 +788,7 @@ class Core:
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
             "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,
             "inspector.export": self.inspector.export,
+            "services.read": lambda service=None: services.read(self, service),
             "achievements.list": lambda: self.achievement_state("list"),
             "achievements.connection": lambda online: self.achievement_state("connection", online),
             "achievements.sync": lambda: self.achievement_state("sync"),

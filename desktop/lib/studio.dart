@@ -170,6 +170,22 @@ class Studio extends ChangeNotifier {
   /// Counts what may have changed the pictures of the game.
   int artRevision = 0;
   late SceneEditor editor = SceneEditor(this);
+
+  /// Local keeps the services on this computer; Development uses the game's
+  /// test services on Arclet Network, from a console by USB.
+  String environment = 'Local';
+  bool get local => environment == 'Local';
+
+  /// The services of the game, the one whose page is open and what it holds.
+  List<Json> services = const [];
+  String? service;
+  Json? contents;
+  String? contentsError;
+  int _serving = 0;
+
+  /// The service a Development run reaches, when the game uses both.
+  String cloudService = 'database';
+  Completer<Json>? _fetching;
   List<int> players = const [1];
   int player = 1;
   bool paired = false;
@@ -399,6 +415,11 @@ class Studio extends ChangeNotifier {
   void _state(Json state) {
     players = List<int>.from(state['players']);
     player = state['player'] ?? 1;
+    if (environment != state['environment']) {
+      environment = state['environment'];
+      requests.clear();
+      contents = null;
+    }
     notifyListeners();
   }
 
@@ -930,6 +951,10 @@ class Studio extends ChangeNotifier {
     }
     await core!.call('project.validate');
     final place = target;
+    if (!local) {
+      problems = const [];
+      return _development(place);
+    }
     note(
       t('logBuilding', [place.isEmpty ? prefs.display : t('consoleBuild')]),
       'compiling',
@@ -965,6 +990,28 @@ class Studio extends ChangeNotifier {
     final int id = result['operation'];
     if (_ended.remove(id) == null) operation = id;
   });
+
+  /// Runs the version on the server, byte for byte, with its test services.
+  Future<void> _development(String place) async {
+    if (!place.startsWith('usb:')) throw StateError(t('developmentUsb'));
+    note(t('logFetching'), 'preparing');
+    final waiting = _fetching = Completer<Json>();
+    try {
+      await core!.call('release.fetch');
+      final answer = await waiting.future;
+      if (answer['done'] != true) throw StateError('${answer['reason']}');
+      if (answer['changed'] == true) note(t('developmentChanged'));
+    } finally {
+      _fetching = null;
+    }
+    final Json result = await core!.call('session.start', {
+      'target': 'usb',
+      'port': place.substring(4),
+      if (features['services'].length > 1) 'service': cloudService,
+    });
+    final int id = result['operation'];
+    if (_ended.remove(id) == null) operation = id;
+  }
 
   /// The package for a console, from the sources as they are now.
   Future<void> _build() async {
@@ -1215,17 +1262,80 @@ class Studio extends ChangeNotifier {
       _page('listing.image', {'slot': slot, 'source': source});
   Future<bool> capture() => _page('listing.capture', _target);
 
+  // Services
+
+  Future<void> setEnvironment(String name) => _guard(() async {
+    _state(await core!.call('environment.set', {'name': name}));
+    note(t('logEnvironment', [name]), 'ready');
+    await readServices();
+  });
+
+  /// Opens the page of a service; null is the list of every request.
+  Future<void> showService(String? name) {
+    service = name;
+    contents = contentsError = null;
+    notifyListeners();
+    return readServices();
+  }
+
+  /// Reads the services and what the open one holds in Local.
+  Future<void> readServices() async {
+    if (core == null || project == null) return;
+    final request = ++_serving;
+    List<Json> rows = services;
+    Json? held;
+    String? problem;
+    try {
+      final Json all = await core!.call('services.read');
+      rows = List<Json>.from(all['services']);
+      final open = rows.where((r) => r['service'] == service).firstOrNull;
+      if (local && open?['declared'] == true) {
+        held = await core!.call('services.read', {'service': service});
+      }
+    } catch (e) {
+      problem = errorText(e);
+    }
+    if (request != _serving || closed) return;
+    services = rows;
+    contents = held;
+    contentsError = problem;
+    notifyListeners();
+  }
+
+  Timer? _served;
+
+  /// The game asked a service: what it holds may be different now.
+  void _touched(Json e) {
+    if (e['phase'] != 'finished' || e['service'] != service) return;
+    _served ??= Timer(const Duration(milliseconds: 300), () {
+      _served = null;
+      readServices();
+    });
+  }
+
+  /// Local achievements: takes the player off or on the network.
+  Future<void> connect(bool online) async {
+    try {
+      await core!.call('achievements.connection', {'online': online});
+      await readServices();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
   // Test players and data
 
   Future<void> addPlayer() =>
       _guard(() async => _state(await core!.call('player.add')));
-  Future<void> selectPlayer(int number) => _guard(
-    () async => _state(await core!.call('player.select', {'player': number})),
-  );
+  Future<void> selectPlayer(int number) => _guard(() async {
+    _state(await core!.call('player.select', {'player': number}));
+    await readServices();
+  });
   Future<void> resetData() => _guard(() async {
     _state(await core!.call('data.reset'));
     requests.clear();
     note(t('logReset'), 'ready');
+    await readServices();
   });
 
   // Events
@@ -1236,6 +1346,7 @@ class Studio extends ChangeNotifier {
     if (kind == 'inspector') {
       requests[e['requestId']] = e;
       if (requests.length > 256) requests.remove(requests.keys.first);
+      _touched(e);
       notifyListeners();
       return;
     }
@@ -1253,7 +1364,9 @@ class Studio extends ChangeNotifier {
     if (kind == 'release') {
       if (e['path'] != path) return;
       final String? action = e['action'];
-      if (action != null) {
+      if (action == 'fetch') {
+        if (_fetching?.isCompleted == false) _fetching!.complete(e);
+      } else if (action != null) {
         sending = null;
         note(
           e['done'] == true
@@ -1317,6 +1430,10 @@ class Studio extends ChangeNotifier {
     if (kind == 'disconnected') {
       agents = const [];
       account = const {};
+      environment = 'Local'; // a new Core starts there
+      if (_fetching?.isCompleted == false) {
+        _fetching!.complete({'reason': t('offline')});
+      }
       sending = null;
       core = null;
       _release();
@@ -1468,6 +1585,7 @@ class Studio extends ChangeNotifier {
     _ticker?.cancel();
     _pulse?.cancel();
     _stale?.cancel();
+    _served?.cancel();
     windows?.release();
     editor.dispose();
     await core?.close();

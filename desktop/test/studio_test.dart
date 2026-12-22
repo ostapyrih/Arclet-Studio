@@ -125,10 +125,7 @@ void main() {
           'pair': true,
           'services': ['database'],
         }
-        ..tools = {
-          'compiler': false,
-          'compilerName': 'g++',
-        }
+        ..tools = {'compiler': false, 'compilerName': 'g++'}
         ..catalog = [
           {
             'version': '0.2.0',
@@ -230,7 +227,73 @@ void main() {
     expect(find.text('Cloud Database · get'), findsNothing);
     await tester.tap(find.text('Cloud Files · get'));
     await tester.pumpAndSettle();
-    expect(find.text('requestId'), findsOneWidget);
+    expect(find.text('Request'), findsOneWidget);
+    expect(find.text('Response'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('services show their data in Local and none in Development', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game'}
+      ..features = {
+        'services': ['database', 'storage'],
+      }
+      ..services = [
+        for (final name in const ['database', 'storage', 'runtime'])
+          {
+            'service': name,
+            'declared': name != 'runtime',
+            'environments': ['Local', if (name != 'runtime') 'Development'],
+          },
+      ];
+    studio.prefs.page = 'services';
+    studio.event(request(1, 'storage', 200));
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.tap(find.text('Cloud Database'));
+    await tester.pump();
+    expect(find.text('Cloud Files · get'), findsNothing);
+    studio.contents = {
+      'service': 'database',
+      'file': 'studio/database.json',
+      'collections': [
+        {
+          'name': 'bag',
+          'scope': 'private',
+          'count': 1,
+          'allowed': ['read'],
+          'items': [
+            {
+              'key': 'wallet',
+              'player': 1,
+              'schema': 1,
+              'revision': 3,
+              'bytes': 12,
+              'document': '{"coins": 5}',
+            },
+          ],
+        },
+      ],
+    };
+    studio.prefs.change(() {});
+    await tester.pumpAndSettle();
+    expect(find.text('{"coins": 5}'), findsOneWidget);
+    expect(find.textContaining('Players may: read'), findsOneWidget);
+    expect(find.text('Reset data'), findsOneWidget);
+    await tester.tap(find.text('Server Runtime'));
+    await tester.pump();
+    expect(find.text('The game does not use this service.'), findsOneWidget);
+    await tester.tap(find.text('Cloud Database'));
+    studio.environment = 'Development';
+    studio.prefs.change(() {});
+    await tester.pumpAndSettle();
+    expect(find.text('Reset data'), findsNothing);
+    expect(find.text('+ Player'), findsNothing);
+    expect(find.text('The run uses'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
