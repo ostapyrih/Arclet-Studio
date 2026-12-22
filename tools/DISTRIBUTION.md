@@ -53,7 +53,7 @@ The verifier needs a public key provisioned independently of the download.
 ```sh
 python tools/distribution.py stage dist/core-release studio
 python tools/distribution.py sign dist/core-release "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.5
+python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.6
 python tools/distribution.py stage dist/desktop-release desktop
 python tools/distribution.py sign dist/desktop-release "$SIGNING_KEY_FILE"
 python tools/distribution.py verify dist/desktop-release desktop "$TRUSTED_PUBLIC_KEY_FILE" 0.1.0
