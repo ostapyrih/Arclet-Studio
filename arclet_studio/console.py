@@ -87,7 +87,7 @@ class Panel:
         if "QMP" not in json.loads(self.monitor.readline()):
             raise ValueError("No display monitor from the emulator")
         self.command("qmp_capabilities")
-        threads = [threading.Thread(target=self.screen, args=(line,))]
+        threads = [threading.Thread(target=self.screen), threading.Thread(target=self.keys, args=(line,))]
         if "pcm" in links:
             links["pcm"].settimeout(.5)
             threads.append(threading.Thread(target=self.listen, args=(links["pcm"],)))
@@ -132,9 +132,9 @@ class Panel:
                 data = data[:-1]
         return data
 
-    def screen(self, line):
+    def screen(self):
         size = self.kind.width * self.kind.height * 2
-        last, held = None, {}
+        last = None
         due = time.monotonic()
         try:
             while not self.ended.is_set():
@@ -145,13 +145,21 @@ class Panel:
                 if len(picture) == size and (picture != last or sound):
                     self.media.publish(picture, sound)
                     last = picture
-                self.press(line, held)
                 # The console stands still while its screen is copied: leave it most of the time.
                 due = max(due + FRAME, time.monotonic() + min(3 * cost, .2))
                 self.ended.wait(due - time.monotonic())
         except (OSError, ValueError) as exc:
             if not self.ended.is_set():
                 self.failure = str(exc) or type(exc).__name__
+
+    def keys(self, line):
+        # Apart from the screen: a slow copy would let go of a held button, and the game would see two presses.
+        held = {}
+        while not self.ended.wait(.01):
+            try:
+                self.press(line, held)
+            except OSError:
+                return  # the emulator has gone; its session says so
 
     def press(self, line, held):
         """The firmware holds a key for 150 ms, so a held button is sent again before that."""
