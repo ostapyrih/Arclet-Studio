@@ -103,7 +103,7 @@ def scene_sdk():
         if not (sdk.home() / "sdks" / pin).exists():
             sdk.install(pin, source=Path(source))
         return pin
-    ready = [r["version"] for r in projects.catalog() if r["compatible"] and r["scenes"] and
+    ready = [r["version"] for r in projects.catalog() if r["compatible"] and
              (r["installed"] or r["published"])]
     pin = ready[0]
     if not next(r for r in projects.catalog() if r["version"] == pin)["installed"]:

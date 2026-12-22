@@ -23,12 +23,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: a1bf028edf13220ef0020128be2661b95881e724
+          ref: 1f096b7e6fbba5dfa8d0ff3c700dc08f81d3efbd
           path: sdk-source
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 019a3f955dff2c6a0034d3e4ec2d8547c5aef0b0
+          ref: 08210eeeea514dfabae983bcd8796357a4d20ffa
           path: cli-source
       - uses: actions/setup-python@v5
         with:
