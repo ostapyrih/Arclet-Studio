@@ -78,10 +78,30 @@ class FilesTest(unittest.TestCase):
         self.rpc["project.add"]("script", "scripts", "unused")
         self.assertIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
         gone = remove("scripts/unused.cpp")
-        self.assertTrue(Path(gone["trash"]).is_file())
         self.assertNotIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
-        remove("common.h")
+        restore = self.rpc["file.restore"]
+        self.assertEqual(restore(gone["trash"]), dict(path="scripts/unused.cpp"))
+        self.assertIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
+        for bad in (gone["trash"], "..", "", "../x"):
+            with self.assertRaises(ValueError):
+                restore(bad)
+        gone = remove("common.h")
         self.assertNotIn("common.h", self.paths())
+        (root / "common.h").write_text("mine")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            restore(gone["trash"])
+        self.assertEqual((root / "common.h").read_text(), "mine")
+
+    def test_search(self):
+        root = self.make("platformer")
+        (root / "notes.txt").write_text("one\n  Find ME here\n")
+        (root / "bad.txt").write_bytes(b"\xff find me")
+        found = self.rpc["project.search"]("find me")
+        self.assertEqual(found, dict(lines=[dict(path="notes.txt", line=2, text="Find ME here")], more=False))
+        self.assertTrue(self.rpc["project.search"]("type")["lines"])
+        for bad in ("", " x ", "a\nb", None):
+            with self.assertRaises(ValueError):
+                self.rpc["project.search"](bad)
 
     def test_templates(self):
         for template in projects.TEMPLATES:

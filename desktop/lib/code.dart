@@ -243,6 +243,7 @@ class CodeEditorState extends State<CodeEditor> {
     _handled = studio.jump;
     final line = studio.jumpLine;
     if (line == null) return;
+    studio.jumpLine = null; // the next file opens as usual
     final lines = text.text.split('\n');
     var at = 0;
     for (var i = 0; i < math.min(line - 1, lines.length - 1); i++) {

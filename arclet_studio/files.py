@@ -281,6 +281,8 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
     return path(made)
 
 
+TEXT = 256 << 10  # what the editor opens
+NOTE = ".arclet-deleted.json"
 FIXED = ("game.json", "studio.json", "assets.json")
 
 
@@ -400,6 +402,7 @@ def remove(root, path, trash):
     """Take a file or folder out of the game. It goes to `trash`; what the game still uses stays."""
     file = existing(root, path)
     names = set(inside(file, path))
+    scripts = {}
     with Change(root) as change:
         for name, data in list(change.documents()):
             if name in names:
@@ -411,11 +414,55 @@ def remove(root, path, trash):
                 raise ValueError(f"{path}: the game uses it as the asset {entry['name']}. Remove the asset from the game first")
             check(not used, path, f"used in {name}{used[0] if used else ''}")
             if name == "studio.json" and isinstance(data.get("runtime"), dict) and names & (data["runtime"].get("scripts") or {}).keys():
+                scripts = {k: v for k, v in data["runtime"]["scripts"].items() if k in names}
                 data["runtime"]["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k not in names}
                 change.write(name, data)
         change.move(file, trash / file.name)
         change.finish()
-    return dict(path=path, trash=str(trash / file.name))
+        atomic(trash / NOTE, encode(dict(project=str(root.resolve()), path=path, scripts=scripts)))
+    return dict(path=path, trash=trash.name)
+
+
+def restore(root, name):
+    """Put back what `remove` took, at its old place."""
+    check(isinstance(name, str) and name and Path(name).name == name, "trash", "no such deleted file")
+    folder = trash() / name
+    check((folder / NOTE).is_file(), "trash", "no such deleted file")
+    note = json.loads((folder / NOTE).read_bytes())
+    path = note["path"]
+    check(note["project"] == str(root.resolve()), "trash", "it was deleted from another project")
+    parent, _, last = path.rpartition("/")
+    target = place(root, parent) / last if (root / parent).is_dir() else source(root, path)
+    check(not target.exists(), path, "already exists")
+    with Change(root) as change:
+        change.move(folder / last, target)
+        for file, data in list(change.documents()):
+            if file == "studio.json" and note["scripts"] and isinstance(data.get("runtime"), dict):
+                data["runtime"]["scripts"] = {**(data["runtime"].get("scripts") or {}), **note["scripts"]}
+                change.write(file, data)
+        change.finish()
+    shutil.rmtree(folder)
+    return dict(path=path)
+
+
+def search(root, text, limit=200):
+    """Lines of the project's text files with `text`; the case of letters does not matter."""
+    check(isinstance(text, str) and 1 < len(text.strip()) <= 200 and "\n" not in text, "text", "expected 2 to 200 characters")
+    wanted, found = text.casefold(), []
+    for row in tree(root)["entries"]:
+        file = root / row["path"]
+        if row["kind"] in ("folder", "image") or not file.is_file() or file.is_symlink() or file.stat().st_size > TEXT:
+            continue
+        try:
+            lines = file.read_bytes().decode().splitlines()
+        except UnicodeDecodeError:
+            continue
+        for number, line in enumerate(lines, 1):
+            if wanted in line.casefold():
+                if len(found) == limit:
+                    return dict(lines=found, more=True)
+                found.append(dict(path=row["path"], line=number, text=line.strip()[:200]))
+    return dict(lines=found, more=False)
 
 
 def layout(files, ident, root=None):

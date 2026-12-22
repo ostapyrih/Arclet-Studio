@@ -276,6 +276,12 @@ class Core:
         name = f"{time.strftime('%Y%m%d-%H%M%S')}-{self.project().name}-{secrets.token_hex(2)}"
         return self.change_file(files.remove, path, files.trash() / name)
 
+    def restore_file(self, trash):
+        return self.change_file(files.restore, trash)
+
+    def search_files(self, text):
+        return files.search(self.project(), text)
+
     def write_file(self, path, text=None, data=None):
         root = self.project()
         self.settled()
@@ -899,6 +905,7 @@ class Core:
             "project.files": lambda: files.tree(self.project()),
             "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,
             "file.move": self.move_file, "file.remove": self.remove_file,
+            "file.restore": self.restore_file, "project.search": self.search_files,
             "sdk.docs": lambda name=None: files.docs(self.project(), name),
             "agents.guide": lambda: files.guide(self.project()),
             "agent.listen": self.agents.listen, "agent.answer": self.agents.answer, "agent.connect": self.agents.connect,

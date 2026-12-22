@@ -44,6 +44,8 @@ interleave with replies. Correlate by operation number, independent of request I
 | `sdk.docs` | The guides of the SDK the game uses; with `name`, the `text` of one. |
 | `file.move` | Renames or moves the file or folder `path` to `to`. Scenes, `studio.json`, `assets.json` and the Store page follow. An error changes nothing. |
 | `file.remove` | Takes `path` out of the game and returns its place in `trash`. What scenes or assets use is refused. |
+| `file.restore` | Puts back what `file.remove` took; `trash` is the value it returned. |
+| `project.search` | Finds `text` in the project's text files: up to 200 `lines` with `path`, `line` and `text`; `more` when there are others. |
 | `agents.guide` | Adds `AGENTS.md` and `CLAUDE.md` with rules for agents to the game and returns the names `created`. Existing files stay as they are. |
 | `agent.listen`, `agent.answer`, `agent.connect` | For the window of an open project, see [Agents](#agents-mcp). |
 | `sdk.catalog` | Installed and published SDKs, newest first, with `installed`, `published` and `compatible` flags and the installed size in `bytes`. With `projects`, a list of game folders, each row names those pinned to it. No network access. |

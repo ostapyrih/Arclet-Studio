@@ -98,7 +98,7 @@ class Cache:
         except OSError:
             return False
 
-    def compile(self, command):
+    def compile(self, command, env=None):
         """Runs or replaces one `compiler ... -c source -o object`. Returns the exit code and the messages."""
         source, target = (command[command.index(flag) + 1] for flag in ("-c", "-o"))
         arguments = [self._short(a) for a in command[1:] if a != target]
@@ -120,7 +120,7 @@ class Cache:
                     os.utime(used)
                 return 0, self._long(row["output"])
         listing = target + ".d"
-        done = subprocess.run([*command, "-MMD", "-MF", listing, "-MT", "x"], stdin=subprocess.DEVNULL,
+        done = subprocess.run([*command, "-MMD", "-MF", listing, "-MT", "x"], stdin=subprocess.DEVNULL, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
         if done.returncode == 0:
             # Without a place to keep it, a build is only slower.

@@ -16,6 +16,8 @@ void main() {
       'project.add',
       'file.move',
       'file.remove',
+      'file.restore',
+      'project.search',
       'scene.layout',
       'editor.preview',
       'editor.open',

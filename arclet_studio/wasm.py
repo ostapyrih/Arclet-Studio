@@ -4,11 +4,12 @@ import os
 from pathlib import Path
 from queue import Queue, Empty
 import subprocess
+import sys
 from threading import Thread
 
 import arclet_sdk as sdk
 
-from . import tools
+from . import object_cache, objects, tools
 
 
 class Trap(ValueError):
@@ -29,9 +30,13 @@ class Engine:
         wasm = Path(params.get("clients", [params])[0]["media"]).with_name("server.wasm")
         made, target = wasm.with_suffix(".o"), "wasm32-freestanding" if zig else "wasm32"
         env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(wasm.parent), ZIG_LOCAL_CACHE_DIR=str(wasm.parent))
-        subprocess.run([*([zig, "c++"] if zig else ["clang++"]), "--target=" + target, "-c", "-std=c++20", "-ffreestanding", "-mbulk-memory", "-Oz",
-                        "-fno-exceptions", "-fno-rtti", "-I" + str(sdk.Project.open(root).sdk / "sdk/include"),
-                        source, "-o", made], check=True, stdout=subprocess.DEVNULL, env=env)
+        code, output = objects.Cache(object_cache(), wasm.parent).compile(
+            [*([zig, "c++"] if zig else ["clang++"]), "--target=" + target, "-std=c++20", "-ffreestanding", "-mbulk-memory", "-Oz",
+             "-fno-exceptions", "-fno-rtti", "-I" + str(sdk.Project.open(root).sdk / "sdk/include"), "-c", str(source), "-o", str(made)], env)
+        if output:
+            print(output, end="", file=sys.stderr, flush=True)
+        if code:
+            raise subprocess.CalledProcessError(code, "server code")
         subprocess.run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=1048576",
                         "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", made, "-o", wasm],
                        check=True, stdout=subprocess.DEVNULL, env=env)

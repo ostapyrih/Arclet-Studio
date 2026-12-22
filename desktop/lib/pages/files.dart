@@ -119,6 +119,7 @@ class _FilesPageState extends State<FilesPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    _wait?.cancel();
     _search.dispose();
     _keys.dispose();
     super.dispose();
@@ -260,6 +261,63 @@ class _FilesPageState extends State<FilesPage> {
     ];
   }
 
+  Timer? _wait;
+  Json? _found;
+
+  /// Names are filtered at once; the text of files is searched after a pause.
+  void _find() {
+    setState(() => _found = null);
+    _wait?.cancel();
+    final text = _search.text.trim();
+    if (text.length < 2) return;
+    _wait = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final found = await studio.searchText(text);
+        if (mounted && _search.text.trim() == text) {
+          setState(() => _found = found);
+        }
+      } catch (_) {
+        // The project is being closed or changed; the names stay.
+      }
+    });
+  }
+
+  Widget _line(Json row) => InkWell(
+    borderRadius: BorderRadius.circular(6),
+    onTap: () => studio.openAt(row['path'], row['line']),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${row['path']}:${row['line']}', style: context.small),
+          Text(
+            row['text'],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.mono,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _results(List<Json> rows, List lines) => ListView(
+    children: [
+      for (final row in rows) SizedBox(height: 30, child: _place(row, true)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+        child: Text(context.t('inFiles'), style: context.small),
+      ),
+      for (final Json row in lines) _line(row),
+      if (_found!['more'])
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text(context.t('moreLines'), style: context.small),
+        ),
+    ],
+  );
+
   Widget _tree() {
     final c = context.c;
     final searching = _search.text.trim().isNotEmpty || _kind != 'all';
@@ -272,7 +330,7 @@ class _FilesPageState extends State<FilesPage> {
             Expanded(
               child: TextField(
                 controller: _search,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => _find(),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: context.t('searchFiles'),
@@ -307,7 +365,9 @@ class _FilesPageState extends State<FilesPage> {
             ),
           ),
         Expanded(
-          child: rows.isEmpty
+          child: _kind == 'all' && (_found?['lines'].isNotEmpty ?? false)
+              ? _results(rows, _found!['lines'])
+              : rows.isEmpty
               ? Center(
                   child: Text(
                     context.t(studio.files == null ? 'loading' : 'noFiles'),
@@ -639,6 +699,12 @@ class _FilesPageState extends State<FilesPage> {
             overflow: TextOverflow.ellipsis,
             style: context.small.copyWith(color: context.c.rose),
           ),
+        ),
+      if (studio.removed.isNotEmpty)
+        IconButton(
+          tooltip: context.t('restoreEntry', [studio.removed.last.path]),
+          onPressed: studio.canAdd ? studio.restoreEntry : null,
+          icon: Icon(Icons.undo, size: 20, color: context.c.muted),
         ),
       IconButton(
         tooltip: context.t('refresh'),

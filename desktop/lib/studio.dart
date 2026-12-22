@@ -715,10 +715,28 @@ class Studio extends ChangeNotifier {
         }
       });
 
-  Future<bool> removeEntry(String path) => _entryChange(
-    () => core!.call('file.remove', {'path': path}),
-    () => note(t('deletedNote', [path]), 'info'),
-  );
+  Future<bool> removeEntry(String path) => _entryChange(() async {
+    final Json gone = await core!.call('file.remove', {'path': path});
+    removed.add((path: path, trash: gone['trash']));
+  }, () => note(t('deletedNote', [path]), 'ready'));
+
+  /// What was deleted while the project is open, the latest last.
+  final removed = <({String path, String trash})>[];
+
+  Future<void> restoreEntry() async {
+    if (removed.isEmpty) return;
+    final last = removed.last;
+    await _entryChange(
+      () => core!.call('file.restore', {'trash': last.trash}),
+      () {
+        removed.remove(last);
+        selected = last.path;
+      },
+    );
+  }
+
+  Future<Json> searchText(String text) async =>
+      await core!.call('project.search', {'text': text});
 
   Future<bool> _entryChange(
     Future<dynamic> Function() change,

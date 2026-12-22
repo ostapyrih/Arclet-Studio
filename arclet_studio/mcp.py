@@ -376,6 +376,19 @@ def file_move(s, path, to):
     return s.call("file.move", path=path, to=to)
 
 
+@tool("project.search", ["text"], text=text("Part of a line, 2 to 200 characters"))
+def file_search(s, text):
+    """Find lines in the project's sources, scenes and other text files. Returns path, line and text."""
+    return s.call("project.search", text=text)
+
+
+@tool("file.restore editor.open editor.recover editor.save", ["trash"], trash=text("The trash value file_delete returned"))
+def file_restore(s, trash):
+    """Put a deleted file or folder back."""
+    s.save()
+    return s.call("file.restore", trash=trash)
+
+
 @tool("file.remove editor.open editor.recover editor.save", ["path"], path=text("File or folder in the project"))
 def file_delete(s, path):
     """Delete a file or folder; the person confirms. What scenes or assets still use is refused with the place that uses it."""
