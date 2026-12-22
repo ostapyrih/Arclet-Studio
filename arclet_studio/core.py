@@ -51,8 +51,11 @@ class Job:
                 prepare(editor, folder, selected)
                 params["root"] = str(folder)
                 params["saves"] = self.work.name
-            if self.target == "qemu":
+            params["work"] = self.work.name
+            if self.target in ("qemu", "usb"):
                 for client in params.get("clients", [params]):
+                    if not client.get("device"):
+                        continue  # a console on USB has its own screen
                     kind = devices.HARDWARE[devices.read(client["device"])["hardware"]]
                     size = dict(width=kind.width, height=kind.height)
                     path = self.media
@@ -142,7 +145,7 @@ class Job:
                 raise ValueError("Select a player in this paired session")
         if not self.running:
             raise Busy("Wait for running")
-        if self.target == "host" or self.target == "qemu" and key is None:
+        if self.target == "host" or key is None and (self.target == "qemu" or self.screens):
             if type(buttons) is not int or not 0 <= buttons <= 65535 or key is not None:
                 raise ValueError("Expected a 16-bit buttons mask")
             with self.screens.get(player, self.media).open("r+b", buffering=0) as file:
@@ -600,23 +603,25 @@ class Core:
             policy = sdk.metadata(self.project()).get("sessions") or {}
             if service != "runtime" and (not policy.get("relay") or policy.get("max_players", 0) < 2):
                 raise ValueError("Local matchmaking requires two relay seats")
+        if target != "host" and not development and not home and service is None and self.features(self.project())["runtime"]:
+            service = "runtime"  # a console asks for its server as soon as the game does
         if service == "runtime":
             self.local()
             meta = sdk.metadata(self.project())
             policy = meta.get("sessions") or {}
-            if target != "host":
-                raise ValueError("Runtime requires Local host sessions")
             if (not meta.get("server") or not isinstance(policy, dict) or policy.get("wasm") is not True
                     or type(policy.get("max_players")) is not int or not 1 <= policy["max_players"] <= 32):
                 raise ValueError("Declare server and WASM sessions in game.json first")
-            if players and policy["max_players"] < 2:
+            if (players or pair) and policy["max_players"] < 2:
                 raise ValueError("Runtime requires two seats")
         elif not development and service is not None:
             raise ValueError("Service selection requires Development")
         if development and target not in ("usb", "qemu"):
             raise ValueError("Development needs a virtual console, or Breadboard Mono over USB")
-        if pair is not None and (target != "qemu" or home or type(pair) is not str or pair == device):
-            raise ValueError("Expected a second virtual console")
+        if pair is not None and (target == "host" or home or type(pair) is not str or pair in (device, port)):
+            raise ValueError("Expected a second console")
+        if pair and development and (target != "qemu" or self.plugged(pair)):
+            raise ValueError("Development pairs virtual consoles")
         if home:
             if target != "qemu" or players or service or port or frames:
                 raise ValueError("Only a virtual console starts without a game")
@@ -632,17 +637,10 @@ class Core:
                 path = Path(self.data.name) / str(player) / project.id
                 path.mkdir(parents=True, exist_ok=True)
                 return str(path)
-            options = {}
-            for name in self.services(root):
-                configuration(root, name)
-                options[name] = str(self.database_path(name))
-                options.update(player=self.player, version=sdk.metadata(root).get("version"))
+            options = self.local_services(root, service)
             if declarations(root):
                 options.update(awards=str(self.database_path("achievements")), player=self.player,
                                version=sdk.metadata(root).get("version"))
-            if service == "runtime":
-                options.update(runtime=str(self.database_path("runtime")), player=self.player,
-                               capacity=policy["max_players"], version=meta["version"])
             if players:
                 options.update(clients=[dict(player=p, saves=saves_for(p)) for p in players],
                                version=sdk.metadata(root).get("version"))
@@ -652,19 +650,14 @@ class Core:
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
-            enabled = self.services(root)
             if development:
                 service = self.cloud(root, service)
-            elif enabled:
-                raise ValueError("Choose Development for USB Cloud Data")
             if device is not None or not self.plugged(port):
                 raise ValueError("Choose a detected USB port")
         elif target == "qemu":
             if port is not None:
                 raise ValueError("Choose a virtual console or a USB port, not both")
             self.emulated(device)
-            if pair:
-                self.emulated(pair)
             if development:
                 service = self.cloud(root, service)
         else:
@@ -673,9 +666,33 @@ class Core:
         if not package.is_file():
             raise ValueError("Run release.fetch first: Development takes the build of the server" if development
                              else "Run project.build first")
-        clients = dict(clients=[dict(player=n, device=d) for n, d in enumerate((device, pair), 1)]) if pair else {}
-        return self.start("session.start", target=target, device=device, port=port, package=str(package), **clients,
-                          development=project.id if development else None, service=service, version=sdk.metadata(root).get("version"))
+        clients = {}
+        if pair:
+            wired = self.plugged(pair)
+            if not wired:
+                self.emulated(pair)
+            clients = dict(clients=[dict(player=1, target=target, device=device, port=port),
+                                    dict(player=2, target="usb" if wired else "qemu", device=None if wired else pair,
+                                         port=pair if wired else None)])
+        options = {} if development else self.local_services(root, service)
+        if not development:
+            # Without services the console runs the game alone, on any version of the system.
+            options.update(local=bool(options or pair and (sdk.metadata(root).get("sessions") or {}).get("relay")), player=self.player)
+        return self.start("session.start", **dict(options, target=target, device=device, port=port, package=str(package), **clients,
+                          development=project.id if development else None, service=service if development else None,
+                          version=sdk.metadata(root).get("version")))
+
+    def local_services(self, root, service):
+        """What a Local run answers with: the data of this project's test players, and its server code."""
+        meta, options = sdk.metadata(root), {}
+        for name in self.services(root):
+            configuration(root, name)
+            options[name] = str(self.database_path(name))
+        if service == "runtime":
+            options.update(runtime=str(self.database_path("runtime")), capacity=meta["sessions"]["max_players"])
+        if options:
+            options.update(player=self.player, version=meta.get("version"))
+        return options
 
     def cloud(self, root, service):
         """The service a Development run proves its access to. A game with matches alone has none."""

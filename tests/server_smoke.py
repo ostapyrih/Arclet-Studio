@@ -32,7 +32,7 @@ def without_calls():
         root, folder, events = project(work), Path(work), []
         (root / "server/server.cpp").write_text("#include <arclet/server.h>\nint arc_event(int, int, int) { return 0; }\n")
         runtime = Runtime(stack, lambda name, **data: events.append((name, data)), dict(
-            root=str(root), media=str(folder / "media"), capacity=2, version="1.0.0", player=1,
+            root=str(root), work=str(folder), capacity=2, version="1.0.0", player=1,
             **{name: str(folder / name) for name in ("runtime", "database", "storage")}))
         runtime.service_used(1)
         for nonce in (b"attempt01", b"attempt02"):
@@ -48,7 +48,7 @@ def without_calls():
 def main():
     with tempfile.TemporaryDirectory() as work:
         root, folder = project(work), Path(work)
-        params = dict(root=str(root), media=str(folder / "media"), capacity=2, version="1.0.0", player=1,
+        params = dict(root=str(root), work=str(folder), capacity=2, version="1.0.0", player=1,
                       **{name: str(folder / name) for name in ("runtime", "database", "storage")})
 
         def database(sql):

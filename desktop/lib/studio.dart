@@ -200,13 +200,20 @@ class Studio extends ChangeNotifier {
   int player = 1;
   bool paired = false;
 
-  /// The second virtual console of a run, or null for one console.
+  /// The second console of a run, named as [target] is, or null for one console.
   String? pair;
-  List<Json> get partners => [
-    if (target.startsWith('device:'))
-      for (final d in consoles)
-        if ('device:${d['id']}' != target) d,
-  ];
+
+  /// Every console that can join the chosen one, with its name. The test players of
+  /// Development play on virtual consoles only.
+  Map<String, String> get partners => {
+    if (target.isNotEmpty && (local || target.startsWith('device:'))) ...{
+      for (final d in consoles) 'device:${d['id']}': '${d['name']}',
+      if (local)
+        for (final p in ports)
+          if (p['name'] != null)
+            'usb:${p['port']}': '${p['name']} · ${p['port']}',
+    },
+  }..remove(target);
 
   List<Screen> screens = const [];
   int focused = 0;
@@ -1222,7 +1229,12 @@ class Studio extends ChangeNotifier {
     changes = const [];
     outdated = false;
     if (place.isNotEmpty) {
-      if (place.startsWith('device:')) await _need('emulator');
+      if ([
+        place,
+        if (partners.containsKey(pair)) pair!,
+      ].any((p) => p.startsWith('device:'))) {
+        await _need('emulator');
+      }
       await _need('device');
       if (features['runtime'] == true) await _need('server');
       await _build();
@@ -1318,7 +1330,10 @@ class Studio extends ChangeNotifier {
     if (paired) 'players': players.take(2).toList(),
   };
 
-  Json _partner() => {if (partners.any((d) => d['id'] == pair)) 'pair': pair};
+  Json _partner() => {
+    if (partners.containsKey(pair))
+      'pair': pair!.substring(pair!.indexOf(':') + 1),
+  };
 
   /// Builds the game again with what was saved, and runs it from the start.
   Future<void> restart() async {
@@ -1864,17 +1879,35 @@ class Studio extends ChangeNotifier {
     }
   }
 
-  void _run(Json e) {
-    if (e['media'] == null && e['clients'] == null) {
-      note(t('logRemote'), 'running');
-      return;
+  String _named(String? device, String? port) {
+    for (final d in consoles) {
+      if (device != null && d['id'] == device) return d['name'];
     }
+    for (final p in ports) {
+      if (port != null && p['port'] == port && p['name'] != null) {
+        return p['name'];
+      }
+    }
+    return device ?? port ?? '';
+  }
+
+  void _run(Json e) {
+    final List all = e['clients'] ?? [e];
+    // A console on USB has its own screen.
+    final clients = all.where((c) => c['media'] != null);
+    if (all.any((c) => c['port'] != null) || clients.isEmpty) {
+      note(t('logRemote'), 'running');
+    }
+    if (e['clients'] != null && !simulated) {
+      note(
+        [
+          for (final c in all)
+            '${t('player', [c['player']])}: ${_named(c['device'], c['port'])}',
+        ].join(', '),
+      );
+    }
+    if (clients.isEmpty) return;
     try {
-      final List clients =
-          e['clients'] ??
-          [
-            {'player': e['player'], 'media': e['media']},
-          ];
       final opened = <Screen>[];
       screens = opened;
       for (final client in clients) {

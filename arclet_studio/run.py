@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 
@@ -98,6 +99,17 @@ class QemuConsole:
 
     def write(self, data):
         self.link.sendall(data)
+
+
+class Line:
+    """The console's UART. The game's session, held buttons and Local services all write to it."""
+    def __init__(self, conn):
+        self.conn, self.lock, self.readline = conn, threading.Lock(), conn.readline
+        self.port = getattr(conn, "port", None)
+
+    def write(self, data):
+        with self.lock:
+            self.conn.write(data)
 
 
 @contextmanager
@@ -343,23 +355,23 @@ def send(conn, proc, package, on_log=None, progress=None):
             progress(offset, len(package))
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None, said=()):
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None, said=(), local=False):
     """`said` is what the console wrote before `ready`, when the caller has read that already."""
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
-    supported = capability in said
+    said = set(said)
 
     def greeting(line):
-        nonlocal supported
-        if line == capability:
-            supported = True
+        said.add(line)
         if on_log:
             on_log(line)
 
     ready = (ready or studio_reply(conn, proc, 90 if proc else 30, greeting)).split()
-    if development and (installed or not supported):
+    if development and (installed or capability not in said):
         raise DevelopmentError("Development needs a newer Arclet OS on this console. Update it, or reset the virtual console")
     if len(ready) != 2 or ready[0] != b"ready":
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
+    if local and "[dev] local-v1" not in said:
+        raise DevelopmentError("Local services need Arclet OS 0.2.26 or newer on this console. Update it in Settings, or reset the virtual console")
     if expected_board and ready[1] != expected_board.encode():
         raise ValueError(f"Expected {expected_board} firmware, got {ready[1].decode(errors='replace')}.")
     if not proc:
@@ -370,7 +382,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
     elif installed:
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
-        conn.write(prefix + b"T%d%s\n" % (len(package), signer(package)))
+        conn.write(prefix + b"%s%d%s\n" % (b"K" if local else b"T", len(package), signer(package)))
     send(conn, proc, package, on_log)
     if development:
         try:
@@ -495,6 +507,7 @@ class NativeRequest:
     sd_card: Path | None = None
     battery: int | None = None
     development: tuple[str, str, str] | None = None
+    local: bool = False  # the caller answers the services of the game (link.py)
 
     def validate(self):
         if self.development and (not self.port or not self.game or self.installed or self.profile):
@@ -543,8 +556,8 @@ def native_session(request, *, on_log=None, audio=None):
         from arclet_compat import parse, summary
         parsed = parse(package)
         info = parsed.info()
-        if request.port and not development and {"cloud-database", "cloud-files"}.intersection(info["permissions"]):
-            raise DevelopmentError("Choose Development for USB Cloud Data")
+        if request.port and not (development or request.local) and {"cloud-database", "cloud-files"}.intersection(info["permissions"]):
+            raise DevelopmentError("Run a game with Cloud Data from Studio: it answers its services")
         if request.isolated:
             package = game_package(package, parsed)
         if on_log:
@@ -555,6 +568,7 @@ def native_session(request, *, on_log=None, audio=None):
             conn = stack.enter_context(console(request.port))
             proc = None
             boot(conn)
+            conn = Line(conn)
         else:
             battery = request.battery if request.battery is not None else (80 if name == "kodeck-v05" else None)
             conn, proc = stack.enter_context(emulator(
@@ -564,9 +578,10 @@ def native_session(request, *, on_log=None, audio=None):
         if development:
             prefix, player = deploy(conn, proc, package, development=development)
         else:
-            prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log)
+            prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log,
+                            local=request.local)
         session = Session(conn, proc, prefix, name if proc else None, compatibility=info)
-        session.player = player
+        session.player, session.prefix = player, prefix
         try:
             yield session
         finally:

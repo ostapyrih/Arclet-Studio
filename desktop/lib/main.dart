@@ -456,7 +456,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             if (studio.partners.isNotEmpty)
               DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: studio.partners.any((d) => d['id'] == studio.pair)
+                  value: studio.partners.containsKey(studio.pair)
                       ? studio.pair
                       : '',
                   style: TextStyle(fontSize: 13, color: c.text),
@@ -465,15 +465,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       value: '',
                       child: Text(context.t('oneConsole')),
                     ),
-                    for (final d in studio.partners)
+                    for (final d in studio.partners.entries)
                       DropdownMenuItem(
-                        value: d['id'],
+                        value: d.key,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth: width > 1100 ? 170 : 110,
                           ),
                           child: Text(
-                            '+ ${d['name']}',
+                            '+ ${d.value}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

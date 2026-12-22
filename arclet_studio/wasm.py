@@ -27,7 +27,7 @@ class Engine:
                              "or put clang++, wasm-ld and Node.js on PATH")
         zig, node = os.environ.get("ARCLET_ZIG"), os.environ.get("ARCLET_NODE", "node")
         # Use the same freestanding ABI and memory ceiling as SDK build_game.py.
-        wasm = Path(params.get("clients", [params])[0]["media"]).with_name("server.wasm")
+        wasm = Path(params["work"]) / "server.wasm"
         made, target = wasm.with_suffix(".o"), "wasm32-freestanding" if zig else "wasm32"
         env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(wasm.parent), ZIG_LOCAL_CACHE_DIR=str(wasm.parent))
         code, output = objects.Cache(object_cache(), wasm.parent).compile(

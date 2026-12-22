@@ -24,6 +24,7 @@ from . import build_info, git, native_session, NativeRequest, object_cache, obje
 from .projects import provider, validate
 from .play import Live
 from .devconsole import BoardError
+from .link import Local
 from .run import DevelopmentError
 
 
@@ -165,10 +166,11 @@ def compiler_errors(output):
     return [line[:400] for line in lines[max(0, first - 2):first + 30]]
 
 
-def consoles(params, emit):
-    """Two virtual consoles with one game, side by side. The first to leave the game ends both."""
+def consoles(params, emit, services=None):
+    """Two consoles with one game, virtual or on USB. The first to leave the game ends both."""
     ready, ended = threading.Barrier(len(params["clients"])), threading.Event()
     results = []
+    fields = "player", "device", "port", "media", "width", "height"
     keys = {client["player"]: queue.SimpleQueue() for client in params["clients"]}
 
     def one(client):
@@ -177,13 +179,13 @@ def consoles(params, emit):
                 ready.wait()
                 if client is not params["clients"][0]:
                     return
-                data = dict(device=client["device"], clients=[{k: c[k] for k in ("player", "device", "media", "width", "height")}
-                                     for c in params["clients"]])
+                data = dict(device=client.get("device"), clients=[{k: c[k] for k in fields if c.get(k)}
+                                                                  for c in params["clients"]])
                 emit(event, **data)
             else:
                 emit(event, **dict(data, player=client["player"]))
         try:
-            results.append(native({**params, **client}, notify, ended, keys[client["player"]]))
+            results.append(native({**params, **client}, notify, ended, keys[client["player"]], services))
         except threading.BrokenBarrierError:
             pass  # the other console did not start and says why
         except BaseException as exc:
@@ -209,7 +211,7 @@ def consoles(params, emit):
     return results[0]
 
 
-def native(params, emit, ended=None, keys=None):
+def native(params, emit, ended=None, keys=None, services=None):
     dev = params.get("development")
     service = params.get("service")
     limit = (8 << 20) if service == "storage" else 4096
@@ -220,14 +222,17 @@ def native(params, emit, ended=None, keys=None):
         launch = console_session(params, emit)
     else:
         launch = native_session(NativeRequest(
-            Path(params["package"]), port=params["port"],
+            Path(params["package"]), port=params["port"], local=bool(services),
             development=(dev, params["version"], service) if service else None))
     with launch as game:
-        emit("running", compatibility=game.compatibility, **({"player": game.player} if service else {}),
+        emit("running", compatibility=game.compatibility, **({"player": game.player} if service else {"player": params["player"]} if services else {}),
              **({"media": params["media"], "device": params["device"]} if virtual else {}))
         game.on_log = lambda text: emit("log", source="console", text=text[:400])
         own = {}
+        link = services.attach(params["player"], game.conn.write, game.prefix) if services else None
         while game.exit_code is None:
+            if services:
+                services.check()
             if ended and ended.is_set():
                 break
             if keys is None:
@@ -241,7 +246,9 @@ def native(params, emit, ended=None, keys=None):
             line = game.poll()
             if virtual and game.panel.failure:
                 raise ValueError("The emulator stopped showing its screen: " + game.panel.failure)
-            if line.startswith("[game] "):
+            if link and line.startswith("[link] "):
+                link(line)
+            elif line.startswith("[game] "):
                 emit("log", source="game", text=line[7:407])
             elif virtual and line and not line.startswith("[profile] "):
                 emit("log", source="console", text=line[:400])
@@ -335,9 +342,13 @@ def perform(params, emit):
         return dict(package=str(package), compatibility=info)
     if params["target"] == "host":
         scenes.inspect(root)
-    run = host if params["target"] == "host" else consoles if "clients" in params else native
-    code = run(params, emit)
-    return dict(exitCode=code)
+    if params["target"] == "host":
+        return dict(exitCode=host(params, emit))
+    run = consoles if "clients" in params else native
+    if not params.get("local"):
+        return dict(exitCode=run(params, emit))
+    with Local(params, emit) as services:
+        return dict(exitCode=run(params, emit, services=services))
 
 
 def sync_failure(exc):

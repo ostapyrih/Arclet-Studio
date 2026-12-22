@@ -93,10 +93,11 @@ class DevicesTest(Home):
             for pair in (a, "00000000", 5):
                 with self.assertRaises(ValueError):
                     core.launch("qemu", device=a, pair=pair)
-            with self.assertRaisesRegex(ValueError, "second virtual console"):
+            with self.assertRaisesRegex(ValueError, "second console"):
                 core.launch("host", pair=b)
             core.launch("qemu", device=a, pair=b)
-        self.assertEqual(job.call_args.args[1]["clients"], [dict(player=1, device=a), dict(player=2, device=b)])
+        self.assertEqual(job.call_args.args[1]["clients"], [
+            dict(player=1, target="qemu", device=a, port=None), dict(player=2, target="qemu", device=b, port=None)])
 
 
 class ToolsTest(Home):

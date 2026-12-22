@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import air, devices, players
-from .run import NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
+from .run import Line, NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
 FRAMES = 4096  # of sound in one picture
@@ -51,16 +51,6 @@ class Media:
         self.words.release()
         self.map.close()
         self.file.close()
-
-
-class Line:
-    """The console's UART. The game's session and held buttons both write to it."""
-    def __init__(self, conn):
-        self.conn, self.lock, self.readline = conn, threading.Lock(), conn.readline
-
-    def write(self, data):
-        with self.lock:
-            self.conn.write(data)
 
 
 class Panel:
@@ -247,11 +237,12 @@ def session(params, emit):
         if package:
             from arclet_compat import parse
             info = parse(package).info()
-            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development, said=said)
+            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development, said=said,
+                            local=bool(params.get("local")))
         player = None
         if development:
             prefix, player = prefix
         game = Session(line, proc, prefix, compatibility=info)
-        game.player = player
+        game.player, game.prefix = player, prefix
         game.panel = panel
         yield game
