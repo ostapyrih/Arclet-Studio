@@ -45,7 +45,7 @@ POLICY = {
     "session.start": lambda params, core: params.get("target") == "usb",
     "session.input": READ, "session.stop": READ, "logs.list": READ,
     "devices.list": READ, "devices.create": WRITE, "devices.rename": WRITE,
-    "devices.reset": ALWAYS, "devices.remove": ALWAYS, "tools.install": ALWAYS,
+    "devices.reset": ALWAYS, "devices.remove": ALWAYS, "tools.install": ALWAYS, "tools.remove": ALWAYS,
     "player.add": WRITE, "player.select": WRITE, "data.reset": ALWAYS,
     "inspector.list": READ, "database.request": READ, "storage.request": READ,
     "achievements.list": READ, "achievements.connection": READ, "achievements.sync": READ,

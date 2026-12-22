@@ -1,12 +1,14 @@
 """Isolated Local WASM host. One engine process per Studio operation."""
 import json
+import os
 from pathlib import Path
 from queue import Queue, Empty
-import shutil
 import subprocess
 from threading import Thread
 
 import arclet_sdk as sdk
+
+from . import tools
 
 
 class Trap(ValueError):
@@ -19,21 +21,27 @@ class Engine:
         source = (root / sdk.metadata(root)["server"]).resolve()
         if not source.is_relative_to(root / "server") or source.suffix != ".cpp":
             raise ValueError("Invalid game.json: expected a C++ source in server/")
-        if not all(shutil.which(tool) for tool in ("clang++", "wasm-ld", "node")):
-            raise ValueError("SDK Local Runtime requires clang++, wasm-ld and Node.js on PATH")
+        if not tools.ready("server"):
+            raise ValueError("Server code needs its build tools: install them in Studio on the SDK page, "
+                             "or put clang++, wasm-ld and Node.js on PATH")
+        zig, node = os.environ.get("ARCLET_ZIG"), os.environ.get("ARCLET_NODE", "node")
         # Use the same freestanding ABI and memory ceiling as SDK build_game.py.
         wasm = Path(params.get("clients", [params])[0]["media"]).with_name("server.wasm")
-        subprocess.run(["clang++", "--target=wasm32", "-mbulk-memory", "-Oz", "-nostdlib",
+        made, target = wasm.with_suffix(".o"), "wasm32-freestanding" if zig else "wasm32"
+        env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(wasm.parent), ZIG_LOCAL_CACHE_DIR=str(wasm.parent))
+        subprocess.run([*([zig, "c++"] if zig else ["clang++"]), "--target=" + target, "-c", "-mbulk-memory", "-Oz",
                         "-fno-exceptions", "-fno-rtti", "-I" + str(sdk.Project.open(root).sdk / "sdk/include"),
-                        "-Wl,--no-entry,--strip-all,--max-memory=262144",
-                        "-Wl,--export-if-defined=arc_instance,--export-if-defined=arc_transfer",
-                        source, "-o", wasm], check=True, stdout=subprocess.DEVNULL)
+                        source, "-o", made], check=True, stdout=subprocess.DEVNULL, env=env)
+        subprocess.run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=262144",
+                        "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", made, "-o", wasm],
+                       check=True, stdout=subprocess.DEVNULL, env=env)
+        made.unlink()
         if wasm.stat().st_size > 65536:
             raise ValueError("SDK WASM exceeds 64 KiB")
         self.profile = params.get("profileRuntime", False)
         self.metrics = None
         self.proc = stack.enter_context(subprocess.Popen(
-            ["node", Path(__file__).with_name("runtime.cjs"), wasm],
+            [node, Path(__file__).with_name("runtime.cjs"), wasm],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE))
         self.answers = Queue()
 

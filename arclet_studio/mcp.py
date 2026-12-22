@@ -756,12 +756,18 @@ def devices(s, action="list", hardware=None, name=None, id=None):
     return s.call("devices.list")
 
 
-@tool("tools.install tools.check", name=choice("emulator: for virtual consoles. device: the compiler for virtual and real consoles",
-                                               "emulator", "device"))
-def install_tool(s, name=None):
-    """What builds and virtual consoles need on this computer. With a name, download and install it; the person confirms."""
-    if name:
+@tool("tools.install tools.remove tools.check", action=choice("list by default. install, remove: the person confirms",
+                                                             "list", "install", "remove"),
+      name=choice("emulator: for virtual consoles. device: the compiler for virtual and real consoles. "
+                  "server: what builds and runs server code of a game", "emulator", "device", "server"))
+def build_tools(s, action="list", name=None):
+    """The compilers and the emulator Studio looks after: what is ready, how much space it takes, install or remove."""
+    if action != "list" and name is None:
+        raise Failure("Name the tool")
+    if action == "install":
         s.operation("tools.install", timeout=3600, name=name)
+    elif action == "remove":
+        s.call("tools.remove", name=name)
     return s.call("tools.check")
 
 

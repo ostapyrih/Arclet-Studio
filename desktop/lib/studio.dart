@@ -827,6 +827,12 @@ class Studio extends ChangeNotifier {
 
   Future<void> installTool(String name) => _guard(() => _installTool(name));
 
+  Future<void> removeTool(String name) => _guard(() async {
+    await core!.call('tools.remove', {'name': name});
+    tools = await core!.call('tools.check');
+    note(t('logRemovedTool', [t('tool.$name')]), 'ready');
+  });
+
   /// Asks for what a console run needs and is not on this computer yet.
   Future<void> _need(String name) async {
     tools ??= await core!.call('tools.check');
@@ -934,6 +940,7 @@ class Studio extends ChangeNotifier {
     if (place.isNotEmpty) {
       if (place.startsWith('device:')) await _need('emulator');
       await _need('device');
+      if (features['runtime'] == true) await _need('server');
       await _build();
       note(t('logBooting'), 'preparing');
       final result = await core!.call('session.start', {
@@ -947,6 +954,7 @@ class Studio extends ChangeNotifier {
       if (_ended.remove(id) == null) operation = id;
       return;
     }
+    if (features['runtime'] == true) await _need('server');
     final one = prefs.oneScene && features['scenes'] == true && editor.isScene;
     final result = await core!.call(one ? 'editor.run' : 'session.start', {
       'display': prefs.display,

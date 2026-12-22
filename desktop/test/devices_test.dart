@@ -37,12 +37,16 @@ Studio fake(String? folder) =>
             'ready': true,
             'available': true,
             'download': 16000000,
+            'disk': 80000000,
+            'bytes': 76000000,
           },
           {
             'name': 'device',
             'ready': false,
             'available': true,
             'download': 175000000,
+            'disk': 760000000,
+            'bytes': 0,
           },
         ],
       };

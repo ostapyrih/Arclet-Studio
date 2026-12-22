@@ -618,6 +618,11 @@ class Core:
             raise ValueError("Unknown tool")
         return self.start("tools.install", name=name)
 
+    def remove_tool(self, name):
+        self.idle()
+        tools.remove(name)
+        tools.environment()
+
     def active(self, operation):
         if type(operation) is not int or not self.job or operation != self.job.number:
             raise ValueError("Unknown operation")
@@ -772,7 +777,7 @@ class Core:
             "asset.remove": lambda name: self.assets(True).remove(name),
             "asset.reimport": lambda path: self.assets(True).reimport(path),
             "scene.layout": lambda id: files.layout(self.current().files, id, self.project()), "tools.check": projects.tools,
-            "tools.install": self.install_tool,
+            "tools.install": self.install_tool, "tools.remove": self.remove_tool,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": self.device_list,
             "devices.create": self.created, "devices.rename": self.renamed,

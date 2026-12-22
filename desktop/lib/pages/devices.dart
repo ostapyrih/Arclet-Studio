@@ -202,64 +202,91 @@ class ToolRows extends StatelessWidget {
   final Studio studio;
   const ToolRows(this.studio, {super.key});
 
+  Future<void> _remove(BuildContext context, Json row) async {
+    final String name = row['name'];
+    if (await confirm(
+      context,
+      title: context.t('removeToolTitle', [context.t('tool.$name')]),
+      text: context.t('removeToolText', [megabytes(row['bytes'])]),
+      action: context.t('remove'),
+      cancel: context.t('cancel'),
+    )) {
+      await studio.removeTool(name);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final rows = List<Json>.from(studio.tools?['packages'] ?? const []);
-    return Column(
-      children: [
-        for (final row in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(
-              children: [
-                Icon(
-                  row['ready'] == true
-                      ? Icons.check_circle_outline
-                      : Icons.download_outlined,
-                  size: 18,
-                  color: row['ready'] == true ? c.mint : c.muted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      text: context.t('tool.${row['name']}'),
-                      children: [
-                        TextSpan(
-                          text: '  ${context.t('toolAbout.${row['name']}')}',
-                          style: context.small,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                if (studio.installing == row['name'])
-                  SizedBox(
-                    width: 150,
-                    child: LinearProgressIndicator(
-                      value: studio.progress > 0 && studio.progress < 1
-                          ? studio.progress
-                          : null,
-                    ),
-                  )
-                else if (row['ready'] != true)
-                  row['available'] == true
-                      ? OutlinedButton(
-                          onPressed: studio.busy
-                              ? null
-                              : () => studio.installTool(row['name']),
-                          child: Text(
-                            '${context.t('install')}  ·  ${megabytes(row['download'])} MB',
-                          ),
-                        )
-                      : Text(context.t('toolNone'), style: context.small),
-              ],
+    Widget row(Json row) {
+      final String name = row['name'];
+      final ready = row['ready'] == true, stored = (row['bytes'] ?? 0) > 0;
+      final old = row['outdated'] == true;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Icon(
+              ready ? Icons.check_circle_outline : Icons.download_outlined,
+              size: 18,
+              color: ready ? c.mint : c.muted,
             ),
-          ),
-      ],
-    );
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.t('tool.$name')),
+                  Text(
+                    [
+                      context.t('toolAbout.$name'),
+                      if (stored)
+                        context.t('toolDisk', [megabytes(row['bytes'])])
+                      else if (ready)
+                        context.t('toolSystem'),
+                      if (old) context.t('toolOld'),
+                    ].join('  ·  '),
+                    style: context.small,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (studio.installing == name)
+              SizedBox(
+                width: 150,
+                child: LinearProgressIndicator(
+                  value: studio.progress > 0 && studio.progress < 1
+                      ? studio.progress
+                      : null,
+                ),
+              )
+            else ...[
+              if (!ready || old)
+                row['available'] == true
+                    ? OutlinedButton(
+                        onPressed: studio.busy
+                            ? null
+                            : () => studio.installTool(name),
+                        child: Text(
+                          '${context.t(old ? 'updateTool' : 'install')}  ·  ${megabytes(row['download'])} MB',
+                        ),
+                      )
+                    : Text(context.t('toolNone'), style: context.small),
+              if (stored)
+                IconButton(
+                  tooltip: context.t('removeTool', [context.t('tool.$name')]),
+                  onPressed: studio.busy ? null : () => _remove(context, row),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Column(children: [for (final item in rows) row(item)]);
   }
 }
 

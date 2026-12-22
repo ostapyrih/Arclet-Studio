@@ -128,7 +128,6 @@ void main() {
         ..tools = {
           'compiler': false,
           'compilerName': 'g++',
-          'runtime': {'node': false},
         }
         ..catalog = [
           {

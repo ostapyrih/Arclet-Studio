@@ -177,6 +177,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         text: studio.t('toolText', [
           studio.t('toolAbout.$name'),
           megabytes(row['download']),
+          megabytes(row['disk']),
         ]),
         action: studio.t('install'),
         cancel: studio.t('cancel'),

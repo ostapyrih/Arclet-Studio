@@ -109,11 +109,10 @@ def bundle(root):
 
 
 def tools():
-    """What the host simulator and Local Runtime find on PATH."""
+    """The compiler of the simulator, and the tools Studio looks after."""
     windows = os.name == "nt"
     compiler = os.environ.get("CXX") or ("g++" if windows else "c++")
     return dict(compiler=bool(shutil.which(compiler)), compilerName=compiler,
-                runtime={name: bool(shutil.which(name)) for name in ("clang++", "wasm-ld", "node")},
                 packages=packages.state())
 
 

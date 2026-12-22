@@ -231,10 +231,17 @@ def perform(params, emit):
         arclet_sdk.install_published(params["pin"])
         return dict(sdk=params["pin"])
     if params["method"] == "project.build":
+        import arclet_sdk
         with tempfile.TemporaryFile() as log:
             # The SDK's compiler driver writes to this process's own output.
             for stream in (1, 2):
                 os.dup2(log.fileno(), stream)
+            if arclet_sdk.metadata(root).get("server"):
+                # The SDK builds server code itself, with the same tools as a Local run.
+                if not tools.ready("server"):
+                    raise ValueError("Server code needs its build tools: install them in Studio on the SDK page")
+                if "ARCLET_ZIG" in os.environ and tuple(map(int, arclet_sdk.metadata(root)["sdk"].split("."))) < (0, 2, 5):
+                    raise ValueError("Server code of this game can be built here with SDK 0.2.5 or newer")
             try:
                 package, info = build_info(root)
             except subprocess.CalledProcessError as exc:
@@ -303,8 +310,13 @@ def main():
         if isinstance(exc, FileNotFoundError) and params.get("target") == "host":
             emit("failed", reason="C++ compiler not found. Install one with zlib and add it to PATH.")
             return
-        message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(
-            ("conflict on ", "Invalid game.json:", "SDK ", "run arclet login", "This Studio runs")) else type(exc).__name__
+        if params.get("method") == "tools.install" and isinstance(exc, (URLError, ConnectionError, TimeoutError)):
+            emit("failed", reason="Could not download. Check the connection and try again")
+            return
+        # What a tool or a virtual console says about itself has nothing private in it.
+        local = params.get("method") == "tools.install" or params.get("target") == "qemu"
+        message = str(exc) if isinstance(exc, ValueError) and (local or str(exc).startswith(
+            ("conflict on ", "Invalid game.json:", "SDK ", "Server code ", "run arclet login", "This Studio runs"))) else type(exc).__name__
         emit("failed", reason=message[:300])
 
 

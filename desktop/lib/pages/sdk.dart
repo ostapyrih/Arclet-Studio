@@ -14,10 +14,6 @@ class SdkPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final tools = studio.tools;
-    final missing = [
-      for (final entry in (tools?['runtime'] as Map? ?? {}).entries)
-        if (entry.value != true) entry.key,
-    ];
     // Old releases this Core cannot run are listed only when already installed.
     final rows = [
       for (final row in studio.catalog)
@@ -147,13 +143,6 @@ class SdkPage extends StatelessWidget {
                 ),
               ),
             ToolRows(studio),
-            check(
-              missing.isEmpty,
-              false,
-              context.t(missing.isEmpty ? 'runtimeOk' : 'runtimeMissing', [
-                missing.join(', '),
-              ]),
-            ),
           ],
         ],
       ),

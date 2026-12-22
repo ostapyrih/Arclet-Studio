@@ -694,6 +694,7 @@ const strings = <String, (String, String)>{
   'soundOff': ('Turn the sound on', 'Увімкнути звук'),
   'tool.emulator': ('Console emulator', 'Емулятор консолі'),
   'tool.device': ('Compiler for consoles', 'Компілятор для консолей'),
+  'tool.server': ('Server code tools', 'Інструменти серверного коду'),
   'toolAbout.emulator': (
     'Runs virtual consoles.',
     'Запускає віртуальні консолі.',
@@ -702,15 +703,30 @@ const strings = <String, (String, String)>{
     'Builds games for virtual consoles and for a console by USB.',
     'Збирає ігри для віртуальних консолей і для консолі по USB.',
   ),
+  'toolAbout.server': (
+    'Builds and runs the server part of a game on this computer.',
+    'Збирає й запускає серверну частину гри на цьому компʼютері.',
+  ),
+  'toolSystem': ('found on this computer', 'знайдено на компʼютері'),
+  'toolOld': (
+    'this Studio needs a newer version',
+    'цій Studio потрібна новіша версія',
+  ),
+  'toolDisk': ('{0} MB on disk', '{0} МБ на диску'),
+  'updateTool': ('Update', 'Оновити'),
+  'removeTool': ('Remove "{0}"', 'Видалити «{0}»'),
+  'removeToolTitle': ('Remove "{0}"?', 'Видалити «{0}»?'),
+  'removeToolText': (
+    'This frees {0} MB. Studio offers to install it again when a run needs it.',
+    'Звільниться {0} МБ. Коли знадобиться для запуску, Studio запропонує встановити знову.',
+  ),
+  'logRemovedTool': ('Removed: {0}', 'Видалено: {0}'),
   'toolTitle': ('Install "{0}"?', 'Встановити «{0}»?'),
   'toolText': (
-    '{0}\n\nStudio downloads about {1} MB once and checks the file. Everything stays in the Arclet folder.',
-    '{0}\n\nStudio один раз завантажить близько {1} МБ і перевірить файл. Усе лишиться в папці Arclet.',
+    '{0}\n\nStudio downloads about {1} MB, which take {2} MB on disk, and checks the files. You can remove them later on the SDK page.',
+    '{0}\n\nStudio завантажить близько {1} МБ, на диску це {2} МБ, і перевірить файли. Видалити їх можна потім на сторінці «SDK».',
   ),
-  'toolRequired': (
-    '"{0}" is needed to run on a console',
-    'Для запуску на консолі потрібен «{0}»',
-  ),
+  'toolRequired': ('This run needs "{0}"', 'Для цього запуску потрібно: «{0}»'),
   'toolNone': (
     'No ready build for this computer',
     'Для цього компʼютера немає готової збірки',
@@ -730,14 +746,6 @@ const strings = <String, (String, String)>{
   'compilerLinux': (
     'Run "sudo apt install g++ zlib1g-dev", or install the same packages of your system, then check again.',
     'Виконай «sudo apt install g++ zlib1g-dev» або встанови ці пакети своєї системи, тоді перевір ще раз.',
-  ),
-  'runtimeOk': (
-    'Server Runtime tools found',
-    'Інструменти Server Runtime знайдено',
-  ),
-  'runtimeMissing': (
-    'Only for games with server code: {0} not found',
-    'Лише для ігор із серверним кодом: не знайдено {0}',
   ),
   'checkAgain': ('Check again', 'Перевірити ще раз'),
   'servicesNone': (

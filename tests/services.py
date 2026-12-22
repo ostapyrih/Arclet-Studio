@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from arclet_sdk import sdk_root
+from arclet_studio import tools
 from rpc_smoke import Client
 
 PROJECTS = {
@@ -34,9 +35,8 @@ def main():
         if args.service and args.service != service:
             continue
         if service in ("runtime", "profile"):
-            for tool in ("clang++", "wasm-ld", "node"):
-                if not shutil.which(tool):
-                    parser.error(f"Missing Runtime dependency: {tool}")
+            if not tools.ready("server"):
+                parser.error("Missing the tools for server code")
         exercise = import_module(service + "_smoke").exercise
         with tempfile.TemporaryDirectory() as work:
             project = shutil.copytree(examples / name, Path(work) / name)

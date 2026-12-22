@@ -73,50 +73,72 @@ class DevicesTest(Home):
 
 
 class ToolsTest(Home):
-    def pack(self, name="qemu/bin/qemu-system-xtensa", code="#!/bin/sh\necho ready\n"):
+    def pack(self, code="#!/bin/sh\necho ready\n", name="qemu/bin/qemu-system-xtensa"):
         path = self.home / "tool.tar.xz"
         with tarfile.open(path, "w:xz") as pack:
-            item = tarfile.TarInfo(name)
-            item.size, item.mode = len(code), 0o755
-            pack.addfile(item, io.BytesIO(code.encode()))
+            for part, text in ((name, code), ("qemu/share/big", "x" * 100)):
+                item = tarfile.TarInfo(part)
+                item.size, item.mode = len(text), 0o755
+                pack.addfile(item, io.BytesIO(text.encode()))
         return path
 
     def install(self, path, digest=None):
-        source = tools.Archive(path.as_uri(), digest or hashlib.sha256(path.read_bytes()).hexdigest(), 1)
+        source = tools.Archive(path.as_uri(), digest or hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size)
         steps = []
-        with patch.object(tools, "archive", return_value=source):
+        with patch.object(tools, "archives", return_value=[source]):
             tools.install("emulator", lambda done, total: steps.append((done, total)))
         return steps
 
+    def row(self):
+        return next(row for row in tools.state() if row["name"] == "emulator")
+
     @unittest.skipIf(os.name == "nt", "the stand-in program is a shell script")
-    def test_installs_and_points_the_build_at_it(self):
+    def test_installs_updates_and_removes(self):
+        old = tools.base() / "emulator-1.0"
+        old.mkdir(parents=True)
+        (old / "big").write_bytes(b"x" * 1000)
+        self.assertEqual((self.row()["outdated"], self.row()["installed"], self.row()["bytes"]), (True, False, 1000))
         path = self.pack()
-        steps = self.install(path)
-        self.assertEqual(steps[-1], (path.stat().st_size,) * 2)
+        self.assertEqual(self.install(path)[-1], (path.stat().st_size,) * 2)
+        self.assertFalse(old.exists())
+        self.assertTrue(self.row()["installed"] and self.row()["ready"] and not self.row()["outdated"])
         env = {"PATH": ""}
         tools.environment(env)
-        self.assertEqual(env, {"PATH": "", "ARCLET_QEMU": str(tools.installed("emulator") / "qemu-system-xtensa")})
-        env = {"PATH": "", "ARCLET_QEMU": "/own"}
+        self.assertEqual(env["ARCLET_QEMU"], str(tools.folder("emulator") / "qemu/bin/qemu-system-xtensa"))
+        own = {"PATH": "", "ARCLET_QEMU": "/bin/sh"}
+        tools.environment(own)
+        self.assertEqual(own["ARCLET_QEMU"], "/bin/sh")
+        tools.remove("emulator")
+        self.assertEqual(self.row()["bytes"], 0)
         tools.environment(env)
-        self.assertEqual(env["ARCLET_QEMU"], "/own")
+        self.assertNotIn("ARCLET_QEMU", env)
+        self.assertEqual([p.name for p in tools.base().iterdir()], ["lock"])
 
     @unittest.skipIf(os.name == "nt", "the stand-in program is a shell script")
     def test_a_program_that_does_not_start_is_not_installed(self):
         with self.assertRaisesRegex(ValueError, "libslirp"):
-            self.install(self.pack(code="#!/bin/sh\necho no libslirp >&2\nexit 127\n"))
+            self.install(self.pack("#!/bin/sh\necho no libslirp >&2\nexit 127\n"))
         self.assertIsNone(tools.installed("emulator"))
 
-    def test_refuses_a_changed_archive_and_outside_paths(self):
+    def test_refuses_changed_archives_outside_paths_and_a_full_disk(self):
         with self.assertRaisesRegex(ValueError, "checksum"):
             self.install(self.pack(), "0" * 64)
         with self.assertRaises((ValueError, tarfile.TarError)):
-            self.install(self.pack("../../evil"))
+            self.install(self.pack(name="../../evil"))
+        with patch.object(tools.shutil, "disk_usage") as usage, self.assertRaisesRegex(ValueError, "free space"):
+            usage.return_value.free = 1 << 20
+            self.install(self.pack())
         self.assertIsNone(tools.installed("emulator"))
-        self.assertEqual(list((self.home / "studio/tools").iterdir()), [])
+        self.assertEqual([p.name for p in tools.base().iterdir()], ["lock"])
+
+    def test_one_change_at_a_time(self):
+        with tools.alone(), self.assertRaisesRegex(ValueError, "Another window"):
+            tools.remove("emulator")
 
     def test_every_system_has_pinned_archives(self):
         for tool in tools.TOOLS.values():
-            self.assertEqual(len(tool.archives), 4)
-            for source in tool.archives.values():
-                self.assertRegex(source.sha256, "^[0-9a-f]{64}$")
-                self.assertTrue(source.url.startswith("https://") and tool.version.replace("-", "_").split("_")[0] in source.url)
+            for part in tool.parts:
+                self.assertEqual(len(part.archives), 4)
+                for source in part.archives.values():
+                    self.assertRegex(source.sha256, "^[0-9a-f]{64}$")
+                    self.assertTrue(source.url.startswith("https://") and source.size > 1 << 20)

@@ -32,6 +32,7 @@ void main() {
       'project.validate',
       'session.start',
       'tools.install',
+      'tools.remove',
       'devices.list',
       'devices.create',
       'devices.rename',
