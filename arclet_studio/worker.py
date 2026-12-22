@@ -9,7 +9,7 @@ from http.client import HTTPException
 import os
 from pathlib import Path
 import re
-from .platform_io import pipe_read
+from .platform_io import pipe_read, trust_the_web
 from .database_bridge import bridge
 from .achievements import bridge as award_bridge
 from .console import session as console_session
@@ -304,6 +304,7 @@ def main():
 
     params = {}
     try:
+        trust_the_web()
         params = json.loads(sys.stdin.buffer.readline())
         if params["method"] == "project.sync":
             try:

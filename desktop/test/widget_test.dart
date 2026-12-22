@@ -1,6 +1,8 @@
 import 'package:arclet_studio_ui/panels.dart';
 import 'package:arclet_studio_ui/studio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -82,8 +84,35 @@ void main() {
         ),
       ),
     );
-    expect(find.text('event 9'), findsOneWidget);
-    expect(find.text('event 0'), findsNothing);
+    expect(find.textContaining('event 9'), findsOneWidget);
+    expect(find.textContaining('event 0'), findsNothing);
+
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      },
+    );
+    await tester.tap(find.byTooltip('Copy the console'));
+    expect(copied, startsWith('event 0\nevent 1\n'));
+    final from = tester.getTopLeft(find.textContaining('event 8'));
+    final to = tester.getBottomRight(find.textContaining('event 9'));
+    final drag = await tester.startGesture(
+      from + const Offset(1, 4),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await drag.moveTo(to - const Offset(1, 4));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied!.trim(), 'event 8\nevent 9');
     await tester.tap(find.byTooltip('Show full console'));
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsOneWidget);

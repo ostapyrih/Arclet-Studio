@@ -3,9 +3,13 @@ import contextlib
 import os
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
+import urllib.request
+
+import certifi
 
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
@@ -50,6 +54,59 @@ def keyboard(stack):
     stack.callback(termios.tcsetattr, sys.stdin, termios.TCSADRAIN, termios.tcgetattr(sys.stdin))
     tty.setcbreak(sys.stdin)
     return lambda: pipe_read(sys.stdin, 1, 0)
+
+
+def trust_the_web():
+    """Every download of this process also trusts the public root certificates Studio brings.
+
+    A new Windows fetches a root only when one of its own programs needs it, so Python there
+    refuses sites that open in the browser."""
+    context = ssl.create_default_context()
+    context.load_verify_locations(certifi.where())
+    urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=context)))
+
+
+@contextlib.contextmanager
+def snapshots(folder):
+    """Yields take(write, size): `write` gets a file name for another program and take returns its bytes.
+
+    On Windows the name is a pipe. A real file would be written, and scanned by the antivirus,
+    for every picture of a console, and the console stands still meanwhile."""
+    if not WINDOWS:
+        path = os.path.join(folder, "pixels")
+
+        def take(write, size):
+            write(path)
+            with open(path, "rb") as file:
+                return file.read(size)
+
+        yield take
+        return
+    import _winapi
+    import itertools
+    import secrets
+    name, numbers = rf"\\.\pipe\arclet-{secrets.token_hex(8)}-", itertools.count()
+
+    def take(write, size):
+        path = name + str(next(numbers))
+        # Room for all of it, so the writer never waits for this side. Only this computer, once.
+        pipe = _winapi.CreateNamedPipe(path, 0x1 | 0x80000, 0x8, 1, size, size, 0, 0)
+        try:
+            write(path)
+            data = bytearray()
+            while len(data) < size:
+                try:
+                    part, _ = _winapi.ReadFile(pipe, size - len(data))
+                except BrokenPipeError:
+                    break
+                if not part:
+                    break
+                data += part
+            return bytes(data)
+        finally:
+            _winapi.CloseHandle(pipe)
+
+    yield take
 
 
 def lock_flash(file):

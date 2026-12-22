@@ -464,6 +464,26 @@ const strings = <String, (String, String)>{
   'openConsole': ('Open in Developer Console', 'Відкрити в Developer Console'),
   'queued': ('Queued', 'У черзі'),
   'building': ('Building', 'Збирається'),
+  'stepQueued': (
+    'The server has the sources and is looking for a free builder',
+    'Сервер отримав сорси й шукає вільний збірник',
+  ),
+  'stepBuilding': (
+    'The builder compiles the game and checks the package. Usually 1–3 minutes',
+    'Збірник компілює гру й перевіряє пакет. Зазвичай 1–3 хвилини',
+  ),
+  'buildsLate': (
+    'This takes longer than usual. The server will finish it or report a failure by itself',
+    'Довше, ніж зазвичай. Сервер сам завершить збірку або покаже помилку',
+  ),
+  'logBuilt': (
+    'Server build {0} for {1}: ready, {2} bytes',
+    'Збірка {0} на сервері для {1}: готово, {2} Б',
+  ),
+  'logBuildFailed': (
+    'Server build {0} for {1} failed. See the Store page',
+    'Збірка {0} на сервері для {1} не вдалася. Деталі на сторінці «Store»',
+  ),
   'built': ('Built, {0} bytes', 'Зібрано, {0} Б'),
   'buildFailed': ('Failed', 'Не зібрано'),
   'refresh': ('Refresh', 'Оновити'),
@@ -499,6 +519,7 @@ const strings = <String, (String, String)>{
   'twoPlayers': ('2 players', '2 гравці'),
   'console': ('Console', 'Консоль'),
   'fullConsole': ('Show full console', 'Уся консоль'),
+  'copyConsole': ('Copy the console', 'Скопіювати консоль'),
   'clearConsole': ('Clear console', 'Очистити консоль'),
   'telemetry': ('Telemetry', 'Телеметрія'),
   'measuredHere': (

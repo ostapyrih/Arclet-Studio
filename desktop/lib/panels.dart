@@ -1,5 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/services.dart';
 
 import 'strings.dart';
 import 'studio.dart';
@@ -525,6 +527,15 @@ class LogView extends StatelessWidget {
               Text('${lines.length}', style: context.mono),
               const Spacer(),
               IconButton(
+                tooltip: context.t('copyConsole'),
+                icon: Icon(Icons.copy_rounded, size: 16, color: c.muted),
+                onPressed: lines.isEmpty
+                    ? null
+                    : () => Clipboard.setData(
+                        ClipboardData(text: lines.join('\n')),
+                      ),
+              ),
+              IconButton(
                 tooltip: context.t('fullConsole'),
                 icon: Icon(Icons.open_in_full, size: 16, color: c.muted),
                 onPressed: () => showDialog<void>(
@@ -555,40 +566,86 @@ class LogView extends StatelessWidget {
           ),
           const Divider(),
           Expanded(
-            child: ListView.builder(
-              reverse: true,
-              itemExtent: 21,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-              itemCount: lines.length,
-              itemBuilder: (_, i) {
-                final line = lines[lines.length - 1 - i];
-                final text = Text(
-                  line.text.replaceAll('\n', ' '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.mono.copyWith(
-                    color: line.file != null
-                        ? c.rose
-                        : i == 0
-                        ? c.mint
-                        : null,
-                    decoration: line.file == null
-                        ? null
-                        : TextDecoration.underline,
-                    decorationColor: c.rose,
-                  ),
-                );
-                return line.file == null || open == null
-                    ? text
-                    : InkWell(
-                        onTap: () => open!(line.file!, line.row),
-                        child: text,
-                      );
-              },
+            child: SelectionArea(
+              child: ListView.builder(
+                reverse: true,
+                itemExtent: 21,
+                // New lines push the others up; a selection stays on its own.
+                findChildIndexCallback: (key) {
+                  final at = lines.indexOf((key as ObjectKey).value as Line);
+                  return at < 0 ? null : lines.length - 1 - at;
+                },
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 4,
+                ),
+                itemCount: lines.length,
+                itemBuilder: (_, i) {
+                  final line = lines[lines.length - 1 - i];
+                  final text = Text(
+                    line.text.replaceAll('\n', ' '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mono.copyWith(
+                      color: line.file != null
+                          ? c.rose
+                          : i == 0
+                          ? c.mint
+                          : null,
+                      decoration: line.file == null
+                          ? null
+                          : TextDecoration.underline,
+                      decorationColor: c.rose,
+                    ),
+                  );
+                  return KeyedSubtree(
+                    key: ObjectKey(line),
+                    child: _CopiedLine(
+                      child: line.file == null || open == null
+                          ? text
+                          : InkWell(
+                              onTap: () => open!(line.file!, line.row),
+                              child: text,
+                            ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+/// Keeps every line on its own when several are copied.
+class _CopiedLine extends StatefulWidget {
+  final Widget child;
+  const _CopiedLine({required this.child});
+  @override
+  State<_CopiedLine> createState() => _CopiedLineState();
+}
+
+class _CopiedLineState extends State<_CopiedLine> {
+  final _delegate = _LineDelegate();
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: _delegate, child: widget.child);
+}
+
+class _LineDelegate extends StaticSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final content = super.getSelectedContent();
+    return content == null
+        ? null
+        : SelectedContent(plainText: '${content.plainText}\n');
   }
 }

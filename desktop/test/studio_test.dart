@@ -112,6 +112,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('keys of a running game do nothing else in the window', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.5'};
+    await tester.pumpWidget(StudioApp(studio));
+    studio.prefs.change(() => studio.prefs.page = 'game');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final focused = FocusManager.instance.primaryFocus;
+    studio
+      ..operation = 1
+      ..status = 'running'
+      ..note('running', 'running');
+    await tester.pump();
+    for (final key in [
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.keyZ,
+      LogicalKeyboardKey.enter,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, focused, reason: '$key');
+      expect(studio.prefs.page, 'game');
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('smallest window keeps every page usable', (tester) async {
     tester.view.physicalSize = const Size(760, 520);
     tester.view.devicePixelRatio = 1;
@@ -378,6 +411,21 @@ void main() {
     studio.event(
       state({
         'project': project,
+        'targets': [
+          {'target': 'esp32', 'status': 'building', 'waited': 75},
+          {'target': 'esp32s3', 'status': 'queued'},
+        ],
+      }),
+    );
+    await tester.pump();
+    expect(find.text('Building · 1:15'), findsOneWidget);
+    expect(find.text('Queued · 0:00'), findsOneWidget);
+    expect(find.textContaining('compiles the game'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+
+    studio.event(
+      state({
+        'project': project,
         'changed': true,
         'targets': [
           {'target': 'esp32', 'status': 'built', 'bytes': 16136},
@@ -387,6 +435,14 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Built, 16136 bytes'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(
+      studio.lines.map((l) => l.text),
+      containsAllInOrder([
+        contains('1.2.0 for esp32: ready, 16136 bytes'),
+        contains('1.2.0 for esp32s3 failed'),
+      ]),
+    );
     expect(find.text('main.cpp:3: no'), findsOneWidget);
     expect(find.textContaining('Raise the version'), findsOneWidget);
     expect(find.text('Raise to 1.2.1'), findsOneWidget);

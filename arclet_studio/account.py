@@ -202,7 +202,7 @@ class Account:
         with module.get(base, f"/api/v1/developer/releases/{game}/{version}", Authorization="Bearer " + token) as response:
             release = json.loads(response.read(1 << 20))
         result["source"] = release["source_digest"]
-        result["targets"] = [{k: t[k] for k in ("target", "status", "bytes", "sha512", "error") if k in t}
+        result["targets"] = [{k: t[k] for k in ("target", "status", "waited", "bytes", "sha512", "error") if k in t}
                              for t in release["targets"]]
 
     # What a person starts from the Store page. Approval stays with a reviewer on the website.

@@ -1230,6 +1230,54 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  static bool _working(Object? target) =>
+      const {'queued', 'building'}.contains((target as Map)['status']);
+
+  /// When a target of the server build came to its present step.
+  final Map<String, DateTime> buildSince = {};
+  Timer? _builds;
+
+  bool get serverBuilding =>
+      List.of(release?['targets'] ?? const []).any(_working);
+
+  /// Tells how the builds on the server go, whatever page is open.
+  void _follow(Json? before, Json now) {
+    final same =
+        before?['game'] == now['game'] && before?['version'] == now['version'];
+    final was = {
+      if (same)
+        for (final t in before!['targets'] ?? const []) t['target']: t,
+    };
+    for (final t in List.of(now['targets'] ?? const [])) {
+      final String name = t['target'];
+      final old = was[name];
+      if (_working(t)) {
+        if (t['waited'] case final int seconds) {
+          buildSince[name] = DateTime.now().subtract(
+            Duration(seconds: seconds),
+          );
+        } else if (old?['status'] != t['status']) {
+          buildSince[name] = DateTime.now();
+        }
+      } else if (old != null && _working(old)) {
+        note(
+          t['status'] == 'built'
+              ? this.t('logBuilt', [now['version'], name, t['bytes']])
+              : this.t('logBuildFailed', [now['version'], name]),
+        );
+      }
+    }
+    _builds?.cancel();
+    if (List.of(now['targets'] ?? const []).any(_working)) {
+      _builds = Timer(const Duration(seconds: 5), () {
+        if (closed || core == null || sending != null) return;
+        core!
+            .call('release.status')
+            .catchError((Object _) => <String, dynamic>{});
+      });
+    }
+  }
+
   /// Another window may have signed in or out while this one was behind.
   Future<void> noticeAccount() async {
     if (core == null || account['waiting'] == true) return;
@@ -1445,6 +1493,7 @@ class Studio extends ChangeNotifier {
         }
         if (action == 'link' && done) _linked(e['game']);
       }
+      _follow(release, e);
       release = e;
       nick = e['nick'] ?? nick;
       if (e['signedOut'] == true) account = const {'signedIn': false};
@@ -1660,6 +1709,7 @@ class Studio extends ChangeNotifier {
     _pulse?.cancel();
     _stale?.cancel();
     _served?.cancel();
+    _builds?.cancel();
     windows?.release();
     editor.dispose();
     await core?.close();

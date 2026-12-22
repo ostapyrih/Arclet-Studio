@@ -22,27 +22,21 @@ class StorePage extends StatefulWidget {
 class _StorePageState extends State<StorePage> {
   Studio get studio => widget.studio;
   Json? get release => studio.release;
-  Timer? _poll;
+  Timer? _clock;
 
   @override
   void initState() {
     super.initState();
     studio.readListing();
     studio.refreshAccount();
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
-      final List targets = release?['targets'] ?? const [];
-      if (studio.sending == null &&
-          targets.any(
-            (t) => const {'queued', 'building'}.contains(t['status']),
-          )) {
-        studio.refreshAccount();
-      }
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (studio.serverBuilding) setState(() {});
     });
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _clock?.cancel();
     super.dispose();
   }
 
@@ -562,7 +556,14 @@ class _StorePageState extends State<StorePage> {
     final c = context.c;
     final String status = row['status'];
     final String? error = row['error'];
-    return ListTile(
+    final working = const {'queued', 'building'}.contains(status);
+    final since = studio.buildSince[row['target']];
+    final waited = !working || since == null
+        ? Duration.zero
+        : DateTime.now().difference(since);
+    final clock =
+        '${waited.inMinutes}:${'${waited.inSeconds % 60}'.padLeft(2, '0')}';
+    final tile = ListTile(
       leading: Icon(
         const {
               'built': Icons.check_circle_outline,
@@ -577,15 +578,30 @@ class _StorePageState extends State<StorePage> {
             : c.muted,
       ),
       title: Text(row['target']),
-      subtitle: error == null
+      subtitle: working
+          ? Text(
+              context.t(
+                waited.inMinutes >= 6
+                    ? 'buildsLate'
+                    : status == 'queued'
+                    ? 'stepQueued'
+                    : 'stepBuilding',
+              ),
+              style: context.small,
+            )
+          : error == null
           ? null
           : SelectableText(error, maxLines: 12, style: context.mono),
       trailing: Text(
         context.t(status == 'failed' ? 'buildFailed' : status, [
-          row['bytes'] ?? 0,
-        ]),
+              row['bytes'] ?? 0,
+            ]) +
+            (working ? ' · $clock' : ''),
       ),
     );
+    return working
+        ? Column(children: [tile, const LinearProgressIndicator(minHeight: 2)])
+        : tile;
   }
 
   Widget _list(List<Widget> rows) => Card(

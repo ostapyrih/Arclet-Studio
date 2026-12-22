@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from .platform_io import EXE
+from .platform_io import EXE, trust_the_web
 from .run import NativeRequest, native_session
 
 
@@ -111,6 +111,7 @@ def main():
     parser.add_argument("command", choices=["build", "inspect", "sim", "run", "usb", "online", "serve", "mcp"])
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    trust_the_web()
     try:
         return command(args.command, args.args)
     except KeyboardInterrupt:

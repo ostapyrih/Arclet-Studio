@@ -156,7 +156,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    HardwareKeyboard.instance.addHandler(_key);
+    // Before the widgets: a key of the game must not also move through the window.
+    FocusManager.instance.addEarlyKeyEventHandler(_early);
     studio.confirmSdk = (pin) async =>
         mounted &&
         await confirm(
@@ -214,7 +215,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    HardwareKeyboard.instance.removeHandler(_key);
+    FocusManager.instance.removeEarlyKeyEventHandler(_early);
     _updates?.cancel();
     _editors?.cancel();
     _devices?.cancel();
@@ -269,6 +270,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     LogicalKeyboardKey.keyZ: 16,
     LogicalKeyboardKey.keyX: 32,
   };
+
+  KeyEventResult _early(KeyEvent event) =>
+      _key(event) ? KeyEventResult.handled : KeyEventResult.ignored;
 
   bool _key(KeyEvent event) {
     if (studio.onFrame != null || !mounted) return false;

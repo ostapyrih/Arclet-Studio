@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 
-from . import devices
+from . import devices, platform_io
 from .run import Session, SYSTEM_PROFILES, deploy, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
@@ -59,7 +59,7 @@ class Line:
 class Panel:
     """Copies the screen out of the console's memory and repeats buttons that are held."""
     def __init__(self, stack, media, kind, work):
-        self.kind, self.file = kind, Path(work) / "pixels"
+        self.kind, self.take = kind, stack.enter_context(platform_io.snapshots(work))
         self.sound, self.lock = deque(), threading.Lock()
         self.media = Media(media, kind.width * kind.height)
         stack.callback(self.media.close)
@@ -138,13 +138,15 @@ class Panel:
         due = time.monotonic()
         try:
             while not self.ended.is_set():
-                self.command("pmemsave", val=0x20000000, size=size, filename=str(self.file))
-                picture, sound = self.file.read_bytes(), self.heard()
+                began = time.monotonic()
+                picture = self.take(lambda name: self.command("pmemsave", val=0x20000000, size=size, filename=name), size)
+                cost, sound = time.monotonic() - began, self.heard()
                 if len(picture) == size and (picture != last or sound):
                     self.media.publish(picture, sound)
                     last = picture
                 self.press(line, held)
-                due = max(due + FRAME, time.monotonic())
+                # The console stands still while its screen is copied: leave it most of the time.
+                due = max(due + FRAME, time.monotonic() + min(3 * cost, .2))
                 self.ended.wait(due - time.monotonic())
         except (OSError, ValueError) as exc:
             if not self.ended.is_set():

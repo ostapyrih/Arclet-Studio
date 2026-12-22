@@ -22,7 +22,6 @@ from urllib.request import Request, urlopen
 import zipfile
 
 import arclet_sdk as sdk
-import certifi
 
 from .platform_io import EXE, lock_flash
 
@@ -186,14 +185,11 @@ def alone():
 
 def _download(source, path):
     """Yields the bytes as they arrive; a broken connection goes on from where it stopped."""
-    # A new Windows does not have every root certificate yet, and only its own programs fetch them.
-    trust = ssl.create_default_context()
-    trust.load_verify_locations(certifi.where())
     done, failures = 0, 0
     with path.open("wb") as out:
         while done < source.size:
             try:
-                with urlopen(Request(source.url, headers={"Range": f"bytes={done}-"}), timeout=60, context=trust) as reply:
+                with urlopen(Request(source.url, headers={"Range": f"bytes={done}-"}), timeout=60) as reply:
                     if done and reply.status != 206:
                         raise OSError("the server cannot continue a download")
                     while block := reply.read(1 << 18):
