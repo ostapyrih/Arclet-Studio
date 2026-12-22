@@ -14,6 +14,8 @@ from .database_bridge import bridge
 from .achievements import bridge as award_bridge
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 from . import build_info, native_session, NativeRequest, simulation
@@ -66,7 +68,10 @@ def host(params, emit):
                 if pump:
                     pumps.append((opts.get("player"), pump))
             game = stack.enter_context(subprocess.Popen(
-                args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, **launch))
+                args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **launch))
+            reader = threading.Thread(target=console, args=(game.stdout, emit, opts.get("player") if paired else None))
+            reader.start()
+            stack.callback(reader.join)
             stack.callback(game.kill)
             if transport:
                 child.close()
@@ -96,6 +101,46 @@ def host(params, emit):
                         emit("running", media=media)
             if pipe_read(sys.stdin, 1, .005 if pumps or not ready else .1) == b"":
                 return 1
+
+
+PROBLEM = re.compile(r"(.+?):(\d+):(?:(\d+):)? (?:fatal )?(error|warning): (.*)")
+
+
+def problems(root, output):
+    """Compiler messages by file and line, files of the game relative to it."""
+    rows = []
+    root = Path(root).resolve()
+    for line in (output or "").splitlines():
+        match = PROBLEM.fullmatch(line.strip())
+        if not match:
+            continue
+        name, row, column, severity, message = match.groups()
+        path = Path(os.path.normpath(root / name))
+        found = dict(file=path.relative_to(root).as_posix() if path.is_relative_to(root) else path.name,
+                     project=path.is_relative_to(root), line=int(row), column=int(column or 0),
+                     severity=severity, message=message[:400])
+        if found not in rows:
+            rows.append(found)
+    return sorted(rows, key=lambda r: r["severity"] != "error")[:50]
+
+
+def console(stream, emit, player=None):
+    """What the game writes with arc::log and what stopped it. A flood is cut, not the game."""
+    tags = {} if player is None else dict(player=player)
+    second, count = 0, 0
+    for raw in stream:
+        now = int(time.monotonic())
+        if now != second:
+            if count > 100:
+                emit("log", source="studio", text=f"{count - 100} more lines", **tags)
+            second, count = now, 0
+        count += 1
+        if count > 100:
+            continue
+        text = raw.decode("utf-8", "replace").rstrip()[:400]
+        game = text.startswith("[game] ")
+        if text:
+            emit("log", source="game" if game else "studio", text=text[7:] if game else text, **tags)
 
 
 def compiler_errors(output):
@@ -171,7 +216,16 @@ def perform(params, emit):
         arclet_sdk.install_published(params["pin"])
         return dict(sdk=params["pin"])
     if params["method"] == "project.build":
-        package, info = build_info(root)
+        with tempfile.TemporaryFile() as log:
+            # The SDK's compiler driver writes to this process's own output.
+            for stream in (1, 2):
+                os.dup2(log.fileno(), stream)
+            try:
+                package, info = build_info(root)
+            except subprocess.CalledProcessError as exc:
+                log.seek(0)
+                exc.output = log.read().decode("utf-8", "replace")
+                raise
         return dict(package=str(package), compatibility=info)
     code = host(params, emit) if params["target"] == "host" else native(params, emit)
     return dict(exitCode=code)
@@ -200,8 +254,11 @@ def main():
     output = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
 
+    lock = threading.Lock()
+
     def emit(event, **data):
-        print(json.dumps(dict(event=event, **data), default=list), file=output, flush=True)
+        with lock:
+            print(json.dumps(dict(event=event, **data), default=list), file=output, flush=True)
 
     params = {}
     try:
@@ -220,7 +277,7 @@ def main():
         pass
     except subprocess.CalledProcessError as exc:
         emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.",
-             output=compiler_errors(exc.output))
+             output=compiler_errors(exc.output), problems=problems(params["root"], exc.output))
     except DevelopmentError as exc:
         emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:

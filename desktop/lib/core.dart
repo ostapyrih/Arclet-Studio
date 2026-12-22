@@ -65,6 +65,7 @@ class Core {
       ],
       environment: tools.existsSync()
           ? {
+              'ARCLET_STUDIO_TOOLS': tools.path.replaceAll('/', r'\'),
               'PATH':
                   '${tools.path.replaceAll('/', r'\')};${Platform.environment['PATH'] ?? ''}',
             }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 
+import '../agent.dart';
 import '../core.dart';
 import '../strings.dart';
 import '../studio.dart';
@@ -243,6 +244,10 @@ class _ProjectPageState extends State<ProjectPage> {
                             ),
                     ),
                   Text(context.t('sdkMore'), style: context.small),
+                  const SizedBox(height: 26),
+                  Text(context.t('agents'), style: context.heading),
+                  const SizedBox(height: 8),
+                  AgentSection(studio),
                   const SizedBox(height: 26),
                   Text(context.t('builds'), style: context.heading),
                   const SizedBox(height: 8),

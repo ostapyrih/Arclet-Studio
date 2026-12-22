@@ -1,8 +1,11 @@
 """The Project tree: what an open game holds, and new folders, scenes, scripts and assets."""
+import base64
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 
 import arclet_sdk as sdk
 from . import scenes
@@ -14,6 +17,7 @@ SKIP_TOP = {"build", "dist", "studio"}
 SKIP = {"__pycache__", "node_modules"}
 SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".key", ".pem"}
 LIMIT = 5000
+FILE_LIMIT = 4 << 20
 KINDS = {"script": {".c", ".cc", ".cpp", ".h", ".hpp", ".ino"},
          "image": {".png"},
          "sound": {".wav", ".song"},
@@ -99,6 +103,62 @@ def place(root, folder):
     top = folder.split("/")[0]
     check(top not in SKIP_TOP and not SKIP.intersection(folder.split("/")), "folder", "not part of the game sources")
     return path
+
+
+def source(root, path):
+    """A file of the game's sources by its path, which may not exist yet."""
+    check(isinstance(path, str) and path, "path", "expected a path in the project")
+    folder, _, name = path.rpartition("/")
+    file = place(root, folder) / name
+    check(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]{0,99}", name) and not name.endswith((".", " "))
+          and not RESERVED.fullmatch(name.split(".")[0]) and file.suffix.lower() not in SKIP_SUFFIXES
+          and not file.is_symlink() and not file.is_dir(), "path", "not a source file of the game")
+    return file
+
+
+def read(root, path):
+    file = source(root, path)
+    check(file.is_file(), path, "no such file")
+    data = file.read_bytes()
+    check(len(data) <= FILE_LIMIT, path, "larger than 4 MiB")
+    try:
+        return dict(path=path, bytes=len(data), text=data.decode("utf-8"))
+    except UnicodeDecodeError:
+        return dict(path=path, bytes=len(data), data=base64.b64encode(data).decode("ascii"))
+
+
+def write(root, path, text=None, data=None):
+    """Create or replace one file, all of it or nothing."""
+    check(isinstance(text, str) != isinstance(data, str), "file", "expected text or base64 data")
+    file = source(root, path)
+    check(path not in ("studio.json", "assets.json") and kind(file.name) not in ("scene", "prefab"),
+          path, "change scenes and assets in the editor")
+    body = text.encode() if data is None else base64.b64decode(data, validate=True)
+    check(len(body) <= FILE_LIMIT, path, "larger than 4 MiB")
+    if path == "game.json":
+        from . import projects
+        projects.validate(root, json.loads(body))
+    if not file.exists():
+        fresh(file.parent, file.name)
+    with tempfile.NamedTemporaryFile(dir=file.parent, prefix=".arclet-", delete=False) as out:
+        temp = Path(out.name)
+        out.write(body)
+    try:
+        temp.chmod(file.stat().st_mode & 0o777 if file.exists() else 0o644)
+        temp.replace(file)
+    finally:
+        temp.unlink(missing_ok=True)
+    return dict(path=path, bytes=len(body))
+
+
+def docs(root, name=None):
+    """The guides of the SDK this game is pinned to: their list, or one of them."""
+    folder = sdk.sdk_root(sdk.metadata(root).get("sdk")) / "sdk/docs/en"
+    names = sorted(p.stem for p in folder.glob("*.md"))
+    if name is None:
+        return dict(guides=names)
+    check(name in names, "name", "expected one of " + ", ".join(names))
+    return dict(guide=name, text=(folder / f"{name}.md").read_text(encoding="utf-8"))
 
 
 def fresh(folder, name):

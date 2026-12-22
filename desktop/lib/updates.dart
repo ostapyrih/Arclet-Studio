@@ -13,6 +13,10 @@ class Installation {
   String get helper => '$base/updater/updater.py';
   String get python =>
       '$base/updater/python/${Platform.isWindows ? "python.exe" : "bin/python3"}';
+
+  /// An interpreter that stays where it is while Core and Studio update.
+  String get stable =>
+      '$base/core/python/${Platform.isWindows ? "python.exe" : "bin/python3"}';
   bool get managed => !local && File(helper).existsSync();
   String get trial => Platform.environment['ARCLET_STUDIO_TRIAL'] ?? '';
   Json active = {};

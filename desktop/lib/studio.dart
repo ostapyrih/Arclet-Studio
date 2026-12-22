@@ -97,6 +97,17 @@ class Studio extends ChangeNotifier {
   /// Arclet ID sign-in and the server builds of this version, as Core reported.
   Json account = const {};
   Json? release;
+
+  /// Agents working in this project over MCP, and whether they may.
+  List<String> agents = const [];
+  bool agentsAllowed = true;
+  Timer? _stale;
+
+  /// Set by the window: a person answers what an agent may not do alone.
+  Future<bool> Function(Json question)? confirmAgent;
+
+  /// Set by the window: a question nobody answered in time goes away.
+  void Function(int question)? withdraw;
   final requests = <int, Json>{};
 
   /// The Project tree, the path selected in it and what that file holds.
@@ -192,6 +203,13 @@ class Studio extends ChangeNotifier {
         unawaited(updates.check());
       }
       await c.call('inspector.subscribe');
+      if (!install.local) {
+        try {
+          await c.call('agent.connect', {'python': install.stable});
+        } on StateError {
+          // A read-only profile only costs the connection of agents.
+        }
+      }
       core = c;
       coreVersion = updates.coreVersion = version;
       requests.clear();
@@ -250,7 +268,68 @@ class Studio extends ChangeNotifier {
     if (features['pair'] != true) paired = false;
     _state(await core!.call('core.state'));
     prefs.remember(result['path']);
+    if (!manager) _agents(await _listen());
     await _files();
+  }
+
+  // Agents
+
+  Future<Json> _listen() async =>
+      await core!.call('agent.listen', {'enabled': agentsAllowed});
+
+  void _agents(Json state) {
+    agents = List<String>.from(state['agents']);
+    agentsAllowed = state['enabled'];
+    notifyListeners();
+  }
+
+  /// Lets agents into this project, or sends them away.
+  Future<void> allowAgents(bool allowed) async {
+    agentsAllowed = allowed;
+    try {
+      _agents(await _listen());
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  /// How an agent joins this project: the command and the configuration.
+  Future<Json> agentSetup() async => await core!.call('agent.connect', {
+    if (!install.local) 'python': install.stable,
+  });
+
+  Future<void> _question(Json e) async {
+    final int number = e['question'];
+    if (e['expired'] == true) {
+      withdraw?.call(number);
+      return;
+    }
+    final allow = await confirmAgent?.call(e) ?? false;
+    try {
+      await core?.call('agent.answer', {'question': number, 'allow': allow});
+    } on StateError {
+      // The time to answer is over, or the agent has left.
+    }
+  }
+
+  /// Shows what an agent changed. Several changes in a row are read once.
+  void _changed(String method) {
+    final part = method.split('.').first;
+    note(t('logAgent', [method]));
+    _stale?.cancel();
+    _stale = Timer(const Duration(milliseconds: 120), () async {
+      if (closed || core == null || project == null) return;
+      try {
+        if (part == 'sdk') {
+          await refreshSdk();
+          project = await core!.call('project.open', {'path': path});
+        }
+        _state(await core!.call('core.state'));
+        await _files();
+      } catch (e) {
+        failure(e);
+      }
+    });
   }
 
   void _state(Json state) {
@@ -713,7 +792,25 @@ class Studio extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (kind == 'agent') {
+      _agents(e);
+      return;
+    }
+    if (kind == 'confirm') {
+      _question(e);
+      return;
+    }
+    if (kind == 'changed') {
+      _changed(e['method']);
+      return;
+    }
+    if (kind == 'log') {
+      final lead = screens.length > 1 ? '${t('player', [e['player']])}: ' : '';
+      note('$lead${e['text']}');
+      return;
+    }
     if (kind == 'disconnected') {
+      agents = const [];
       account = const {};
       core = null;
       _release();
@@ -854,6 +951,7 @@ class Studio extends ChangeNotifier {
     closed = true;
     _ticker?.cancel();
     _pulse?.cancel();
+    _stale?.cancel();
     windows?.release();
     editor.dispose();
     await core?.close();

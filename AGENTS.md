@@ -23,6 +23,8 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 
 ## Things to know
 
+- The MCP server (`arclet_studio/mcp.py`) has no logic of its own. Give every new Core method
+  a rule in `arclet_studio/agent.py` and a tool; `tests/mcp_smoke.py` plays a game through MCP.
 - Core does not import the CLI and does not compile games itself; it uses the SDK manager.
 - The host simulator uses a pinned engine snapshot from Arclet and the game's SDK; it is
   not a performance benchmark. It runs exactly one native ABI (`ENGINE_ABI` in

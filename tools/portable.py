@@ -44,6 +44,18 @@ def smoke(bundle):
             or info["media"] != spec["media"] or not set(spec["methods"]) <= set(info["methods"])
             or not info["usb"] or "Install Arclet CLI" in account.get("unavailable", "")):
         raise RuntimeError(f"Incompatible portable build: {info} {account}")
+    # An agent starts the MCP server through the launcher that Desktop keeps up to date.
+    with tempfile.TemporaryDirectory() as cwd:
+        env = dict(os.environ, PATH="", ARCLET_HOME=cwd)
+        python = str(bundle.resolve() / PYTHON)
+        request = dict(jsonrpc="2.0", id=1, method="agent.connect", params=dict(python=python))
+        subprocess.run([python, "-IB", "-m", "arclet_studio", "serve", "--stdio"], cwd=cwd, env=env, timeout=30,
+                       input=json.dumps(request).encode() + b"\n", stdout=subprocess.DEVNULL, check=True)
+        (Path(cwd) / "game.json").write_text("{}")
+        hello = subprocess.run([python, "-I", Path(cwd) / "studio/mcp.py", cwd], env=env, timeout=30, check=True,
+                               input=b'{"jsonrpc":"2.0","id":1,"method":"initialize"}\n', stdout=subprocess.PIPE)
+    if json.loads(hello.stdout)["result"]["serverInfo"]["version"] != version:
+        raise RuntimeError("The MCP server did not start")
     print(target(), info)
 
 

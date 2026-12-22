@@ -324,6 +324,63 @@ const strings = <String, (String, String)>{
     'Файли ігор не зміняться. Цю версію не опубліковано, тож Studio не зможе завантажити її знову.',
   ),
   'logRemoved': ('SDK {0} removed', 'SDK {0} видалено'),
+  'agents': ('AI agents (MCP)', 'AI-агенти (MCP)'),
+  'agentsText': (
+    'Claude Code, Codex and other agents can build this game with you: scenes, assets, scripts, runs and screenshots. Their changes show here at once, and Ctrl+Z undoes scene edits.',
+    'Claude Code, Codex та інші агенти можуть робити цю гру разом із тобою: сцени, асети, скрипти, запуск і знімки екрана. Їхні зміни одразу видно тут, а зміни сцени скасовує Ctrl+Z.',
+  ),
+  'agentsNow': ('Connected: {0}', 'Підключено: {0}'),
+  'agentsOff': (
+    'Agents are not allowed in this project.',
+    'Агентів до цього проєкту не допущено.',
+  ),
+  'agentSetup': ('Connect an agent', 'Підключити агента'),
+  'agentAllow': ('Allow agents', 'Дозволити агентів'),
+  'agentDisconnect': ('Disconnect agents', 'Від’єднати агентів'),
+  'agentTerminal': (
+    'Run these two lines in a terminal once.',
+    'Виконай ці два рядки в терміналі один раз.',
+  ),
+  'agentOther': ('Other clients', 'Інші клієнти'),
+  'agentOtherText': (
+    'Add this to the MCP settings of the client.',
+    'Додай це в налаштування MCP клієнта.',
+  ),
+  'agentSafe': (
+    'The agent sees only this project. Deleting, importing files from outside and starting a real console wait for your answer in this window.',
+    'Агент бачить лише цей проєкт. Видалення, імпорт файлів ззовні та запуск на справжній консолі чекають твоєї відповіді в цьому вікні.',
+  ),
+  'copy': ('Copy', 'Копіювати'),
+  'copied': ('Copied', 'Скопійовано'),
+  'done': ('Done', 'Готово'),
+  'logAgent': ('Agent: {0}', 'Агент: {0}'),
+  'askAgent': ('{0} asks', '{0} просить дозволу'),
+  'askAllow': ('Allow', 'Дозволити'),
+  'askRefuse': ('Refuse', 'Відмовити'),
+  'ask.asset.remove': (
+    'Remove the asset "{0}" from the game. Its file stays.',
+    'Прибрати асет «{0}» з гри. Його файл лишиться.',
+  ),
+  'ask.data.reset': (
+    'Delete all local saves and test data of this game.',
+    'Видалити всі локальні збереження й тестові дані цієї гри.',
+  ),
+  'ask.sdk.remove': (
+    'Delete SDK {0} from this computer.',
+    'Видалити SDK {0} з цього комп’ютера.',
+  ),
+  'ask.editor.reload': (
+    'Drop all unsaved scene changes, also yours.',
+    'Відкинути всі незбережені зміни сцен, також твої.',
+  ),
+  'ask.session.start': (
+    'Start this game on the console connected to {0}.',
+    'Запустити цю гру на консолі, підключеній до {0}.',
+  ),
+  'ask.project.add': (
+    'Copy this file from outside the project into the game: {0}',
+    'Скопіювати в гру файл ззовні проєкту: {0}',
+  ),
   'switchSdk': ('Switch', 'Перейти'),
   'needSdk': (
     'Install a compatible SDK first.',

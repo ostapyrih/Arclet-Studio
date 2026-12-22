@@ -106,3 +106,5 @@ jobs:
           ARCLET_INSPECTOR_SMOKE: ${{ runner.os == 'Linux' && '1' || '0' }}
           ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
         run: python tests/host_smoke.py
+      - name: Make a game through MCP alone, then beside an editor
+        run: python tests/mcp_smoke.py

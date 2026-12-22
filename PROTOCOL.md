@@ -40,6 +40,9 @@ interleave with replies. Correlate by operation number, independent of request I
 | `project.create` | Make a game in a new absolute `path`, whose last part is the game ID, and open it. Optional `title`, `sdk`, `template` and `display`. `template` is `2d` (one scene), `platformer` (two levels) or `code` (default: the SDK's own C++ template). The first two need an SDK whose catalog row has `scenes`. `display` lists `color`, `mono` or both (default). Without `sdk` use the newest installed compatible version. A failure leaves no folder. |
 | `project.files` | `entries` of the game sources, folders first, each with a `path` and a `kind`: `folder`, `scene`, `prefab`, `script`, `image`, `sound`, `text` or `file`. Scenes and prefabs also have an `id`. `scenes` tells whether the game uses them, `start` is the start scene, `problem` says why the scenes cannot be read. `changed` marks an imported file whose original is newer. Build output, hidden files and links are left out. |
 | `project.add` | Create an entry of a `kind` in an existing `folder` (empty for the project itself) and return its `path`. `folder` and `scene` take a `name`. `script` also registers its type when the game has scenes. `asset` copies the absolute `source`; a PNG, tile map, font, sound, song or text table also becomes an asset of the game, and a file that does not convert is refused. The path of the original is kept on this computer only. In a game with scenes, scenes live under `scenes` and scripts under `scripts`. The scene changes are saved at once, so unsaved editor changes are refused. |
+| `file.read`, `file.write` | One source file by `path`: `text`, or base64 `data` when it is not UTF-8, up to 4 MiB. Writing replaces the whole file in an existing folder. `game.json` is validated first. Scenes, `studio.json` and `assets.json` change only through `editor.*` and `asset.*`. Build output, hidden files and keys are refused. |
+| `sdk.docs` | The guides of the SDK the game uses; with `name`, the `text` of one. |
+| `agent.listen`, `agent.answer`, `agent.connect` | For the window of an open project, see [Agents](#agents-mcp). |
 | `sdk.catalog` | Installed and published SDKs, newest first, with `installed`, `published`, `compatible` and `scenes` flags and the installed size in `bytes`. With `projects`, a list of game folders, each row names those pinned to it. No network access. |
 | `sdk.remove` | Delete one installed `version`. Projects are not changed: a game pinned to it needs `sdk.install` again. |
 | `tools.check` | Whether the host C++ compiler and Local Runtime tools are on PATH. |
@@ -58,13 +61,16 @@ interleave with replies. Correlate by operation number, independent of request I
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
 | `player.add`, `player.select`, `data.reset` | Local only, while idle. Select by integer `player`. Reset clears temporary host saves for all test players and the event log. Player 1 exists by default. Opening another project or closing Core discards temporary data. Physical console profiles and saves remain independent. |
-| `logs.list` | Up to 256 lifecycle and numeric profiling records for the current environment. No raw game output, serial logs or credential data. |
+| `logs.list` | Up to 1000 records of the current environment: how operations went, profiling numbers and `log` lines of host games. No serial logs or credential data. |
 
 One operation can run at a time. A session emits `running` when ready and
 may emit `profile` with numerical fields in `metrics` from the native profiler.
 Each operation ends with `finished` (game `exitCode`, build result or sync
 settings), `failed` with `reason` (and the compiler's messages as a list of lines in
-`output` when a build failed), or `cancelled`. Release mappings on terminal
+`output` when a build failed), or `cancelled`. After a compiler error `problems` lists `file`,
+`line`, `column`, `severity` and `message`; `project` tells whether the file belongs to the game.
+A host game emits `log` with `text` and a `source`: `game` for its own `log()`, `studio` for the
+simulator. More than 100 lines a second are cut. Release mappings on terminal
 events. Closing stdin cancels work and releases session resources.
 
 Standard errors include parse (-32700), invalid request (-32600), method
@@ -588,9 +594,41 @@ runtime-enabled project or change a value in Scene Run, respectively.
 {"op":"field","id":"control","field":"speed","value":2}
 ```
 
+`fields` with the same `id`, `source` and a new `fields` map changes a registered
+script. Objects keep the values that still fit; others start empty.
+
 Object references must stay inside the same scene or prefab. Use
 `editor.references` to locate incoming field links. For the installed SDK
 and Core pair, run `python tests/scene_game_smoke.py` from the checkout.
 Add `--qemu h1` for a developer emulator configured with ARCLET_QEMU and
 ARCLET_STUDIO_FIRMWARE. The test replays A, A, B, A, B and checks the
 score, fresh level, memory counter recovery and HOME exit.
+
+## Agents (MCP)
+
+`arclet-studio mcp [folder]` (also `arclet mcp`) is a Model Context Protocol server
+on stdio for one game. Its tools only call the methods above. `arclet_studio/agent.py`
+lists every method as allowed, confirmed by a person, or private with the reason.
+A new method must be added there and, unless private, to a tool in `arclet_studio/mcp.py`.
+`tests/test_mcp.py` fails otherwise.
+
+An editor window calls `agent.listen` after `project.open`. Core then opens a port on
+127.0.0.1 and writes its number and a random key to `ARCLET_HOME/studio/agents`, in a file
+only this user can read. The MCP server of the same game joins that Core and shares
+its draft, undo history and running game. Without a window it starts a Core of its own.
+`agent.listen` with `enabled` false disconnects the agents and keeps them out.
+
+The window receives these events:
+
+| Event | Meaning |
+| --- | --- |
+| `agent` | `enabled` and the names of the connected `agents` |
+| `changed` | An agent called `method`, which changes the project, players or SDKs. Read the state again. |
+| `confirm` | `agent` wants to call `method` with `params`. Answer with `agent.answer`, the `question` number and a boolean `allow`. With `expired` the question is over: nobody answered for 120 seconds. |
+
+Removing an asset or an SDK, resetting data, discarding the draft, importing a file from
+outside the project and starting a USB console need that answer. Without a window
+they are refused. Signing in, Development and server drafts are never open to agents.
+
+`agent.connect` returns the `command` and `config` an MCP client needs. With `python`, an
+interpreter that stays in place, it writes a launcher that finds the Core in use after updates.

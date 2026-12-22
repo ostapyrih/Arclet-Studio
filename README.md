@@ -54,6 +54,20 @@ Run `arclet-studio serve --stdio` or `arclet serve --stdio` from matching
 source builds. Start with `core.info`. See [protocol 1.0](PROTOCOL.md) for
 project operations, session events, cancellation and binary media.
 
+## AI agents (MCP)
+
+`arclet-studio mcp <game folder>` lets Claude Code, Codex and other MCP clients build
+a game: scenes, assets, scripts, runs, buttons, screenshots, the console and local services.
+
+```sh
+cd jumper
+claude mcp add arclet -- arclet mcp "$PWD"
+```
+
+Studio Desktop shows the exact command on the Project page. When the game is open there,
+the agent works in that window: you see its changes, can undo them, and confirm deletions.
+See [the protocol](PROTOCOL.md#agents-mcp).
+
 ## Core API
 
 ```python

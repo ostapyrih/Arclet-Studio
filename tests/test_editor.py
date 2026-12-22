@@ -168,3 +168,13 @@ class EditorTest(unittest.TestCase):
             self.assertFalse(result["applied"])
             self.assertEqual(result["diagnostic"]["object"], "goal")
         self.assertTrue(self.rpc["editor.apply"]([dict(op="field", id="reward", field="points", value=5)])["applied"])
+        # Other fields: what still fits keeps its value, the rest starts empty.
+        self.assertTrue(self.rpc["editor.apply"]([dict(op="fields", id="Coin", source="scripts/coin.cpp", fields=dict(
+            points="int", ready="int", target="object"))])["applied"])
+        goal = next(o for d in self.rpc["editor.open"]()["files"].values() if "objects" in d
+                    for o in d["objects"] if o["id"] == "goal")
+        self.assertEqual(next(c for c in goal["components"] if c["id"] == "reward")["values"],
+                         dict(points=5, ready=0, target="goal"))
+        for fields in ([], dict(points="float")):
+            self.assertFalse(self.rpc["editor.apply"]([dict(op="fields", id="Coin", source="scripts/coin.cpp",
+                                                            fields=fields)])["applied"])

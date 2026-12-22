@@ -16,6 +16,7 @@ import arclet_sdk as sdk
 from . import assets, files, projects, platform_io, scenes
 from .inspector import Inspector
 from .account import Account
+from .agent import Agents
 from .profiler import Profiler
 from .achievements import Achievements, declarations
 from .database import configuration, Database, LIMIT, FILE_LIMIT
@@ -125,7 +126,7 @@ class Job:
 class Core:
     def __init__(self, notify):
         self.notify = notify
-        self.root = self.job = self.editor = None
+        self.root = self.job = self.editor = self.session = None
         self.number = 0
         self.environment = "Local"
         self.players = [1]
@@ -133,12 +134,16 @@ class Core:
         self.inspector = Inspector(notify)
         self.profiler = Profiler(self)
         self.account = Account(notify)
-        self.logs = deque(maxlen=256)
+        self.logs = deque(maxlen=1000)
         self.lock = threading.Lock()
+        # One request at a time, from the window or from an agent.
+        self.gate = threading.RLock()
+        self.agents = Agents(self)
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.databases = tempfile.TemporaryDirectory(prefix="studio-db-")
 
     def close(self):
+        self.agents.close()
         self.account.cancel()
         if self.job:
             self.job.stop()
@@ -162,9 +167,11 @@ class Core:
         return self.root
 
     def state(self):
-        return dict(environment=self.environment, players=self.players if self.environment == "Local" else [],
+        active = self.job and self.job.reader.is_alive()
+        return dict(session=self.session if active and self.job.running else None,
+                    environment=self.environment, players=self.players if self.environment == "Local" else [],
                     player=self.player if self.environment == "Local" else None,
-                    operation=self.job.number if self.job and self.job.reader.is_alive() else None)
+                    operation=self.job.number if active else None)
 
     def open(self, path):
         self.idle()
@@ -191,6 +198,11 @@ class Core:
         self.idle()
         editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
         return dict(path=files.add(root, editor, kind, folder, name, source))
+
+    def write_file(self, path, text=None, data=None):
+        root = self.project()
+        self.idle()
+        return files.write(root, path, text, data)
 
     def assets(self, write=False):
         """The assets as saved: the game on disk, or the scene editor's open files."""
@@ -416,9 +428,12 @@ class Core:
                             "failed": "disconnected", "cancelled": "cancelled"}
                 self.inspector.finish(request, data.pop("outcome", fallback[data["event"]]))
             message = dict(tags, **data)
+            if data["event"] == "running":
+                self.session = message
             with self.lock:
                 self.logs.append({k: v for k, v in message.items()
-                                  if k in ("operation", "environment", "player", "event", "metrics", "exitCode")})
+                                  if k in ("operation", "environment", "player", "event", "metrics", "exitCode",
+                                           "text", "source", "reason", "problems")})
             self.notify(message)
 
         try:
@@ -617,6 +632,9 @@ class Core:
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
             "project.create": self.create, "project.add": self.add_file,
             "project.files": lambda: files.tree(self.project()),
+            "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,
+            "sdk.docs": lambda name=None: files.docs(self.project(), name),
+            "agent.listen": self.agents.listen, "agent.answer": self.agents.answer, "agent.connect": self.agents.connect,
             "asset.inspect": lambda path: self.assets().inspect(path),
             "asset.propose": lambda path: self.assets().propose(path),
             "asset.preview": lambda entry, name=None: self.assets().preview(entry, name),

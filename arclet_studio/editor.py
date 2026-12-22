@@ -162,6 +162,21 @@ def change(files, op):
         registry = runtime.setdefault("scripts", {})
         check(op["source"] not in registry, "studio.json/runtime/scripts", "already registered")
         registry[op["source"]] = dict(type=ident, fields=op["fields"])
+    elif action == "fields":
+        registry = (files["studio.json"].get("runtime") or {}).get("scripts", {})
+        source = op["source"]
+        check(source in registry, "studio.json/runtime/scripts", "unknown script")
+        before, now = registry[source]["fields"], op["fields"]
+        check(isinstance(now, dict), "fields", "expected a field map")
+        registry[source]["fields"] = now
+        # Objects keep the values that still fit. A new link starts at the object itself.
+        for doc, siblings in list(entries(files)):
+            for c in doc["components"] if siblings is not None and "components" in doc else ():
+                if c["type"] == "Script" and c["source"] == source:
+                    old = c.get("values", {})
+                    empty = dict(int=0, bool=False, object=doc["id"])
+                    c["values"] = {k: old[k] if k in old and before.get(k) == t else empty.get(t)
+                                   for k, t in now.items()}
     elif action == "start":
         files["studio.json"]["start"] = ident
     else:

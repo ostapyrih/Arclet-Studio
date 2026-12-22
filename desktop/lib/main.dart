@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'benchmark.dart';
+import 'agent.dart';
 import 'pages/files.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
@@ -156,6 +157,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           action: studio.t('installSdk'),
           cancel: studio.t('cancel'),
         );
+    studio.confirmAgent = (question) async {
+      if (!mounted) return false;
+      if (studio.windows != null) showWindow();
+      return askAgent(context, studio, question);
+    };
+    studio.withdraw = (question) {
+      if (mounted) withdrawQuestion(context, question);
+    };
     if (studio.manager) {
       studio.watchEditors();
       _editors = Timer.periodic(
@@ -349,6 +358,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ),
           ),
           if (!studio.manager) ...[
+            AgentChip(studio, wide: width > 900, setup: () => go('project')),
             if (studio.features['pair'] == true)
               DropdownButtonHideUnderline(
                 child: DropdownButton<bool>(
