@@ -32,12 +32,12 @@ class Engine:
         subprocess.run([*([zig, "c++"] if zig else ["clang++"]), "--target=" + target, "-c", "-std=c++20", "-ffreestanding", "-mbulk-memory", "-Oz",
                         "-fno-exceptions", "-fno-rtti", "-I" + str(sdk.Project.open(root).sdk / "sdk/include"),
                         source, "-o", made], check=True, stdout=subprocess.DEVNULL, env=env)
-        subprocess.run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=262144",
+        subprocess.run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=1048576",
                         "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", made, "-o", wasm],
                        check=True, stdout=subprocess.DEVNULL, env=env)
         made.unlink()
-        if wasm.stat().st_size > 65536:
-            raise ValueError("SDK WASM exceeds 64 KiB")
+        if wasm.stat().st_size > 1 << 20:
+            raise ValueError("SDK WASM exceeds 1 MiB")
         self.profile = params.get("profileRuntime", False)
         self.metrics = None
         self.proc = stack.enter_context(subprocess.Popen(
