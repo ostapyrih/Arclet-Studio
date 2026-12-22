@@ -302,20 +302,6 @@ class _ServicesPageState extends State<ServicesPage> {
     padding: const EdgeInsets.all(16),
     children: [
       Text(context.t('seats', [held['sessions']['max_players'] ?? 1])),
-      if (held['service'] == 'runtime') ...[
-        const SizedBox(height: 10),
-        if (held['stored'].isEmpty)
-          Text(context.t('storedNone'), style: context.small),
-        for (final Json row in held['stored'])
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text(
-              '${row['player'] == null ? context.t('scope.shared') : context.t('player', [row['player']])}: '
-              '${context.t('stored', [row['records'], row['bytes']])}',
-              style: context.mono,
-            ),
-          ),
-      ],
     ],
   );
 

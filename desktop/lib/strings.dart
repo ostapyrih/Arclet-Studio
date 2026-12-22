@@ -853,11 +853,6 @@ const strings = <String, (String, String)>{
   'unlocked': ('unlocked', 'відкрито'),
   'waitsNetwork': ('waits for the network', 'чекає на мережу'),
   'seats': ('Players in a session: up to {0}', 'Гравців у сесії: до {0}'),
-  'stored': ('{0} records · {1} B', 'Записів: {0} · {1} Б'),
-  'storedNone': (
-    'The server code has saved nothing yet.',
-    'Серверний код ще нічого не зберіг.',
-  ),
   'request': ('Request', 'Запит'),
   'response': ('Response', 'Відповідь'),
   'noBodies': (

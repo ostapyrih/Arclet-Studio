@@ -1,6 +1,5 @@
 """The services of a game at a glance and what they hold in Local, for the person and an agent."""
 from contextlib import closing
-import sqlite3
 
 import arclet_sdk as sdk
 
@@ -59,21 +58,6 @@ def achievements(core):
                 items=[dict(item, title=titles[item["id"]]) for item in state["items"]])
 
 
-def runtime(core):
-    """Records of the server code by player. Their bytes belong to the game, so only sizes are shown."""
-    path = core.database_path("runtime")
-    policy = sdk.metadata(core.project())["sessions"]
-    rows = []
-    if path.exists():
-        with closing(sqlite3.connect(path)) as db:
-            try:
-                rows = [dict(player=owner or None, records=count, bytes=size) for owner, count, size in db.execute(
-                    "SELECT owner,count(*),sum(length(value)) FROM records GROUP BY owner ORDER BY owner")]
-            except sqlite3.OperationalError:
-                pass  # the server code has not started yet
-    return dict(sessions=policy, stored=rows)
-
-
 def read(core, service=None):
     if service is None:
         return overview(core)
@@ -87,8 +71,6 @@ def read(core, service=None):
         data = collections(core, service)
     elif service == "achievements":
         data = achievements(core)
-    elif service == "runtime":
-        data = runtime(core)
     else:
         data = dict(sessions=sdk.metadata(core.project())["sessions"])
     return dict(service=service, **data)

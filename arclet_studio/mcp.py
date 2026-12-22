@@ -789,7 +789,7 @@ def build_tools(s, action="list", name=None):
       "person's account, so the person confirms", "Local", "Development"),
       service=choice("Local only: what this service holds", "database", "storage", "achievements", "matchmaking", "runtime"))
 def service_data(s, environment=None, service=None):
-    """The services the game declares, where each one runs, and with `service` its test data: collections and documents, achievements, or records of the server code."""
+    """The services the game declares, where each one runs, and with `service` its test data: collections with documents or files, or achievements. Server code keeps its data in Database and Files."""
     if environment:
         s.call("environment.set", name=environment)
     return s.call("services.read", service=service)

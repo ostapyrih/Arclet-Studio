@@ -48,6 +48,8 @@ def main():
                 vm.call(1, "start")
                 assert vm.call(1, "arc_instance", 1, data=b"a")[0] == 1
                 assert vm.call(1, "arc_init", 4)[0] == 1
+            subprocess.run([sys.executable, Path(__file__).with_name("server_smoke.py").resolve()],
+                           cwd=work, check=True, timeout=60)
             subprocess.run([sys.executable, Path(__file__).with_name("profile_smoke.py").resolve()],
                            cwd=work, check=True, timeout=180)
             subprocess.run([sys.executable, Path(__file__).with_name("runtime_smoke.py").resolve()],

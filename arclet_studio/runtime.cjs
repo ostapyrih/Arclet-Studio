@@ -23,9 +23,19 @@ function execute({id, name, args, data, profile}) {
     instances.set(id, instantiate());
     return [1, ""];
   }
-  const {api, offset} = name === "arc_rpc" ? instantiate() : instances.get(id);
+  const vm = instances.get(id);
+  const {api} = vm;
+  if (name === "cloud.open") {
+    // The mailbox for Database and Files, when the server code includes them.
+    if (!api.arc_cloud_rpc) return [null, ""];
+    vm.cloud = api.arc_cloud_buffer();
+    vm.size = api.arc_cloud_size();
+    return [vm.size, ""];
+  }
   if (!api[name]) return [null, ""];
-  const bytes = () => Buffer.from(api.memory.buffer, offset, 230);
+  const cloud = name === "arc_cloud_rpc";
+  const offset = cloud ? vm.cloud : vm.offset;
+  const bytes = () => Buffer.from(api.memory.buffer, offset, cloud ? vm.size : 230);
   bytes().set(Buffer.from(data, "hex"));
   if (name === "arc_accept" || name === "arc_transfer") args[0] = BigInt(args[0]);
   const cpu = profile && process.cpuUsage();
@@ -39,7 +49,8 @@ function execute({id, name, args, data, profile}) {
               memoryBytes: api.memory.buffer.byteLength};
   }
   if (!Number.isInteger(result)) throw Error();
-  const length = name === "arc_event" ? result & 255 : result;
+  // A negative result of the mailbox is the answer of a call: -1 - its length.
+  const length = name === "arc_event" ? result & 255 : cloud && result < 0 ? -1 - result : result;
   return [result, bytes().subarray(0, Math.max(0, length)).toString("hex"), sample];
 }
 
