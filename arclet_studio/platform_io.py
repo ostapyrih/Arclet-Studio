@@ -3,11 +3,9 @@ import contextlib
 import os
 import signal
 import socket
-import ssl
 import subprocess
 import sys
 import time
-import urllib.request
 
 import certifi
 
@@ -57,13 +55,12 @@ def keyboard(stack):
 
 
 def trust_the_web():
-    """Every download of this process also trusts the public root certificates Studio brings.
+    """This process and its children also trust the public root certificates Studio brings.
 
     A new Windows fetches a root only when one of its own programs needs it, so Python there
-    refuses sites that open in the browser."""
-    context = ssl.create_default_context()
-    context.load_verify_locations(certifi.where())
-    urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=context)))
+    refuses sites that open in the browser. OpenSSL reads this file in addition to the Windows store."""
+    if WINDOWS:
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
 
 @contextlib.contextmanager

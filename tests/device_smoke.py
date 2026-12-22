@@ -69,7 +69,7 @@ def browse(hardware, media):
     ident = devices.create(hardware)["id"]
     try:
         with session(dict(device=ident, media=str(media)), lambda *_, **__: None) as console:
-            panel, waits = console.panel, []
+            panel, waits, lines, slow = console.panel, [], [], []
 
             def picture():
                 slot = 8 + (panel.media.sequence & 1) * panel.media.slot
@@ -79,7 +79,8 @@ def browse(hardware, media):
 
             def follow():
                 while not done.is_set():
-                    console.poll()
+                    if text := console.poll():
+                        lines.append((time.monotonic(), text))
 
             def seen(bit):
                 """Seconds until the screen answers a press, or None."""
@@ -97,16 +98,22 @@ def browse(hardware, media):
             reader.start()
             try:
                 time.sleep(4)
-                for number in range(20):  # right and left, so that no press meets the end of the menu
+                for number in range(40):  # right and left, so that no press meets the end of the menu
+                    asked = time.monotonic()
                     waits.append(seen(3 - number % 2) or 5)
+                    if waits[-1] > .5:
+                        slow.append((asked, waits[-1]))
                     time.sleep(.6)
             finally:
                 done.set()
                 reader.join()
             assert panel.failure is None, panel.failure
             waits.sort()
-            assert waits[10] < .5, waits
-            print(f"{hardware} home: a press is seen in {waits[10] * 1000:.0f} ms, the slowest in {waits[-1] * 1000:.0f}", flush=True)
+            assert waits[20] < .5, waits
+            print(f"{hardware} home: a press is seen in {waits[20] * 1000:.0f} ms, the slowest in {waits[-1] * 1000:.0f}", flush=True)
+            for asked, wait in slow:
+                print(f"  {wait:.1f} s without an answer:", *(f"{at - asked:6.2f} {text}" for at, text in lines
+                                                               if -.5 < at - asked < wait + .5), sep="\n    ", flush=True)
     finally:
         devices.remove(ident)
 
