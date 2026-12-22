@@ -1,4 +1,4 @@
-"""Project operations shared by Studio clients. Only sync contacts the network."""
+"""Project operations shared by Studio clients. None of them contacts the network but sync."""
 from importlib.metadata import entry_points
 import json
 import os

@@ -183,7 +183,7 @@ void showWindow() => nativeLibrary
     .lookupFunction<Void Function(), void Function()>('studio_show')();
 
 void _allowFront(int process) {
-  if (!Platform.isWindows) return;
+  if (!nativeLibrary.providesSymbol('studio_allow_front')) return;
   nativeLibrary.lookupFunction<Void Function(Uint32), void Function(int)>(
     'studio_allow_front',
   )(process);

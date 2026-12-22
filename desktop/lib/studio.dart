@@ -90,6 +90,10 @@ class Studio extends ChangeNotifier {
   Json? project, tools;
   Json features = const {};
   List<Json> catalog = const [];
+
+  /// Arclet ID sign-in and the server builds of this version, as Core reported.
+  Json account = const {};
+  Json? release;
   final requests = <int, Json>{};
   List<int> players = const [1];
   int player = 1;
@@ -378,6 +382,35 @@ class Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Arclet ID and server builds
+
+  Future<void> _ask(String method) async {
+    try {
+      await _reconnect();
+      await core!.call(method);
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<void> signIn() => _ask('account.login');
+  Future<void> cancelSignIn() => _ask('account.cancel');
+  Future<void> signOut() => _ask('account.logout');
+
+  Future<void> refreshBuilds() async {
+    try {
+      final Json state = await core!.call('account.state');
+      // The code of a sign-in in progress came earlier with its event.
+      account = {if (state['waiting'] == true) ...account, ...state};
+      notifyListeners();
+      if (state['signedIn'] == true && project != null) {
+        await core!.call('release.status');
+      }
+    } catch (e) {
+      if (core != null) failure(e);
+    }
+  }
+
   // Test players and data
 
   Future<void> addPlayer() =>
@@ -402,7 +435,25 @@ class Studio extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (kind == 'account') {
+      account = e;
+      if (e['signedIn'] == true) {
+        refreshBuilds();
+      } else {
+        release = null;
+      }
+      notifyListeners();
+      return;
+    }
+    if (kind == 'release') {
+      if (e['path'] != path) return;
+      release = e;
+      if (e['signedOut'] == true) account = const {'signedIn': false};
+      notifyListeners();
+      return;
+    }
     if (kind == 'disconnected') {
+      account = const {};
       core = null;
       _release();
       for (final waiting in _waiting.values) {

@@ -33,20 +33,21 @@ def smoke(bundle):
     with tempfile.TemporaryDirectory() as cwd:
         result = subprocess.run(
             [bundle.resolve() / PYTHON, "-IB", "-m", "arclet_studio", "serve", "--stdio"],
-            input=b'{"jsonrpc":"2.0","id":1,"method":"core.info"}\n', cwd=cwd,
+            input=b'{"jsonrpc":"2.0","id":1,"method":"core.info"}\n'
+                  b'{"jsonrpc":"2.0","id":2,"method":"account.state"}\n', cwd=cwd,
             env=dict(os.environ, PATH="", ARCLET_HOME=cwd), stdout=subprocess.PIPE,
             timeout=30, check=True)
-    info = json.loads(result.stdout)["result"]
+    info, account = (json.loads(line)["result"] for line in result.stdout.splitlines())
     spec = json.loads((ROOT / "desktop/compatibility.json").read_bytes())
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     if (info["version"] != version or info["protocol"] not in spec["protocols"]
             or info["media"] != spec["media"] or not set(spec["methods"]) <= set(info["methods"])
-            or not info["usb"]):
-        raise RuntimeError(f"Incompatible portable build: {info}")
+            or not info["usb"] or "Install Arclet CLI" in account.get("unavailable", "")):
+        raise RuntimeError(f"Incompatible portable build: {info} {account}")
     print(target(), info)
 
 
-def build(sdk):
+def build(sdk, cli):
     triple = target()
     digest = DIGESTS[triple]
     url = ("https://github.com/astral-sh/python-build-standalone/releases/download/"
@@ -64,7 +65,7 @@ def build(sdk):
         with tarfile.open(archive) as source:
             source.extractall(bundle, filter="data")
         subprocess.run([bundle / PYTHON, "-I", "-m", "pip", "install", "--no-compile",
-                        str(sdk.resolve()), ".[usb]"], cwd=ROOT, check=True)
+                        str(sdk.resolve()), str(cli.resolve()), ".[usb]"], cwd=ROOT, check=True)
         for license_file in ROOT.glob("LICENSE*"):
             shutil.copy2(license_file, bundle)
         bundle.rename(dist / "core")
@@ -80,4 +81,4 @@ def build(sdk):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    build(Path(sys.argv[1]), Path(sys.argv[2]))

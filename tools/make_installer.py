@@ -129,7 +129,7 @@ def debian(bundle, out):
         (control / "control").write_text(
             f"Package: arclet-studio\nVersion: {version()}\nArchitecture: amd64\nSection: devel\nPriority: optional\n"
             f"Maintainer: Arclet <noreply@users.noreply.github.com>\nInstalled-Size: {size}\n"
-            f"Depends: {libraries}, g++, zlib1g-dev\nHomepage: https://github.com/ostapyrih/Arclet-Studio\n"
+            f"Depends: {libraries}, g++, zlib1g-dev, libsecret-tools\nHomepage: https://github.com/ostapyrih/Arclet-Studio\n"
             "Description: Create and run games for the Arclet console\n"
             " Projects, a fast game simulator with one or two players, local online\n"
             " services and SDK versions in one window.\n")

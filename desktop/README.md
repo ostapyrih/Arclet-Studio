@@ -20,12 +20,13 @@ is common to this computer. Each project opens in an **editor** window of its ow
 | --- | --- |
 | Game | run on a Color or Mono display, one or two players, input and frame telemetry |
 | Services | requests of the Local environment with filters and details, test players, reset |
-| Project | the folder and the SDK version of this game |
+| Project | the folder and SDK version of this game, Arclet ID sign-in and the server builds of this version for each console |
 
 Every window is a process with its own Core, so a failure in one project leaves
 the others running. A project that is already open comes forward instead of
-opening twice (`lib/windows.dart`). Only the manager installs updates, and it waits
-until the editors are closed.
+opening twice (`lib/windows.dart`). The sign-in is the one of `arclet login`, kept
+by the system. Only the manager installs updates, and it waits until the editors are
+closed.
 
 Games with `sessions` for two or more players offer **2 players**: click a screen
 to give it the keyboard. Language, theme and recent

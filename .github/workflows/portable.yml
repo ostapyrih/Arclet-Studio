@@ -20,13 +20,18 @@ jobs:
           repository: ostapyrih/Arclet-SDK
           ref: 153ebf6dfb16028bd40ad0498f6d70dc5d532953
           path: sdk-source
+      - uses: actions/checkout@v4
+        with:
+          repository: ostapyrih/Arclet-CLI
+          ref: 1a064370bde1df0dbc015e484c36696d4c2a41c7
+          path: cli-source
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Prepare the compiler for the installer
         if: runner.os == 'Windows'
         run: python tools/make_installer.py toolchain "$env:RUNNER_TEMP/tools"
-      - run: python tools/portable.py sdk-source
+      - run: python tools/portable.py sdk-source cli-source
       - uses: actions/upload-artifact@v4
         with:
           name: Core-${{ matrix.os }}

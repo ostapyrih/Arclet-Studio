@@ -24,6 +24,11 @@ void main() {
       'player.add',
       'player.select',
       'inspector.subscribe',
+      'account.state',
+      'account.login',
+      'account.cancel',
+      'account.logout',
+      'release.status',
     ],
   };
 

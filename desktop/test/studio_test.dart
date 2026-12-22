@@ -174,6 +174,51 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('project page shows sign-in and every build', (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.1'};
+    studio.prefs.page = 'project';
+    await tester.pumpWidget(StudioApp(studio));
+    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
+    studio.event({
+      'event': 'account',
+      'signedIn': false,
+      'waiting': true,
+      'url': 'https://example.test/cli/',
+      'code': '12AB34CD',
+    });
+    await tester.pump();
+    expect(find.text('12AB34CD'), findsOneWidget);
+    studio.event({'event': 'account', 'signedIn': false, 'reason': 'expired'});
+    await tester.pump();
+    expect(find.text('expired'), findsOneWidget);
+    studio.account = {'signedIn': true};
+    studio.event({'event': 'release', 'path': '/other', 'targets': []});
+    expect(studio.release, isNull);
+    studio.event({
+      'event': 'release',
+      'path': '/game',
+      'version': '1.2.0',
+      'changed': true,
+      'targets': [
+        {'target': 'esp32', 'status': 'built', 'bytes': 16136},
+        {'target': 'esp32s3', 'status': 'failed', 'error': 'main.cpp:3: no'},
+      ],
+    });
+    await tester.pump();
+    expect(find.text('Built, 16136 bytes'), findsOneWidget);
+    expect(find.text('main.cpp:3: no'), findsOneWidget);
+    expect(find.textContaining('Raise the version'), findsOneWidget);
+    studio.event({'event': 'release', 'path': '/game', 'signedOut': true});
+    await tester.pump();
+    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('losing Core ends the session and keeps the project', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final studio = fake(folder: '/game')

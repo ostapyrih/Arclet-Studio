@@ -15,6 +15,7 @@ import threading
 import arclet_sdk as sdk
 from . import projects, platform_io, scenes
 from .inspector import Inspector
+from .account import Account
 from .profiler import Profiler
 from .achievements import Achievements, declarations
 from .database import configuration, Database, LIMIT, FILE_LIMIT
@@ -131,12 +132,14 @@ class Core:
         self.player = 1
         self.inspector = Inspector(notify)
         self.profiler = Profiler(self)
+        self.account = Account(notify)
         self.logs = deque(maxlen=256)
         self.lock = threading.Lock()
         self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
         self.databases = tempfile.TemporaryDirectory(prefix="studio-db-")
 
     def close(self):
+        self.account.cancel()
         if self.job:
             self.job.stop()
         self.profiler.clear()
@@ -582,6 +585,9 @@ class Core:
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
+            "account.state": self.account.state, "account.login": self.account.login,
+            "account.cancel": self.account.cancel, "account.logout": self.account.logout,
+            "release.status": lambda: self.account.release(self.project()),
             "project.bundle": lambda: projects.bundle(self.project()),
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
             "project.create": self.create, "tools.check": projects.tools,

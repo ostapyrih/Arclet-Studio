@@ -15,6 +15,33 @@ const strings = <String, (String, String)>{
     'No game.json in {0}. Choose the folder of a game.',
     'У {0} немає game.json. Вибери папку гри.',
   ),
+  'builds': ('Server builds', 'Збірки на сервері'),
+  'buildsVersion': ('Version {0}', 'Версія {0}'),
+  'buildsNone': (
+    'Version {0} has not been uploaded. Run: arclet upload .',
+    'Версію {0} ще не завантажено. Виконай: arclet upload .',
+  ),
+  'buildsChanged': (
+    'The sources here differ from the uploaded ones. Raise the version in game.json before the next upload.',
+    'Сорси тут відрізняються від завантажених. Перед наступним завантаженням підніми версію в game.json.',
+  ),
+  'buildsSignIn': (
+    'Sign in to see how the server builds this game for each console.',
+    'Увійди, щоб бачити, як сервер збирає цю гру для кожної консолі.',
+  ),
+  'signIn': ('Sign in to Arclet ID', 'Увійти в Arclet ID'),
+  'signOut': ('Sign out', 'Вийти'),
+  'enterCode': (
+    'Open the page and enter this code:',
+    'Відкрий сторінку й введи цей код:',
+  ),
+  'openPage': ('Open the page', 'Відкрити сторінку'),
+  'openConsole': ('Open in Developer Console', 'Відкрити в Developer Console'),
+  'queued': ('Queued', 'У черзі'),
+  'building': ('Building', 'Збирається'),
+  'built': ('Built, {0} bytes', 'Зібрано, {0} Б'),
+  'buildFailed': ('Failed', 'Не зібрано'),
+  'refresh': ('Refresh', 'Оновити'),
   'sdkVersion': ('SDK version', 'Версія SDK'),
   'sdkMore': (
     'Install other versions in the manager.',
