@@ -1,29 +1,39 @@
-AI agents can now build a game with you in Studio. Core 0.2.8 is inside.
+Make a whole 2D game in Studio: levels, scripts, animation and menus. Core 0.2.9 is inside.
 
-- **Agents (MCP):** connect Claude Code, Codex or another MCP client with the command on the **Project** page. The agent edits scenes, assets and scripts, runs the game, presses buttons and looks at the screen.
-- **You stay in charge:** with the game open, the agent works in your window. Changes show at once and Ctrl+Z undoes scene edits. Deleting, files from outside the project and a real console wait for your answer. Disconnect agents at any time.
-- **SDK versions:** the manager shows the size of each version and the recent games that use it, and can delete it. The **Project** page moves a game to a newer SDK with one button.
-- **Console:** shows what the game writes with `log()`.
-- **SDK 0.2.3** is supported. For games it is the same as 0.2.2.
+- **Levels:** paint tile layers with solid tiles, add areas, doors to other scenes, entry points and a camera.
+- **Prefabs:** make one from an object and place copies. Change a value in one copy, then reset it or apply it to the prefab.
+- **Animation and sound:** build clips from sprite frames with conditions such as standing or running, and play sounds on events.
+- **Menus and counters:** text in both languages, buttons with focus for console controls, positions tied to the screen.
+- **Code tab:** highlighting, SDK hints with their descriptions and a jump from a build error to its line. A new script can go straight onto an object.
+- **Play Mode:** run the whole game or the open scene, pause it, go one frame at a time and change values while it runs. The scene stays as it was unless you press **Keep**.
+- **Agents (MCP)** can do all of this too.
+- **New platformer template:** a menu, two levels, coins and a door.
 
-Scripts are still edited in another program. Sound cannot be played in Studio yet.
+Scenes need SDK 0.2.4. Studio offers to move a game with scenes from an older SDK. Games made only of your own code keep their SDK.
 
-Updating from 0.1.4: close the open projects, then in the manager open **Settings** and choose **Update both**. New installation: `ArcletStudio-Setup-0.1.5.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.5_amd64.deb` for Ubuntu 22.04+ and Debian 12+.
+Sound cannot be played in Studio yet.
+
+Updating from 0.1.5: close the open projects, then in the manager open **Settings** and choose **Update both**. New installation: `ArcletStudio-Setup-0.1.6.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.6_amd64.deb` for Ubuntu 22.04+ and Debian 12+.
 
 The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The `desktop-*` archives are for the updater, you do not need them.
 
 ## Українською
 
-Тепер AI-агенти можуть робити гру разом із тобою у Studio. Усередині Core 0.2.8.
+У Studio тепер можна зробити цілу 2D-гру: рівні, скрипти, анімацію й меню. Усередині Core 0.2.9.
 
-- **Агенти (MCP):** підключи Claude Code, Codex чи інший клієнт MCP командою зі сторінки «Проєкт». Агент змінює сцени, асети й скрипти, запускає гру, натискає кнопки й дивиться на екран.
-- **Вирішуєш ти:** коли гра відкрита, агент працює у твоєму вікні. Зміни видно одразу, а зміни сцени скасовує Ctrl+Z. Видалення, файли ззовні проєкту й справжня консоль чекають твоєї відповіді. Агентів можна від’єднати будь-коли.
-- **Версії SDK:** менеджер показує розмір кожної версії та нещодавні ігри на ній і вміє її видалити. На сторінці «Проєкт» гра переходить на новіший SDK однією кнопкою.
-- **Консоль:** показує те, що гра пише через `log()`.
-- **SDK 0.2.3** підтримується. Для ігор він такий самий, як 0.2.2.
+- **Рівні:** малюй шари тайлів із твердими тайлами, додавай області, двері до інших сцен, точки входу й камеру.
+- **Префаби:** зроби префаб з об’єкта й розстав копії. Значення можна змінити в одній копії, а потім скинути або застосувати до префаба.
+- **Анімація і звук:** складай кліпи з кадрів спрайта з умовами на кшталт «стоїть» чи «рухається» і прив’язуй звуки до подій.
+- **Меню й лічильники:** текст двома мовами, кнопки з фокусом для керування з консолі, прив’язка до екрана.
+- **Вкладка коду:** підсвічування, підказки SDK з описами й перехід від помилки збірки до рядка. Новий скрипт можна одразу додати до об’єкта.
+- **Play Mode:** запускай усю гру або відкриту сцену, став на паузу, йди по кадру й міняй значення під час гри. Сцена лишається як була, доки не натиснеш «Залишити».
+- **Агенти (MCP)** теж усе це вміють.
+- **Новий шаблон платформера:** меню, два рівні, монети й двері.
 
-Скрипти поки редагуються в іншій програмі. Прослухати звук у Studio ще не можна.
+Сценам потрібен SDK 0.2.4. Гру зі сценами на старішому SDK Studio запропонує перевести. Ігри лише з власним кодом лишаються на своєму SDK.
 
-Оновлення з 0.1.4: закрий відкриті проєкти, потім у менеджері відкрий «Налаштування» й натисни «Оновити обидва». Нове встановлення: `ArcletStudio-Setup-0.1.5.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.5_amd64.deb` для Ubuntu 22.04+ і Debian 12+.
+Прослухати звук у Studio ще не можна.
+
+Оновлення з 0.1.5: закрий відкриті проєкти, потім у менеджері відкрий «Налаштування» й натисни «Оновити обидва». Нове встановлення: `ArcletStudio-Setup-0.1.6.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.6_amd64.deb` для Ubuntu 22.04+ і Debian 12+.
 
 Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
