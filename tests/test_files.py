@@ -75,11 +75,10 @@ class FilesTest(unittest.TestCase):
     def test_add(self):
         root = self.make("2d")
         add = self.rpc["project.add"]
-        self.assertEqual(add("folder", "", "scripts")["path"], "scripts")
         add("folder", "scenes", "world")
         self.assertEqual(add("scene", "scenes/world", "cave")["path"], "scenes/world/cave.scene.json")
         self.assertEqual(add("script", "scripts", "big-boss")["path"], "scripts/big-boss.cpp")
-        with patch("arclet_studio.scene_preview.convert"):  # it needs the real SDK
+        with patch("arclet_studio.assets.Assets.convert", return_value=dict(warnings=[])):  # it needs the real SDK
             self.assertEqual(add("asset", "assets", source=str(PIXEL), name="boss")["path"], "assets/boss.png")
         studio = json.loads((root / "studio.json").read_text())
         self.assertEqual(studio["runtime"]["scripts"]["scripts/big-boss.cpp"], dict(type="BigBoss", fields={}))
@@ -93,7 +92,7 @@ class FilesTest(unittest.TestCase):
         for bad in (("folder", "", "Scripts"), ("folder", "", "build"), ("folder", "..", "x"), ("folder", "", "a/b"),
                     ("folder", "", "con"), ("scene", "scripts", "x"), ("scene", "scenes", "main"),
                     ("scene", "scenes", "cave"), ("script", "", "x"), ("script", "scripts", "BIG-boss"),
-                    ("script", "missing", "x"), ("asset", "assets", "x", str(root / "missing.png")),
+                    ("script", "scripts/missing", "x"), ("asset", "assets", "x", str(root / "missing.png")),
                     ("other", "", "x")):
             with self.assertRaises(ValueError, msg=bad):
                 add(*bad)
@@ -124,7 +123,9 @@ class FilesTest(unittest.TestCase):
         root = self.make("code")
         add = self.rpc["project.add"]
         self.assertEqual(add("script", "", "enemy")["path"], "enemy.cpp")
-        add("asset", "", source=str(PIXEL))
+        with patch("arclet_studio.assets.Assets.convert", return_value=dict(warnings=[])):
+            add("asset", "", source=str(PIXEL))
+        self.assertEqual([e["name"] for e in json.loads((root / "assets.json").read_text())], ["hero"])
         self.assertTrue((root / "hero.png").is_file())
         with self.assertRaisesRegex(ValueError, "plain code"):
             add("scene", "", "main")

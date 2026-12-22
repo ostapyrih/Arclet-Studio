@@ -38,8 +38,8 @@ interleave with replies. Correlate by operation number, independent of request I
 | `core.info`, `core.state` | Protocol, methods, sync, USB, Development launch and media capabilities. State reports current environment, players and operation. |
 | `project.open` | `path` to a game directory. Reads the ID and pin even if the SDK is missing. `features` lists declared `services`, `achievements`, `runtime`, `scenes` and `pair` (two players). |
 | `project.create` | Make a game in a new absolute `path`, whose last part is the game ID, and open it. Optional `title`, `sdk`, `template` and `display`. `template` is `2d` (one scene), `platformer` (two levels) or `code` (default: the SDK's own C++ template). The first two need an SDK whose catalog row has `scenes`. `display` lists `color`, `mono` or both (default). Without `sdk` use the newest installed compatible version. A failure leaves no folder. |
-| `project.files` | `entries` of the game sources, folders first, each with a `path` and a `kind`: `folder`, `scene`, `prefab`, `script`, `image`, `sound`, `text` or `file`. Scenes and prefabs also have an `id`. `scenes` tells whether the game uses them, `start` is the start scene, `problem` says why the scenes cannot be read. Build output, hidden files and links are left out. |
-| `project.add` | Create an entry of a `kind` in an existing `folder` (empty for the project itself) and return its `path`. `folder` and `scene` take a `name`. `script` also registers its type when the game has scenes. `asset` copies the absolute `source`; a PNG becomes a sprite of the scenes. In a game with scenes, scenes live under `scenes` and scripts under `scripts`. The scene changes are saved at once, so unsaved editor changes are refused. |
+| `project.files` | `entries` of the game sources, folders first, each with a `path` and a `kind`: `folder`, `scene`, `prefab`, `script`, `image`, `sound`, `text` or `file`. Scenes and prefabs also have an `id`. `scenes` tells whether the game uses them, `start` is the start scene, `problem` says why the scenes cannot be read. `changed` marks an imported file whose original is newer. Build output, hidden files and links are left out. |
+| `project.add` | Create an entry of a `kind` in an existing `folder` (empty for the project itself) and return its `path`. `folder` and `scene` take a `name`. `script` also registers its type when the game has scenes. `asset` copies the absolute `source`; a PNG, tile map, font, sound, song or text table also becomes an asset of the game, and a file that does not convert is refused. The path of the original is kept on this computer only. In a game with scenes, scenes live under `scenes` and scripts under `scripts`. The scene changes are saved at once, so unsaved editor changes are refused. |
 | `sdk.catalog` | Installed and published SDKs, newest first, with `installed`, `published`, `compatible` and `scenes` flags. No network access. |
 | `tools.check` | Whether the host C++ compiler and Local Runtime tools are on PATH. |
 | `sdk.list`, `sdk.select` | List installed versions. Select an exact `version` after validating the proposed manifest, then replace game.json atomically. |
@@ -522,10 +522,23 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `editor.undo`, `editor.redo` | Move a group through the in-memory history (up to 50). A new edit clears redo. |
 | `editor.references`, `editor.trace` | Like `scene.references` and `scene.trace`, using draft contents. |
 | `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, `prefab`, `scripts` and `sprites` (`asset`, absolute `x` and `y`, also from prefabs). Uses the draft when there is one. |
+| `asset.inspect` | Pass the `path` of a game file. Returns `assets` made from it, each with its `entry` of `assets.json`, scene `id` and `result` or `error`; the `types` it can be; the `size` of a PNG; the names of all `sprites`; and `original`: the imported file's `source` and whether it is `missing` or `changed`, or the game's copy was `edited`. |
+| `asset.propose` | Usual settings for a file `path`, or null when it is not an asset or a map needs a choice of tiles. |
+| `asset.preview` | Convert an `entry` that is not saved. Pass the current `name` when it replaces an asset. Returns the same `result` as `asset.inspect`. |
+| `asset.apply` | Save an `entry` to `assets.json`: new, or in place of `name`. A new sprite or image also gets an ID for scenes. Refused while scene changes are unsaved. |
+| `asset.remove` | Remove the asset `name`. Its file stays. Refused while a scene, map or song uses it. |
+| `asset.reimport` | Copy the changed original over the file at `path`. A file that does not convert is refused and the old one stays. |
 | `editor.preview` | Pass the asset `id`. Returns converted sprite variants, dimensions, bit depth, frame count, transparency index, base64 packed SDK pixels and a custom RGB565 palette or null for the SDK default. |
 | `editor.run` | Pass `scene`, optional `display` and `frames` as for host sessions. Wait for running and use the standard media, session.input and session.stop methods. |
 | `editor.save`, `editor.compare` | Save writes only dirty authoring files. External JSON changes block saving and return unified diffs. Compare requests the diffs without writing. |
 | `editor.recover`, `editor.reload` | Recover autosaved files before editing, or reload the project with `discard: true` to explicitly discard a draft. Preserve any edits you want to reapply before discarding. |
+
+An asset `result` has `bytes` (its own data in the package), the SDK's `warnings` and `palette`
+(RGB565, null for the default one). By type it adds: `variants.color` and for an image `variants.mono`
+(`width`, `height`, `bpp`, `transparent`, `frames`, base64 `data`); `columns`, `rows` and base64 `cells` of
+a map (255 is empty) with its tiles in `variants.color`; `width`, `height`, `codes`, `advances` and base64
+`bits` of a font; `rate`, `seconds` and up to about 400 `peaks` (0 to 128) of a sound; `channels`, `rows`,
+`seconds` and `loop` of a song; `strings` with `key`, `en` and `uk` (null where English is used).
 
 Each edit has an `op` and `id`. Use `create` with a new scene ID and `name`,
 `start` with a scene ID, `add` with a document or object ID and a complete

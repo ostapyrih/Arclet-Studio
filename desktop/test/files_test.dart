@@ -5,6 +5,7 @@ import 'package:arclet_studio_ui/pages/files.dart';
 import 'package:arclet_studio_ui/pages/projects.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/scene.dart';
+import 'package:arclet_studio_ui/sheet.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
 import 'package:flutter/material.dart';
@@ -138,4 +139,140 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await studio.shutdown();
   });
+
+  test('Mono shows the engine pattern', () {
+    int lit(int color) => [
+      for (var y = 0; y < 4; y++)
+        for (var x = 0; x < 4; x++)
+          if (monoPixel(color, x, y)) 1,
+    ].length;
+    expect(lit(0), 0);
+    expect(lit(0xffff), 16);
+    expect(lit(defaultPalette[7]), 16);
+    expect(lit(defaultPalette[8]), 4); // red
+    expect(lit(defaultPalette[13]), 8); // grey-violet
+  });
+
+  testWidgets('asset settings, their mistakes and a changed original', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final result = {
+      'warnings': ['hero.png: 1 colour(s) not in the palette'],
+      'palette': null,
+      'bytes': 64,
+      'variants': {
+        'color': {
+          'width': 8,
+          'height': 8,
+          'bpp': 4,
+          'transparent': 0,
+          'frames': 2,
+          'data': base64Encode(List.filled(64, 0x77)),
+        },
+      },
+    };
+    final studio = _Fake()
+      ..project = {'path': '/game', 'id': 'game'}
+      ..features = {'scenes': true}
+      ..files = {
+        'scenes': true,
+        'entries': [
+          {'path': 'hero.png', 'kind': 'image', 'changed': true},
+        ],
+      }
+      ..selected = 'hero.png'
+      ..asset = {
+        'path': 'hero.png',
+        'types': ['sprite', 'image', 'palette'],
+        'size': [16, 8],
+        'sprites': ['hero'],
+        'original': {
+          'source': '/art/hero.png',
+          'missing': false,
+          'changed': true,
+          'edited': false,
+        },
+        'assets': [
+          {
+            'entry': {
+              'type': 'sprite',
+              'name': 'hero',
+              'file': 'hero.png',
+              'frame': [8, 8],
+            },
+            'id': null,
+            'result': result,
+          },
+        ],
+      };
+    studio.result = result;
+    await tester.runAsync(() async {
+      await tester.pumpWidget(StudioApp(studio));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
+    expect(find.text('8 × 8 · frames: 2 · 64 B in the game'), findsOneWidget);
+    expect(find.textContaining('not in the palette'), findsOneWidget);
+    expect(find.text('The original file changed.'), findsOneWidget);
+    FilledButton apply() => tester.widget(
+      find.ancestor(
+        of: find.text('Apply'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(apply().onPressed, isNull);
+    studio.error = '16x8 is not a whole number of 5x8 frames';
+    await tester.enterText(find.widgetWithText(TextFormField, '8').first, '5');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(studio.asked!['frame'], [5, 8]);
+    expect(find.text(studio.error!), findsOneWidget);
+    expect(apply().onPressed, isNull);
+    studio.error = null;
+    await tester.enterText(find.widgetWithText(TextFormField, '5').first, '16');
+    await tester.pump(const Duration(milliseconds: 300));
+    // The Color and the Mono picture are decoded one after the other.
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pump();
+    expect(apply().onPressed, isNotNull);
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    expect(studio.saved!['entry']['frame'], [16, 8]);
+    expect(studio.saved!['name'], 'hero');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+}
+
+class _Fake extends Studio {
+  _Fake()
+    : super(
+        Prefs(null)..language = 'en',
+        Installation('/does-not-exist', false)..version = '0.1.0',
+        folder: '/game',
+      );
+  Map<String, dynamic>? asked, saved, result;
+  String? error;
+
+  @override
+  Future<Map<String, dynamic>> assetPreview(entry, name) async {
+    asked = entry;
+    if (error != null) throw StateError(error!);
+    return result!;
+  }
+
+  @override
+  Future<String?> assetChange(method, params) async {
+    saved = params;
+    return null;
+  }
 }

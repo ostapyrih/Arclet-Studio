@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -7,6 +8,7 @@ import '../scene.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
+import 'asset.dart';
 
 const _icons = {
   'folder': Icons.folder_outlined,
@@ -45,6 +47,7 @@ class _FilesPageState extends State<FilesPage> {
   final _closed = <String>{};
   String _kind = 'all';
   String? _object;
+  bool _dropping = false;
 
   List<Json> get _entries =>
       List<Json>.from(studio.files?['entries'] ?? const []);
@@ -78,8 +81,14 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _add(String kind) async {
     String? source;
     if (kind == 'asset') {
-      source = (await openFile())?.path;
-      if (source == null || !mounted) return;
+      final files = await openFiles();
+      if (files.isEmpty || !mounted) return;
+      if (files.length > 1) {
+        return studio.importFiles([
+          for (final file in files) file.path,
+        ], _folder(kind));
+      }
+      source = files.single.path;
     }
     await showDialog<void>(
       context: context,
@@ -225,6 +234,11 @@ class _FilesPageState extends State<FilesPage> {
                   ),
                 ),
               ),
+              if (row['changed'] == true)
+                Tooltip(
+                  message: context.t('originalChanged'),
+                  child: Icon(Icons.sync_problem, size: 16, color: c.mint),
+                ),
               if (start) Text(context.t('startScene'), style: context.small),
             ],
           ),
@@ -302,6 +316,18 @@ class _FilesPageState extends State<FilesPage> {
   Widget _preview(Json entry) {
     final file = File('${studio.path}/${entry['path']}');
     if (studio.scene case final Json scene) return _scene(scene);
+    if (studio.asset case final Json asset) {
+      return AssetView(
+        studio,
+        asset,
+        _source(entry, file),
+        key: ValueKey(asset['path']),
+      );
+    }
+    return _source(entry, file);
+  }
+
+  Widget _source(Json entry, File file) {
     if (entry['kind'] == 'image') {
       return Center(
         child: Image.file(
@@ -403,13 +429,44 @@ class _FilesPageState extends State<FilesPage> {
         ),
       ),
     ],
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(flex: 2, child: _tree()),
-        const VerticalDivider(width: 29),
-        Expanded(flex: 3, child: _details()),
-      ],
+    child: DropTarget(
+      onDragEntered: (_) => setState(() => _dropping = true),
+      onDragExited: (_) => setState(() => _dropping = false),
+      onDragDone: (drop) {
+        setState(() => _dropping = false);
+        studio.importFiles([
+          for (final file in drop.files) file.path,
+        ], _folder('asset'));
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 4, child: _tree()),
+              const VerticalDivider(width: 29),
+              Expanded(flex: 7, child: _details()),
+            ],
+          ),
+          if (_dropping)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: context.c.panel.withValues(alpha: .92),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: context.c.mint, width: 2),
+              ),
+              child: Text(
+                context.t('dropHere', [
+                  _folder('asset').isEmpty ? '/' : '${_folder('asset')}/',
+                ]),
+                style: context.heading,
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }

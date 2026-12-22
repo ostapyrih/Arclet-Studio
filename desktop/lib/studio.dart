@@ -100,6 +100,9 @@ class Studio extends ChangeNotifier {
 
   /// The Project tree, the path selected in it and what that file holds.
   Json? files, scene;
+
+  /// The selected file as an asset of the game, when it is or can be one.
+  Json? asset;
   String? selected, source;
   Map<String, ui.Image> art = const {};
   int _looking = 0;
@@ -157,7 +160,7 @@ class Studio extends ChangeNotifier {
   }
 
   void failure(Object error) {
-    final text = error is StateError ? error.message : error.toString();
+    final text = errorText(error);
     lastError = text;
     note(text, 'error');
     onFailure?.call(error);
@@ -327,15 +330,15 @@ class Studio extends ChangeNotifier {
   Future<void> _look() async {
     final request = ++_looking;
     final row = entry;
-    Json? layout;
+    Json? layout, found;
     String? text;
     final loaded = <String, ui.Image>{};
     try {
       if (row?['kind'] == 'scene' || row?['kind'] == 'prefab') {
         if (row!['id'] case final String id) {
-          final Json found = await core!.call('scene.layout', {'id': id});
+          final Json scene = await core!.call('scene.layout', {'id': id});
           final assets = {
-            for (final Json object in found['objects'])
+            for (final Json object in scene['objects'])
               for (final Json sprite in object['sprites'])
                 sprite['asset'] as String,
           };
@@ -349,20 +352,32 @@ class Studio extends ChangeNotifier {
               art['palette'],
             );
           }
-          layout = found;
+          layout = scene;
         }
       }
       if (layout == null &&
-          const {'scene', 'prefab', 'script', 'text'}.contains(row?['kind'])) {
-        final file = File('$path/${row!['path']}');
+          const {
+            'scene',
+            'prefab',
+            'script',
+            'text',
+            'sound',
+          }.contains(row?['kind']) &&
+          !(row!['path'] as String).toLowerCase().endsWith('.wav')) {
+        final file = File('$path/${row['path']}');
         if (await file.length() <= 256 << 10) {
           text = const Utf8Decoder(
             allowMalformed: true,
           ).convert(await file.readAsBytes());
         }
       }
+      if (const {'image', 'sound', 'text'}.contains(row?['kind'])) {
+        found = await core!.call('asset.inspect', {'path': row!['path']});
+        if (found!['assets'].isEmpty && found['types'].isEmpty) found = null;
+      }
     } finally {
       if (request == _looking && !closed) {
+        asset = found;
         scene = layout;
         source = text;
         _replaceArt(loaded);
@@ -405,6 +420,62 @@ class Studio extends ChangeNotifier {
       await _files();
     });
     return done;
+  }
+
+  /// Files dropped on the window or picked together. Pictures and samples come
+  /// first: maps and songs are made of them.
+  Future<void> importFiles(List<String> sources, String folder) async {
+    lastError = null;
+    String? failed;
+    int order(String path) =>
+        RegExp(r'\.(csv|song)$', caseSensitive: false).hasMatch(path) ? 1 : 0;
+    await _guard(() async {
+      for (final source in [
+        ...sources.where((path) => order(path) == 0),
+        ...sources.where((path) => order(path) == 1),
+      ]) {
+        try {
+          final Json made = await core!.call('project.add', {
+            'kind': 'asset',
+            'folder': folder,
+            'source': source,
+          });
+          selected = made['path'];
+        } catch (e) {
+          failed = '${source.split(RegExp(r'[/\\]')).last}: ${errorText(e)}';
+          note(failed!, 'error');
+        }
+      }
+      await _files();
+    });
+    if (failed != null) {
+      lastError = failed;
+      notifyListeners();
+    }
+  }
+
+  Future<Json> assetPreview(Json entry, String? name) async =>
+      await core!.call('asset.preview', {'entry': entry, 'name': ?name});
+
+  Future<(Json?, String?)> assetPropose(String path) async {
+    try {
+      final entry = await core!.call('asset.propose', {'path': path});
+      return (entry as Json?, null);
+    } catch (e) {
+      return (null, errorText(e));
+    }
+  }
+
+  /// Saves a change of the assets and shows it. Returns what went wrong.
+  Future<String?> assetChange(String method, Json params) async {
+    if (busy || closed) return t('loading');
+    try {
+      await core!.call(method, params);
+      await _files();
+      return null;
+    } catch (e) {
+      return errorText(e);
+    }
   }
 
   // Windows
@@ -746,3 +817,6 @@ class Studio extends ChangeNotifier {
 String projectName(String folder) => folder
     .split(RegExp(r'[/\\]'))
     .lastWhere((part) => part.isNotEmpty, orElse: () => folder);
+
+String errorText(Object error) =>
+    error is StateError ? error.message : error.toString();

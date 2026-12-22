@@ -18,7 +18,7 @@ is common to this computer. Each project opens in an **editor** window of its ow
 
 | Editor | What it does |
 | --- | --- |
-| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts, file import |
+| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts; files dropped from disk become assets with their settings, Color and Mono look, size and warnings |
 | Game | run on a Color or Mono display, one or two players, input and frame telemetry |
 | Services | requests of the Local environment with filters and details, test players, reset |
 | Project | the folder and SDK version of this game, Arclet ID sign-in and the server builds of this version for each console |

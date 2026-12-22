@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import files, projects, platform_io, scenes
+from . import assets, files, projects, platform_io, scenes
 from .inspector import Inspector
 from .account import Account
 from .profiler import Profiler
@@ -191,6 +191,13 @@ class Core:
         self.idle()
         editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
         return dict(path=files.add(root, editor, kind, folder, name, source))
+
+    def assets(self, write=False):
+        """The assets as saved: the game on disk, or the scene editor's open files."""
+        root = self.project()
+        if write:
+            self.idle()
+        return assets.Assets(root, self.current(write) if (root / "studio.json").is_file() else None)
 
     def current(self, write=False):
         """The scene editor, opened again when its files changed on disk and it holds no edits."""
@@ -606,6 +613,12 @@ class Core:
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
             "project.create": self.create, "project.add": self.add_file,
             "project.files": lambda: files.tree(self.project()),
+            "asset.inspect": lambda path: self.assets().inspect(path),
+            "asset.propose": lambda path: self.assets().propose(path),
+            "asset.preview": lambda entry, name=None: self.assets().preview(entry, name),
+            "asset.apply": lambda entry, name=None: self.assets(True).apply(entry, name),
+            "asset.remove": lambda name: self.assets(True).remove(name),
+            "asset.reimport": lambda path: self.assets(True).reimport(path),
             "scene.layout": lambda id: files.layout(self.current().files, id), "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "devices.list": projects.devices,

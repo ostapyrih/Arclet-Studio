@@ -6,6 +6,7 @@ import shutil
 
 import arclet_sdk as sdk
 from . import scenes
+from .assets import Assets, digest, originals, symbol, unused
 from .scenes import check
 
 # The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
@@ -65,6 +66,11 @@ def tree(root):
             check(len(rows) <= LIMIT, "project", f"more than {LIMIT} files")
 
     walk(root)
+    known = originals(root)
+    for row in rows:
+        source = known.get(row["path"])
+        if source and Path(source["source"]).is_file() and digest(Path(source["source"])) != source["sha256"]:
+            row["changed"] = True
     start = None
     if (root / "studio.json").is_file():
         try:
@@ -101,18 +107,6 @@ def fresh(folder, name):
     return folder / name
 
 
-def symbol(stem):
-    name = re.sub(r"\W", "_", stem, flags=re.ASCII)
-    return "_" + name if name[:1].isdigit() else name
-
-
-def unused(name, taken):
-    number, free = 2, name
-    while free in taken:
-        free, number = f"{name}_{number}", number + 1
-    return free
-
-
 def edit(editor, change):
     """One change of the scene documents, saved at once like the file that came with it."""
     result = editor.apply([change])
@@ -136,6 +130,9 @@ def add(root, editor, kind, folder="", name="", source=None):
         name = name or re.sub(r"[^A-Za-z0-9_-]+", "_", Path(source).stem).strip("_-") or "asset"
     check(isinstance(name, str) and NAME.fullmatch(name) and not RESERVED.fullmatch(name),
           "name", "use Latin letters, digits, _ and -")
+    home = dict(scene="scenes", script="scripts", asset="assets").get(kind)
+    if folder == home and (root / "studio.json").is_file():
+        (root / home).mkdir(exist_ok=True)  # a new game has only the folders it needs
     where = place(root, folder)
     path = lambda file: file.relative_to(root).as_posix()
     if kind == "folder":
@@ -171,12 +168,16 @@ def add(root, editor, kind, folder="", name="", source=None):
         check(suffix not in SKIP_SUFFIXES, "source", "not a game asset")
         made = fresh(where, name + suffix)
         shutil.copyfile(source, made)
-        if scene_editor is None or suffix != ".png":
-            return path(made)
-        ident = unused(symbol(name), {a.get("name") for a in files.get("assets.json", [])})
-        entry = dict(type="sprite", name=ident, file=path(made), bpp=4)
-        ids = scenes.Index(root, scene_editor.pin, files).items
-        change = dict(op="import", id=unused(ident + "_art", ids), asset=entry)
+        try:
+            assets = Assets(root, scene_editor)
+            entry = assets.propose(path(made))
+            if entry is not None:
+                assets.apply(entry)
+            assets.remember(path(made), Path(source))
+        except BaseException:
+            made.unlink()
+            raise
+        return path(made)
     try:
         edit(scene_editor, change)
     except BaseException:

@@ -78,6 +78,22 @@ def change(files, op):
         check(re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", entry["name"]), "assets.json/name", "expected SDK symbol")
         bindings[ident] = entry["name"]
         files.setdefault("assets.json", []).append(entry)
+    elif action == "assets":
+        bindings = files["studio.json"]["assets"]
+        name, renamed = op.get("name"), op.get("renamed")
+        drawn = {e["name"] for e in op["entries"] if e["type"] in ("sprite", "image")}
+        bound = next((i for i, n in bindings.items() if n == name), None) if name else None
+        if bound is not None and renamed in drawn:
+            bindings[bound] = renamed
+        elif bound is not None:
+            del bindings[bound]
+        elif renamed in drawn and renamed not in bindings.values():
+            taken = set(bindings) | {i["id"] for i, _ in entries(files)}
+            number, free = 2, renamed + "_art"
+            while free in taken:
+                free, number = f"{renamed}_art_{number}", number + 1
+            bindings[free] = renamed
+        files["assets.json"] = op["entries"]
     elif action == "register":
         runtime = files["studio.json"].get("runtime")
         check(isinstance(runtime, dict), "studio.json/runtime", "enable scene runtime first")
