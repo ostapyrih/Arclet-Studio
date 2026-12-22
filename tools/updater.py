@@ -112,19 +112,22 @@ class Manager:
             return (version(item["version"]) >= version(bundled[name]["version"])
                     and (self.store / item["dir"]).is_dir())
 
-        if self.state.is_file():
+        try:
             state = json.loads(self.state.read_bytes())
             for pair in (state["current"], state["previous"]):
                 if all(usable(name, pair[name]) for name in PREFIX):
                     return pair
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # no update yet, or a damaged disk: what the installer brought always works
         return bundled
 
     def prune(self):
-        """Keep the current and previous pair. A ticket for any older pair can no longer commit."""
+        """Keep the current and previous pair. A ticket for any older pair can no longer commit.
+        Also removes what an update left when it was cut off."""
         state = json.loads(self.state.read_bytes())
         keep = {item.get("dir") for pair in (state["current"], state["previous"]) for item in pair.values()}
         for path in self.store.iterdir():
-            if path.is_dir() and path.name.startswith(tuple(c + "-" for c in PREFIX)) and path.name not in keep:
+            if path.is_dir() and path.name.startswith(("tmp", *(c + "-" for c in PREFIX))) and path.name not in keep:
                 shutil.rmtree(path, ignore_errors=True)
             elif re.fullmatch(r"[0-9a-f]{32}\.json", path.name):
                 path.unlink(missing_ok=True)
@@ -250,6 +253,8 @@ class Manager:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             pair = self.candidate(token)
             require(actual == self.paths(pair)["versions"], "Wrong application version")
+            if hasattr(os, "sync"):
+                os.sync()  # the files before the record that names them
             persist(self.state, dict(current=pair, previous=self.pair()))
             self.prune()
         return self.paths(pair)

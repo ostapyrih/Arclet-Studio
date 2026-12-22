@@ -173,6 +173,59 @@ class UpdatesTest(unittest.TestCase):
                     self.manager.prepare({"studio":"1.1.0"})
         self.assertEqual(self.manager.pair(), self.original)
 
+    def test_interrupted_download(self):
+        """The connection drops half way: nothing changes and the next try works."""
+        self.add("studio")
+        m = self.manager
+
+        class Reply(io.BytesIO):
+            url = "https://example.test/file"
+
+        def cut(url, limit, output=None):
+            if output is None:
+                return self.fetch(url, limit)
+            with patch.object(u.urllib.request, "urlopen", return_value=Reply(self.data[url.split("/download/")[1]][:-9])):
+                return u.fetch(url, limit, output)
+
+        m.download = cut
+        with self.assertRaisesRegex(ValueError, "Incomplete download"):
+            m.prepare({"studio": "1.1.0"})
+        self.assertEqual((m.pair(), list(m.store.iterdir())), (self.original, []))
+        m.download = self.fetch
+        with patch.object(m, "probe"):
+            staged = m.prepare({"studio": "1.1.0"})
+        m.commit(staged["token"], staged["versions"])
+        self.assertEqual(m.pair()["studio"]["version"], "1.1.0")
+
+    def test_power_cut(self):
+        """Studio is killed while it unpacks, then before the new version has started."""
+        self.add("studio")
+        m = self.manager
+        (m.store / "tmpcut/unpacked").mkdir(parents=True)
+        with patch.object(m, "probe"):
+            forgotten = m.prepare({"studio": "1.1.0"})
+        again = u.Manager(self.root, m.store, self.fetch)
+        self.assertEqual(again.pair(), self.original)
+        with patch.object(again, "probe"):
+            staged = again.prepare({"studio": "1.1.0"})
+        again.commit(staged["token"], staged["versions"])
+        self.assertEqual([p.name for p in m.store.iterdir() if p.is_dir()], [again.pair()["studio"]["dir"]])
+        self.assertFalse(m.ticket(forgotten["token"]).exists())
+        for damage in (b"", b"{}", b"[]", b"\0" * 64):
+            m.state.write_bytes(damage)
+            self.assertEqual(again.command("resolve", {})["versions"], {c: "1.0.0" for c in u.PREFIX})
+
+    def test_two_windows_update_at_once(self):
+        self.add("studio")
+        self.add("desktop")
+        m = self.manager
+        with patch.object(m, "probe"):
+            first, second = m.prepare({"studio": "1.1.0"}), m.prepare({"desktop": "1.1.0"})
+        m.commit(first["token"], first["versions"])
+        with self.assertRaises((ValueError, OSError)):
+            m.commit(second["token"], second["versions"])
+        self.assertEqual(m.command("resolve", {})["versions"], first["versions"])
+
     def test_invalid_archive(self):
         self.add("desktop", unsafe=True)
         with self.assertRaisesRegex(ValueError, "Unsafe"):
