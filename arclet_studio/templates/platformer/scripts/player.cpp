@@ -1,5 +1,5 @@
 // Runs, jumps, collects coins and reaches the flag.
-#include "scene_data.h"
+#include "view.h"
 
 namespace {
 using namespace arc::scene;
@@ -47,12 +47,7 @@ void update(World &w, Actor &a) {
   if (fall < 6) ++fall;
   if (a.y > 80) w.go(w.level->id, w.carry);  // fell: the level again
 
-  // Levels are 64 pixels high. A taller screen shows more sky.
-  int x = a.x + a.width / 2 - arc::width() / 2;
-  const int last = a.integer("width") - arc::width();
-  if (x > last) x = last;
-  if (x < 0) x = 0;
-  arc::camera(x, 64 - arc::height());
+  follow(a);
 }
 
 void contact(World &w, Actor &a, Actor &other) {

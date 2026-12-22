@@ -26,18 +26,23 @@ def convert(editor, files, ident, *, header=False):
                 palette=assets.numbers(text, f"palette{len(palette) - 1}") if palette else None)
 
 
-def sprites(doc, docs, x=0, y=0):
-    """Each sprite with the object of `doc` that brings it, also through prefabs."""
+def sprites(doc, docs, x=0, y=0, hidden=False):
+    """Each sprite with the object of `doc` that brings it, also through prefabs.
+
+    With `hidden` also those of the hidden objects of `doc` itself."""
     objects = {o["id"]: o for o in doc["objects"]}
     for obj in objects.values():
         px, py = x, y
-        parent = obj
+        parent, visible = obj, True
         while parent:
+            visible = visible and parent.get("visible", True)
             for c in parent["components"]:
                 if c["type"] == "Position2D":
                     px += c["x"]
                     py += c["y"]
             parent = objects.get(parent.get("parent"))
+        if not visible and not hidden:
+            continue
         if "prefab" in obj:
             for _, asset, sx, sy in sprites(docs[obj["prefab"]], docs, px, py):
                 yield obj["id"], asset, sx, sy

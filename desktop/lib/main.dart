@@ -9,6 +9,7 @@ import 'benchmark.dart';
 import 'pages/files.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
+import 'pages/scene.dart';
 import 'pages/sdk.dart';
 import 'pages/services.dart';
 import 'pages/settings.dart';
@@ -108,6 +109,7 @@ const managerPages = {
   'settings': Icons.settings_outlined,
 };
 const editorPages = {
+  'scene': Icons.dashboard_customize_outlined,
   'files': Icons.folder_outlined,
   'game': Icons.videogame_asset_outlined,
   'services': Icons.cloud_queue_rounded,
@@ -125,14 +127,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Studio get studio => widget.studio;
   Prefs get prefs => studio.prefs;
   Timer? _updates, _editors;
-  Map<String, IconData> get pages =>
-      studio.manager ? managerPages : editorPages;
+  Map<String, IconData> get pages => studio.manager
+      ? managerPages
+      : {
+          for (final e in editorPages.entries)
+            if (e.key != 'scene' || studio.features['scenes'] == true)
+              e.key: e.value,
+        };
   String get page => pages.containsKey(prefs.page)
       ? prefs.page
       : studio.manager
       ? pages.keys.first
       : studio.features['scenes'] == true
-      ? 'files'
+      ? 'scene'
       : 'game';
 
   @override
@@ -196,6 +203,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     setState(() => prefs.page = page);
   }
 
+  void _file(String path) {
+    go('files');
+    studio.select(path);
+  }
+
   void run() {
     if (studio.manager || studio.busy) return;
     go('game');
@@ -243,6 +255,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             }[key]
           : {
               LogicalKeyboardKey.keyR: run,
+              LogicalKeyboardKey.keyS: () => studio.editor.save(),
               LogicalKeyboardKey.keyM: () => studio.showManager(),
               LogicalKeyboardKey.keyJ: () =>
                   prefs.change(() => prefs.console = !prefs.console),
@@ -411,6 +424,46 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     );
   }
 
+  bool _log = false;
+
+  /// The console; next to a scene also the assets to build it from.
+  Widget _bottom() {
+    final scene = page == 'scene', c = context.c;
+    final log = LogView(studio.lines, () => setState(studio.lines.clear));
+    if (!scene) return log;
+    Widget tab(String label, bool on, bool value) => InkWell(
+      onTap: () => setState(() => _log = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 2,
+              color: on ? c.mint : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Text(
+          context.t(label),
+          style: TextStyle(fontSize: 13, color: on ? c.text : c.muted),
+        ),
+      ),
+    );
+    return ColoredBox(
+      color: c.panel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [tab('assets', !_log, false), tab('console', _log, true)],
+          ),
+          const Divider(),
+          Expanded(child: _log ? log : AssetStrip(studio, openFile: _file)),
+        ],
+      ),
+    );
+  }
+
   Widget _rail() => ListenableBuilder(
     listenable: studio.updates,
     builder: (context, _) => Container(
@@ -451,7 +504,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       final size = MediaQuery.sizeOf(context), c = context.c;
       final content = switch (page) {
         'game' => _game(size.width - 104),
-        'files' => FilesPage(studio),
+        'scene' => ScenePage(studio, openFile: _file),
+        'files' => FilesPage(studio, editScene: () => go('scene')),
         'services' => ServicesPage(studio),
         'project' => ProjectPage(studio),
         'sdk' => SdkPage(studio),
@@ -486,10 +540,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                               prefs.logHeight,
                               size.height * .33,
                             ),
-                            child: LogView(
-                              studio.lines,
-                              () => setState(studio.lines.clear),
-                            ),
+                            child: _bottom(),
                           ),
                         ],
                       ],

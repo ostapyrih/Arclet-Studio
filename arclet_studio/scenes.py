@@ -6,7 +6,7 @@ import re
 
 import arclet_sdk as sdk
 
-FORMATS = {"0.2.1": 1}
+FORMATS = {"0.2.1": 1, "0.2.2": 1}
 ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 BUTTONS = ("a", "b", "left", "right", "up", "down")
 
@@ -169,7 +169,9 @@ class Index:
         check(isinstance(data["name"], str) and isinstance(data["objects"], list), path, "invalid name or objects")
         for i, obj in enumerate(data["objects"]):
             at = f"{path}/objects/{i}"
-            fields(obj, at, ("id", "name", "components"), ("parent", "prefab"))
+            # SDK 0.2.1 knows no hidden objects.
+            fields(obj, at, ("id", "name", "components"), ("parent", "prefab", *(["visible"] if pin != "0.2.1" else [])))
+            check(type(obj.get("visible", True)) is bool, at + "/visible", "expected boolean")
             oid = self.add(obj["id"], "object", at, doc)
             check(isinstance(obj["name"], str) and isinstance(obj["components"], list), at, "invalid name or components")
             if "parent" in obj:

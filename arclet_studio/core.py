@@ -589,7 +589,7 @@ class Core:
             "profile.probe": self.profiler.probe, "profile.export": self.profiler.export,
             "profile.compare": self.profiler.compare,
             "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
-            "editor.open": lambda: self.editing().state(),
+            "editor.open": lambda: self.current().state(),
             "editor.apply": lambda changes: self.editing(True).apply(changes),
             "editor.undo": lambda: self.editing(True).step("undo"),
             "editor.redo": lambda: self.editing(True).step("redo"),

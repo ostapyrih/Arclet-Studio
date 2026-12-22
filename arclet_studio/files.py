@@ -190,17 +190,20 @@ def layout(files, ident):
     """A scene as the player first sees it: its objects in order, with their sprites."""
     docs = {d["id"]: d for name, d in files.items() if name.endswith((".scene.json", ".prefab.json"))}
     check(ident in docs, "scene", f"unknown scene {ident}")
+    from .editor import place
     from .scene_preview import sprites
     doc, rows = docs[ident], []
-    parents = {o["id"]: o.get("parent") for o in doc["objects"]}
+    objects = {o["id"]: o for o in doc["objects"]}
     placed = {o["id"]: [] for o in doc["objects"]}
-    for owner, asset, x, y in sprites(doc, docs):
+    for owner, asset, x, y in sprites(doc, docs, hidden=True):
         placed[owner].append(dict(asset=asset, x=x, y=y))
     for obj in doc["objects"]:
-        depth, parent = 0, obj.get("parent")
+        depth, parent, visible = 0, obj.get("parent"), obj.get("visible", True)
         while parent:
-            depth, parent = depth + 1, parents[parent]
-        rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, prefab=obj.get("prefab"),
+            depth, visible = depth + 1, visible and objects[parent].get("visible", True)
+            parent = objects[parent].get("parent")
+        x, y = place(doc["objects"], obj)
+        rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, x=x, y=y, visible=visible, prefab=obj.get("prefab"),
                          scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"],
                          sprites=placed[obj["id"]]))
     return dict(id=ident, name=doc["name"], objects=rows)

@@ -74,6 +74,7 @@ void main() {
           {'path': 'scripts/hero.cpp', 'kind': 'script'},
         ],
       }
+      ..prefs.page = 'files'
       ..selected = 'scenes/main.scene.json'
       ..scene = {
         'id': 'main',
@@ -177,6 +178,7 @@ void main() {
     final studio = _Fake()
       ..project = {'path': '/game', 'id': 'game'}
       ..features = {'scenes': true}
+      ..prefs.page = 'files'
       ..files = {
         'scenes': true,
         'entries': [

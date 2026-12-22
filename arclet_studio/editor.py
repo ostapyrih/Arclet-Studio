@@ -56,11 +56,73 @@ def find(files, ident):
     raise ValueError(f"Unknown scene item {ident}")
 
 
-def clone(obj):
-    copy = deepcopy(obj)
-    for item in [copy, *copy["components"]]:
-        item["id"] = "id_" + uuid4().hex
-    return copy
+def family(objects, obj):
+    """An object and everything under it, in drawing order."""
+    ids, size = {obj["id"]}, 0
+    while size != len(ids):
+        size = len(ids)
+        ids.update(o["id"] for o in objects if o.get("parent") in ids)
+    return [o for o in objects if o["id"] in ids]
+
+
+def clone(objects):
+    """Copies with fresh IDs. Links among the copies follow them."""
+    copies = deepcopy(objects)
+    fresh = {o["id"]: "id_" + uuid4().hex for o in copies}
+    for obj in copies:
+        obj["id"] = fresh[obj["id"]]
+        if obj.get("parent") in fresh:
+            obj["parent"] = fresh[obj["parent"]]
+        for c in obj["components"]:
+            c["id"] = "id_" + uuid4().hex
+            for key, value in c.get("values", {}).items():
+                if isinstance(value, str) and value in fresh:
+                    c["values"][key] = fresh[value]
+    return copies
+
+
+def place(objects, obj):
+    """Where an object is in its scene, with all its parents."""
+    x = y = 0
+    for _ in objects:
+        for c in obj["components"]:
+            if c["type"] == "Position2D":
+                x, y = x + c["x"], y + c["y"]
+        above = obj.get("parent")
+        obj = next((o for o in objects if o["id"] == above), None)
+        if obj is None:
+            break
+    return x, y
+
+
+def move(objects, obj, op):
+    """Put an object with its children under a parent, before or after another
+    object, without moving it on the screen."""
+    block = family(objects, obj)
+    parent, near = op.get("parent"), op.get("before") or op.get("after")
+    ids = {o["id"]: o for o in objects}
+    for key in (parent, near):
+        check(key is None or key in ids, obj["id"], f"missing object {key}")
+        check(key not in {o["id"] for o in block}, obj["id"], "cannot move into itself")
+    x, y = place(objects, obj)
+    obj.pop("parent", None)
+    if parent:
+        obj["parent"] = parent
+    now = place(objects, obj)
+    if now != (x, y):
+        spot = next((c for c in obj["components"] if c["type"] == "Position2D"), None)
+        if spot is None:
+            spot = dict(id="id_" + uuid4().hex, type="Position2D", x=0, y=0)
+            obj["components"].insert(0, spot)
+        spot["x"] += x - now[0]
+        spot["y"] += y - now[1]
+    rest = [o for o in objects if o not in block]
+    if op.get("before"):
+        at = rest.index(ids[near])
+    else:
+        last = ids[near] if near else ids[parent] if parent else None
+        at = rest.index(family(rest, last)[-1]) + 1 if last else len(rest)
+    objects[:] = rest[:at] + block + rest[at:]
 
 
 def change(files, op):
@@ -111,7 +173,7 @@ def change(files, op):
         elif action == "set":
             key = op["field"]
             check(key not in ("id", "type", "schema", "objects", "components")
-                  and (key in item or key in ("prefab", "parent")), ident, "invalid field")
+                  and (key in item or key in ("prefab", "parent", "visible")), ident, "invalid field")
             if key in ("prefab", "parent") and op["value"] is None:
                 item.pop(key, None)
             else:
@@ -119,15 +181,21 @@ def change(files, op):
         elif action == "add":
             item["objects" if "objects" in item else "components"].append(op["value"])
         elif action == "remove" and siblings is not None:
-            siblings.remove(item)
+            gone = family(siblings, item) if "components" in item else [item]
+            siblings[:] = [o for o in siblings if o not in gone]
+        elif action == "move" and "components" in item:
+            move(siblings, item, op)
         elif action in ("copy", "duplicate") and "components" in item:
-            new = clone(item)
+            block = family(siblings, item)
+            copies = clone(block)
+            new = copies[block.index(item)]
             if action == "copy":
                 destination, _ = find(files, op["scene"])
                 new.pop("parent", None)
-                destination["objects"].append(new)
+                destination["objects"].extend(copies)
             else:
-                siblings.append(new)
+                at = siblings.index(block[-1]) + 1
+                siblings[at:at] = copies
             return new["id"]
         else:
             raise ValueError(f"Unsupported operation on {ident}")

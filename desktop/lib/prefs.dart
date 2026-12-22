@@ -20,6 +20,10 @@ class Prefs extends ChangeNotifier {
   String display = 'color';
   bool telemetryLeft = false, console = true, telemetry = true;
   double panelWidth = 312, logHeight = 152;
+
+  /// The scene view: its grid step in pixels, and whether objects stick to it.
+  int grid = 8;
+  bool snap = false, showGrid = true;
   late String _layout;
 
   Prefs(this.file) {
@@ -33,6 +37,9 @@ class Prefs extends ChangeNotifier {
     telemetry = read('telemetry', telemetry);
     panelWidth = read<num>('panelWidth', panelWidth).toDouble().clamp(260, 480);
     logHeight = read<num>('logHeight', logHeight).toDouble().clamp(90, 340);
+    grid = read('grid', grid).clamp(1, 64);
+    snap = read('snap', snap);
+    showGrid = read('showGrid', showGrid);
     _layout = _encodeLayout();
   }
 
@@ -99,6 +106,9 @@ class Prefs extends ChangeNotifier {
     'telemetry': telemetry,
     'panelWidth': panelWidth,
     'logHeight': logHeight,
+    'grid': grid,
+    'snap': snap,
+    'showGrid': showGrid,
   });
 
   void save() {

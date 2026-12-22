@@ -521,7 +521,7 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `editor.apply` | Pass a nonempty `changes` array. The entire group is validated before commit. Check `applied` before using the ordered `ids`. Validation failures can return a `diagnostic` with file, field, reason and the enclosing scene and object IDs when available. |
 | `editor.undo`, `editor.redo` | Move a group through the in-memory history (up to 50). A new edit clears redo. |
 | `editor.references`, `editor.trace` | Like `scene.references` and `scene.trace`, using draft contents. |
-| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, `prefab`, `scripts` and `sprites` (`asset`, absolute `x` and `y`, also from prefabs). Uses the draft when there is one. |
+| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, absolute `x` and `y`, `visible` (also false under a hidden parent), `prefab`, `scripts` and `sprites` (`asset`, absolute `x` and `y`, also from prefabs). Uses the draft when there is one. |
 | `asset.inspect` | Pass the `path` of a game file. Returns `assets` made from it, each with its `entry` of `assets.json`, scene `id` and `result` or `error`; the `types` it can be; the `size` of a PNG; the names of all `sprites`; and `original`: the imported file's `source` and whether it is `missing` or `changed`, or the game's copy was `edited`. |
 | `asset.propose` | Usual settings for a file `path`, or null when it is not an asset or a map needs a choice of tiles. |
 | `asset.preview` | Convert an `entry` that is not saved. Pass the current `name` when it replaces an asset. Returns the same `result` as `asset.inspect`. |
@@ -543,10 +543,15 @@ a map (255 is empty) with its tiles in `variants.color`; `width`, `height`, `cod
 Each edit has an `op` and `id`. Use `create` with a new scene ID and `name`,
 `start` with a scene ID, `add` with a document or object ID and a complete
 child in `value`, `remove` with an object or component ID, and `set` with
-`field` and `value`. IDs and type tags are immutable. `duplicate` copies one
-object and its components within a document. `copy` takes the destination
-`scene` and detaches the copy from its parent. Both allocate fresh IDs and
-retain asset and prefab links. Use `import` with a new binding ID and an
+`field` and `value`. IDs and type tags are immutable. Removing an object also
+removes its children. `duplicate` copies an object with its children and puts
+the copy after them. `copy` takes the destination `scene` and detaches the copy
+from its parent. Both allocate fresh IDs, retain asset and prefab links, and
+make links among the copies follow them. `move` puts an object with its
+children under `parent` (none without it), `before` or `after` another object
+in drawing order, or last under that parent. The object keeps its place on the
+screen: its own position is recalculated. From SDK 0.2.2 an object can have
+`visible`; a hidden one still runs its script. Use `import` with a new binding ID and an
 SDK sprite or image entry in `asset`. Place PNG sources inside the project
 first. Conversions use the pinned SDK and cache results by source, settings,
 palette and converter content. Source files are never moved by undo.

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'core.dart';
+import 'editor.dart';
 import 'prefs.dart';
 import 'scene.dart';
 import 'strings.dart';
@@ -106,6 +107,10 @@ class Studio extends ChangeNotifier {
   String? selected, source;
   Map<String, ui.Image> art = const {};
   int _looking = 0;
+
+  /// Counts what may have changed the pictures of the game.
+  int artRevision = 0;
+  late SceneEditor editor = SceneEditor(this);
   List<int> players = const [1];
   int player = 1;
   bool paired = false;
@@ -296,6 +301,8 @@ class Studio extends ChangeNotifier {
   Future<void> _files() async {
     final Json tree = await core!.call('project.files');
     files = tree;
+    artRevision++;
+    if (tree['scenes'] == true && tree['problem'] == null) await editor.load();
     if (entry == null) {
       selected = null;
       for (final Json row in tree['entries']) {
@@ -400,6 +407,13 @@ class Studio extends ChangeNotifier {
     });
   }
 
+  /// Core works on the saved game, so the scene edits go there first.
+  Future<void> _saveScenes() async {
+    if (editor.dirty.isNotEmpty && !await editor.save()) {
+      throw StateError(editor.error ?? t('sceneConflict'));
+    }
+  }
+
   Future<bool> add(
     String kind,
     String folder,
@@ -409,6 +423,7 @@ class Studio extends ChangeNotifier {
     var done = false;
     lastError = null;
     await _guard(() async {
+      await _saveScenes();
       final Json made = await core!.call('project.add', {
         'kind': kind,
         'folder': folder,
@@ -430,6 +445,7 @@ class Studio extends ChangeNotifier {
     int order(String path) =>
         RegExp(r'\.(csv|song)$', caseSensitive: false).hasMatch(path) ? 1 : 0;
     await _guard(() async {
+      await _saveScenes();
       for (final source in [
         ...sources.where((path) => order(path) == 0),
         ...sources.where((path) => order(path) == 1),
@@ -470,6 +486,7 @@ class Studio extends ChangeNotifier {
   Future<String?> assetChange(String method, Json params) async {
     if (busy || closed) return t('loading');
     try {
+      await _saveScenes();
       await core!.call(method, params);
       await _files();
       return null;
@@ -542,6 +559,7 @@ class Studio extends ChangeNotifier {
   Future<void> start() => _guard(() async {
     note(path ?? folder!, 'preparing');
     await _open(path ?? folder!);
+    await _saveScenes();
     await refreshSdk();
     if (project!['sdk'] case final String pin
         when !catalog.any((r) => r['version'] == pin && r['installed'])) {
@@ -809,6 +827,7 @@ class Studio extends ChangeNotifier {
     _ticker?.cancel();
     _pulse?.cancel();
     windows?.release();
+    editor.dispose();
     await core?.close();
   }
 }

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'core.dart';
+import 'sheet.dart';
 import 'theme.dart';
 
 int _rgb(int r, int g, int b) => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
@@ -25,7 +26,11 @@ final List<int> defaultPalette = [
 ];
 
 /// The first frame of a converted SDK sprite, as `editor.preview` returns it.
-Future<ui.Image> decodeSprite(Json variant, List? palette) {
+Future<ui.Image> decodeSprite(
+  Json variant,
+  List? palette, {
+  bool mono = false,
+}) {
   final colors = palette == null ? defaultPalette : List<int>.from(palette);
   final int w = variant['width'], h = variant['height'];
   final wide = variant['bpp'] == 8, stride = wide ? w : (w + 1) ~/ 2;
@@ -36,7 +41,12 @@ Future<ui.Image> decodeSprite(Json variant, List? palette) {
       final byte = data[y * stride + (wide ? x : x ~/ 2)];
       final index = wide ? byte : (x.isEven ? byte >> 4 : byte & 15);
       if (index == variant['transparent'] || index >= colors.length) continue;
-      final c = colors[index], at = (y * w + x) * 4;
+      final at = (y * w + x) * 4;
+      final c = !mono
+          ? colors[index]
+          : monoPixel(colors[index], x, y)
+          ? 0xffff
+          : 0;
       pixels[at] = (c >> 11) * 255 ~/ 31;
       pixels[at + 1] = (c >> 5 & 63) * 255 ~/ 63;
       pixels[at + 2] = (c & 31) * 255 ~/ 31;

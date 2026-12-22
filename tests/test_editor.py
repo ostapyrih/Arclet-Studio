@@ -50,6 +50,34 @@ class EditorTest(unittest.TestCase):
         m["editor.apply"]([self.rename])
         self.assertEqual(m["editor.open"]()["redo"], 0)
 
+    def test_hierarchy(self):
+        m = self.rpc
+        def spot(id, x=None, **extra):
+            place = [dict(id=id + "_p", type="Position2D", x=x, y=0)] if x is not None else []
+            return dict(op="add", id="extra", value=dict(id=id, name=id, components=place, **extra))
+        self.assertTrue(m["editor.apply"]([self.create, spot("a", 10), spot("b", 5, parent="a"),
+                                           spot("c", 1, parent="b"), spot("d", 100), spot("e")])["applied"])
+        def rows():
+            return [(o["id"], o["depth"], o["x"]) for o in m["scene.layout"]("extra")["objects"]]
+        def order(*op):
+            self.assertTrue(m["editor.apply"]([dict(op="move", **o) for o in op])["applied"])
+            return rows()
+        self.assertEqual(rows(), [("a", 0, 10), ("b", 1, 15), ("c", 2, 16), ("d", 0, 100), ("e", 0, 0)])
+        # A new parent changes the numbers, not the place on the screen.
+        self.assertEqual(order(dict(id="b", parent="d")),
+                         [("a", 0, 10), ("d", 0, 100), ("b", 1, 15), ("c", 2, 16), ("e", 0, 0)])
+        self.assertEqual(order(dict(id="e", parent="d", before="b"))[2], ("e", 1, 0))
+        self.assertEqual([r[0] for r in order(dict(id="a", after="d"))], ["d", "e", "b", "c", "a"])
+        self.assertEqual(order(dict(id="b"))[-2:], [("b", 0, 15), ("c", 1, 16)])
+        for op in (dict(id="b", parent="c"), dict(id="b", before="b"), dict(id="b", parent="gone")):
+            self.assertFalse(m["editor.apply"]([dict(op="move", **op)])["applied"])
+        copy = m["editor.apply"]([dict(op="duplicate", id="b")])["ids"][0]
+        self.assertEqual([r[1:] for r in rows()[-2:]], [(0, 15), (1, 16)])
+        self.assertEqual(rows()[-2][0], copy)
+        self.assertTrue(m["editor.apply"]([dict(op="remove", id="b"), dict(op="remove", id="d")])["applied"])
+        self.assertEqual([r[0] for r in rows()][:1], ["a"])
+        self.assertEqual(len(rows()), 3)
+
     def test_invalid_group_reports_field(self):
         result = self.rpc["editor.apply"]([self.create, dict(op="set", id="exit", field="target", value="gone")])
         self.assertFalse(result["applied"])

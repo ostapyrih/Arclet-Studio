@@ -36,7 +36,8 @@ Future<void> _external(String path) async {
 /// The Project tree of the open game and what the selected entry holds.
 class FilesPage extends StatefulWidget {
   final Studio studio;
-  const FilesPage(this.studio, {super.key});
+  final VoidCallback? editScene;
+  const FilesPage(this.studio, {super.key, this.editScene});
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
@@ -371,6 +372,15 @@ class _FilesPageState extends State<FilesPage> {
                 style: context.heading,
               ),
             ),
+            if (studio.scene case final Json scene
+                when widget.editScene != null)
+              FilledButton.tonal(
+                onPressed: () {
+                  widget.editScene!();
+                  studio.editor.show(scene['id']);
+                },
+                child: Text(context.t('editScene')),
+              ),
             IconButton(
               tooltip: context.t('openOutside'),
               icon: Icon(Icons.open_in_new, size: 18, color: c.muted),
