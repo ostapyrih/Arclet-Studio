@@ -89,6 +89,11 @@ class SceneTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "preview changed"):
             init(plan["confirm"])
         manifest.write_bytes(before[manifest])
+        main = self.root / "main.cpp"
+        main.write_text('// game_main()\nextern "C" int game_main(const ArcSys *sys) { return 0; }')
+        with self.assertRaisesRegex(ValueError, "main.cpp: this game is made of its own code"):
+            init()
+        main.write_text("// game_main() is generated")
         init(plan["confirm"])
         self.assertEqual(scenes.index(self.root).start, "main")
         self.assertTrue(all(p.read_bytes() == raw for p, raw in before.items()))

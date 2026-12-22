@@ -13,9 +13,11 @@ Project page, "Connect an agent".
 4. Use `run` to compile, start the game and see its screen. It also reports scene errors. A game
    that starts is not proof that its scenes are right.
 
-There are two ways to make a game, and both are current:
+A game is made in **one of two ways**, never both. Both are current. `project_info` says which:
 
-- **Scenes:** `studio.json` has `runtime`. The SDK generates `game_main` from the scenes; you
-  write behaviour in `scripts/*.cpp`.
-- **Own code:** a `game_main` in C++ draws everything. Scenes, if there are any, are not used by
-  the game until `studio.json` has `runtime` and your `game_main` is gone.
+- **Scenes** (`studio.json` exists): the SDK generates `game_main` from the scenes; you write behaviour
+  in `scripts/*.cpp`. Do not add a `game_main`.
+- **Own code** (no `studio.json`): `game_main` in C++ draws everything. Do not add scenes or
+  `studio.json`; the scene tools are not for this game.
+
+Do not change one kind into the other unless the person asks for it.

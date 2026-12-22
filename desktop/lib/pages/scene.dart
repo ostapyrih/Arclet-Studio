@@ -381,7 +381,6 @@ class _ScenePageState extends State<ScenePage> {
     );
   }
 
-  /// Why the scenes cannot be opened, and the way out when it is the SDK.
   /// The files are wrong, so there is no scene to show. The text goes to an agent or a chat.
   Widget _broken(String text) => Center(
     child: ConstrainedBox(
@@ -396,29 +395,18 @@ class _ScenePageState extends State<ScenePage> {
             const SizedBox(height: 8),
             Text(context.t('sceneBrokenText'), style: context.small),
             CopyBox(studio, context.t('sceneError'), text),
+            if (studio.newerSdk case final Json next)
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: FilledButton(
+                  onPressed: studio.busy
+                      ? null
+                      : () => studio.selectSdk(next['version']),
+                  child: Text(context.t('moveSdk', [next['version']])),
+                ),
+              ),
           ],
         ),
-      ),
-    ),
-  );
-
-  Widget _problem(String text) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text, textAlign: TextAlign.center),
-          if (studio.newerSdk case final Json next) ...[
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: studio.busy
-                  ? null
-                  : () => studio.selectSdk(next['version']),
-              child: Text(context.t('moveSdk', [next['version']])),
-            ),
-          ],
-        ],
       ),
     ),
   );
@@ -428,9 +416,6 @@ class _ScenePageState extends State<ScenePage> {
     listenable: editor,
     builder: (context, _) {
       final prefs = studio.prefs;
-      if (studio.features['scenes'] != true) {
-        return _problem(context.t('noScenes'));
-      }
       if (studio.files?['problem'] case final String text
           when editor.doc == null) {
         return _broken(text);

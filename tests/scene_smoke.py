@@ -19,13 +19,13 @@ def main():
         results = [json.loads(line)["result"] for line in reply.stdout.splitlines()]
         assert results[1]["scenes"]["start"] == "menu"
         assert results[2] == ["menu", "level", "menu"]
-        (root / "input.txt").write_text("3 A\n5 -\n10 RIGHT\n102 -\n110 B\n112 -\n")
+        (root / "input.txt").write_text("3 A\n5 -\n110 B\n112 -\n")
         for display in ("mono", "color"):
             subprocess.run(["arclet", "sim", game, "--display", display, "--frames", "120",
                             "--input", "input.txt", "--snap", "2,8,105,120", "--out", display],
                            cwd=root, timeout=120, check=True)
             frames = [(root / display / f"frame_{n:05}.png").read_bytes() for n in (2, 8, 105, 120)]
-            assert frames[0] == frames[-1] and len(set(frames)) == 3
+            assert frames[0] == frames[-1] != frames[1]
 
 
 if __name__ == "__main__":

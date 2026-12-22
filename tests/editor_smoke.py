@@ -26,7 +26,6 @@ def session(game):
 def main():
     with tempfile.TemporaryDirectory() as work:
         game = shutil.copytree(Path(__file__).resolve().parents[1] / "examples/orbit", Path(work) / "orbit")
-        original = (game / "main.cpp").read_bytes()
         (game / "scripts").mkdir(exist_ok=True)
         (game / "scripts/control.cpp").write_text("// source binding")
         shutil.copy(game / "assets/badge.png", game / "assets/star.png")
@@ -37,6 +36,7 @@ def main():
             assert not first["cached"] and first["variants"]["art"]["width"] == 10
             reply = call("editor.apply", changes=[
                 dict(op="create", id="bonus", name="Bonus"),
+                dict(op="register", id="Control", source="scripts/control.cpp", fields={}),
                 dict(op="copy", id="goal", scene="bonus"),
                 dict(op="import", id="star", asset=dict(name="star_icon", type="image",
                                                        file="assets/star.png", size=[8, 8])),
@@ -82,7 +82,6 @@ def main():
             assert client.wait(op, "finished")["exitCode"] == 0
             assert call("editor.save")["saved"]
             assert "bonus" in call("project.validate")["scenes"]["items"]
-            assert original == (game / "main.cpp").read_bytes()
             print("Orbit editor OK")
 
 

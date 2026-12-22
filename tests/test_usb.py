@@ -73,8 +73,6 @@ class ProjectFilesTest(unittest.TestCase):
         self.write("game.json", dict(id="game", sdk="0.2.6"))
         wrong = dict(schema=1, start="main", assets={}, scenes=["main"])
         self.write("studio.json", wrong)
-        self.assertIn('no list of "scenes"', scenes.inspect(self.root))  # its own game_main does not need them
-        self.write("studio.json", dict(wrong, runtime={}))
         with self.assertRaisesRegex(ValueError, 'studio.json: .*"scenes"'):
             scenes.inspect(self.root)
         self.write("assets.json", dict(assets=[]))
@@ -83,6 +81,15 @@ class ProjectFilesTest(unittest.TestCase):
         self.write("assets.json", ["hero"])
         with self.assertRaisesRegex(ValueError, "assets.json/0"):
             scenes.inspect(self.root)
+
+    def test_scenes_or_code(self):
+        self.write("game.json", dict(id="game", sdk="0.2.6"))
+        (self.root / "main.cpp").write_text("int game_main(const ArcSys *) {}")
+        self.assertEqual(scenes.use(self.root), ("code", None))
+        self.write("studio.json", dict(schema=1, start="main", assets={}, runtime={}))
+        with self.assertRaisesRegex(ValueError, "^studio.json: .*not both, and main.cpp has game_main"):
+            scenes.inspect(self.root)
+        self.assertIn("not both", files.tree(self.root)["problem"])
 
     def test_guides(self):
         (self.root / "CLAUDE.md").write_text("mine")

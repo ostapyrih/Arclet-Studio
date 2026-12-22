@@ -78,6 +78,8 @@ def tree(root):
     start = None
     if (root / "studio.json").is_file():
         try:
+            if problem := scenes.use(root)[1]:
+                raise ValueError(problem)
             index = scenes.index(root)
             start = index.start
             where = {item["location"]: ident for ident, item in index.items.items()
@@ -238,7 +240,7 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
         return path(made)
     if kind == "script":
         made = fresh(where, f"{name}.cpp")
-        if scene_editor is None or "runtime" not in files["studio.json"]:
+        if scene_editor is None:
             made.write_text("#include <arclet/arclet.h>\n", encoding="utf-8")
             return path(made)
         check(folder.split("/")[0] == "scripts", "folder", "scripts belong to the scripts folder")

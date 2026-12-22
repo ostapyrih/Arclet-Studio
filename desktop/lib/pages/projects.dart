@@ -340,14 +340,20 @@ class _NewGameState extends State<NewGame> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.t('template'), style: context.small),
-            const SizedBox(height: 6),
-            for (final name in const ['2d', 'platformer', 'code'])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _option(name),
-              ),
-            const SizedBox(height: 10),
+            for (final MapEntry(key: made, value: names) in const {
+              'scenes': ['2d', 'platformer'],
+              'code': ['code'],
+            }.entries) ...[
+              Text(context.t('made_$made'), style: context.heading),
+              Text(context.t('made_${made}_hint'), style: context.small),
+              const SizedBox(height: 6),
+              for (final name in names)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _option(name),
+                ),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: id,
               autofocus: true,

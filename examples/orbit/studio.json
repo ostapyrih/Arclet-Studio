@@ -1,5 +1,6 @@
 {
   "schema": 1,
   "start": "menu",
-  "assets": {"prize": "badge"}
+  "assets": {"prize": "badge"},
+  "runtime": {}
 }

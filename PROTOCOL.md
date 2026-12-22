@@ -530,13 +530,14 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 ## Scene authoring v1
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
-pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
-with CLI 0.2.12, this Core and SDK 0.2.6 installed. The SDK still runs
-`game_main`. The graph is validated and traced in Core only.
+is a small game made of scenes. Run `python tests/scene_smoke.py`
+with CLI 0.2.12, this Core and SDK 0.2.6 installed. A game is
+made of scenes when it has `studio.json`, else of its own code with `game_main`. Both
+at once are an error, and `scene.initialize` refuses a game with its own `game_main`.
 
 | File | Required fields |
 | --- | --- |
-| `studio.json` | `schema` (integer 1), `start` (scene ID), `assets` (stable asset IDs mapped to unique SDK sprite or image names in `assets.json`) |
+| `studio.json` | `schema` (integer 1), `start` (scene ID), `runtime` (object), `assets` (stable asset IDs mapped to unique SDK sprite or image names in `assets.json`) |
 | `scenes/**/*.scene.json`, `prefabs/**/*.prefab.json` | `schema` (integer 1), `id`, `name` (string), `objects` (array) |
 | Object | `id`, `name` (string), `components` (array). Optional `parent` points inside the same document. Optional `prefab` points to a prefab ID. |
 | Component | `id`, `type` plus exactly the fields for that type |

@@ -54,65 +54,23 @@ def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None):
             yield obj["id"], c if c["type"] == "Script" else dict(c, **changed), px, py, screen
 
 
-def sprites(doc, docs):
-    for ident, c, x, y, _ in walk(doc, docs):
-        if c["type"] == "Sprite":
-            yield ident, c["asset"], x, y
-
-
 def prepare(editor, folder, selected):
     files = editor.files
     index = editor.validate(files)
     docs = {d["id"]: d for k, d in files.items() if k.endswith((".scene.json", ".prefab.json"))}
     order = [d for d in docs if index.items[d]["kind"] == "scene"]
     check(selected in order, "scene", "unknown scene")
-    if index.runtime is not None:
-        check((sdk.sdk_root(editor.pin) / "sdk/tools/scene_build.py").is_file(),
-              "studio.json/runtime", "selected SDK lacks scene compiler")
-        # Use the same compiler as a normal build, changing only the draft start.
-        ignored = {"build", ".git", ".pio", ".venv", "__pycache__", "scenes", "prefabs"}
-        def skip(directory, names):
-            return [n for n in names if (Path(directory) == editor.root and n in ignored)
-                    or (Path(directory) / n).is_symlink() or n.endswith(".key")]
-        shutil.copytree(editor.root, folder, ignore=skip, dirs_exist_ok=True)
-        for name, value in files.items():
-            if name == "studio.json":
-                value = dict(value, start=selected)
-            path = folder / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(encode(value), encoding="utf-8")
-        return
-    source = ['#include <arclet/arclet_2d.h>', '#include <arclet/game_ui.h>']
-    art = {}
-    draw = []
-    transitions = []
-    for i, scene in enumerate(order):
-        transitions.append(f"case {i}:")
-        for (origin, button), target in index.transitions.items():
-            if origin == scene:
-                transitions.append(f"if (arc::pressed(ARC_BTN_{button.upper()})) {{ scene={order.index(target)}; break; }}")
-        transitions.append("break;")
-        draw.append(f'case {i}: arc::text("{scene}", 2, 2, 7);')
-        for _, ident, x, y in sprites(docs[scene], docs):
-            if ident not in art:
-                ns = f"art_{len(art)}"
-                header = convert(editor, files, ident, header=True)
-                lines = [line for line in header.splitlines() if not line.startswith("#")]
-                source.extend([f"namespace {ns} {{", *lines, "}"])
-                art[ident] = ns, "Image art =" in header
-            symbol = art[ident][0] + "::art"
-            if art[ident][1]:
-                symbol = f"*(arc::monoPanel()?{symbol}.mono:{symbol}.color)"
-            draw.append(f"arc::draw({symbol}, 0, {x}, {y});")
-        draw.append("break;")
-    source.extend(['extern "C" int game_main(const ArcSys *sys) {', 'if (arc::openCanvas()!=0) return 1;'])
-    palettes = sum(a["type"] == "palette" for a in files.get("assets.json", []))
-    if art and palettes:
-        name = f"art_0::palette{palettes - 1}"
-        source.append(f"sys->gfx->palette(0, {name}_count, {name});")
-    source.extend([f"int scene={order.index(selected)};", "arc::frameRate(30);",
-                   "while (arc::running()) { arc::nextFrame(); switch(scene) {", *transitions,
-                   "} arc::clear(0); switch(scene) {", *draw, "} arc::endFrame(); } return 0; }"])
-    (folder / "main.cpp").write_text("\n".join(source), encoding="utf-8")
-    (folder / "game.json").write_text(encode(dict(sdk=editor.pin, id="scene-preview", type="native",
-                                                  version="0.1.0", display=["mono", "color"])), encoding="utf-8")
+    check((sdk.sdk_root(editor.pin) / "sdk/tools/scene_build.py").is_file(),
+          "studio.json/runtime", "selected SDK lacks scene compiler")
+    # Use the same compiler as a normal build, changing only the draft start.
+    ignored = {"build", ".git", ".pio", ".venv", "__pycache__", "scenes", "prefabs"}
+    def skip(directory, names):
+        return [n for n in names if (Path(directory) == editor.root and n in ignored)
+                or (Path(directory) / n).is_symlink() or n.endswith(".key")]
+    shutil.copytree(editor.root, folder, ignore=skip, dirs_exist_ok=True)
+    for name, value in files.items():
+        if name == "studio.json":
+            value = dict(value, start=selected)
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(encode(value), encoding="utf-8")

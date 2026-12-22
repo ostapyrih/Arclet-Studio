@@ -124,7 +124,8 @@ class EditorTest(unittest.TestCase):
         script.write_text("// author")
         component = dict(type="Script", id="controller", source="scripts/control.cpp")
         m = self.rpc
-        self.assertTrue(m["editor.apply"]([dict(op="add", id="goal", value=component)])["applied"])
+        self.assertTrue(m["editor.apply"]([dict(op="register", id="Control", source="scripts/control.cpp", fields={}),
+                                            dict(op="add", id="goal", value=component)])["applied"])
         result = m["editor.apply"]([dict(op="set", id="controller", field="source", value="scripts/../main.cpp")])
         self.assertFalse(result["applied"])
         m["editor.save"]()

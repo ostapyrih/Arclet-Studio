@@ -146,7 +146,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Timer? _updates, _editors, _devices;
   Map<String, IconData> get pages => studio.manager
       ? managerPages
-      : {for (final e in editorPages.entries) e.key: e.value};
+      : {
+          // A game of its own code has no scenes to edit.
+          for (final e in editorPages.entries)
+            if (e.key != 'scene' || studio.features['scenes'] == true)
+              e.key: e.value,
+        };
   String get page => pages.containsKey(prefs.page)
       ? prefs.page
       : studio.manager
@@ -421,13 +426,25 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ),
           SizedBox(width: gap),
           Expanded(
-            child: Text(
-              studio.manager
-                  ? ''
-                  : studio.project?['id'] ?? projectName(studio.folder!),
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.muted, fontSize: 14),
-            ),
+            child: studio.manager
+                ? const SizedBox()
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        studio.project?['id'] ?? projectName(studio.folder!),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.muted, fontSize: 14),
+                      ),
+                      if (studio.features['scenes'] case final bool scenes)
+                        Text(
+                          context.t(scenes ? 'made_scenes' : 'made_code'),
+                          overflow: TextOverflow.ellipsis,
+                          style: context.small,
+                        ),
+                    ],
+                  ),
           ),
           AccountChip(
             studio,

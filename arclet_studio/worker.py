@@ -264,11 +264,6 @@ def native(params, emit, ended=None):
         return game.exit_code
 
 
-def inspect_scenes(root, emit):
-    if problem := scenes.inspect(root):
-        emit("log", source="studio", text=("The scenes have an error; the game runs without them: " + problem)[:400])
-
-
 def perform(params, emit):
     root = Path(params["root"])
     if params["method"] == "project.sync":
@@ -310,7 +305,7 @@ def perform(params, emit):
         return dict(sdk=params["pin"])
     if params["method"] == "project.build":
         import arclet_sdk
-        inspect_scenes(root, emit)
+        scenes.inspect(root)
         with tempfile.TemporaryFile() as log:
             # The SDK's compiler driver writes to this process's own output.
             for stream in (1, 2):
@@ -331,7 +326,7 @@ def perform(params, emit):
             objects.trim(object_cache())
         return dict(package=str(package), compatibility=info)
     if params["target"] == "host":
-        inspect_scenes(root, emit)
+        scenes.inspect(root)
     run = host if params["target"] == "host" else consoles if "clients" in params else native
     code = run(params, emit)
     return dict(exitCode=code)

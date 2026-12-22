@@ -68,7 +68,7 @@ def family(objects, obj):
 def registry(files):
     """The fields of every script by its source."""
     return {source: spec["fields"] for source, spec in
-            (files["studio.json"].get("runtime") or {}).get("scripts", {}).items()}
+            files["studio.json"]["runtime"].get("scripts", {}).items()}
 
 
 def linked(files, obj):
@@ -252,7 +252,7 @@ def complete(files, value):
         if value["type"] == "Animation" and isinstance(value["clips"], list):
             value["clips"] = [{**{k: deepcopy(s.get("new")) for k, s in components.CLIP.items()}, **c}
                               if isinstance(c, dict) else c for c in value["clips"]]
-        if value["type"] == "Script" and "runtime" in files["studio.json"]:
+        if value["type"] == "Script":
             known = registry(files).get(value["source"], {})
             value["values"] = {**{k: components.FIELDS.get(t, {}).get("new") for k, t in known.items()},
                                **value.get("values", {})}
@@ -291,13 +291,11 @@ def change(files, op, root=None):
             bindings[free] = new
         files["assets.json"] = op["entries"]
     elif action == "register":
-        runtime = files["studio.json"].get("runtime")
-        check(isinstance(runtime, dict), "studio.json/runtime", "enable scene runtime first")
-        registry = runtime.setdefault("scripts", {})
+        registry = files["studio.json"]["runtime"].setdefault("scripts", {})
         check(op["source"] not in registry, "studio.json/runtime/scripts", "already registered")
         registry[op["source"]] = dict(type=ident, fields=op["fields"])
     elif action == "fields":
-        registry = (files["studio.json"].get("runtime") or {}).get("scripts", {})
+        registry = files["studio.json"]["runtime"].get("scripts", {})
         source = op["source"]
         check(source in registry, "studio.json/runtime/scripts", "unknown script")
         before, now = registry[source]["fields"], op["fields"]

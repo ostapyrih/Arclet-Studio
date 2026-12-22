@@ -291,7 +291,16 @@ const strings = <String, (String, String)>{
     'Goes to {0}. Latin letters, digits, _ and -.',
     'Буде в {0}. Латинські літери, цифри, _ і -.',
   ),
-  'template': ('Start with', 'Почати з'),
+  'made_scenes': ('Made of scenes', 'Гра зі сцен'),
+  'made_code': ('Made of code', 'Гра з коду'),
+  'made_scenes_hint': (
+    'Levels with the mouse, behaviour in small scripts.',
+    'Рівні складаєш мишкою, поведінку пишеш у малих скриптах.',
+  ),
+  'made_code_hint': (
+    'C++ draws and decides everything. No scenes.',
+    'Усе малює і вирішує твій C++. Без сцен.',
+  ),
   'template_2d': ('Empty 2D game', 'Порожня 2D-гра'),
   'template_2d_hint': (
     'One scene with one sprite.',
@@ -302,11 +311,8 @@ const strings = <String, (String, String)>{
     'Two levels, jumping, coins and a flag.',
     'Два рівні, стрибки, монети й прапор.',
   ),
-  'template_code': ('My own code', 'Власний код'),
-  'template_code_hint': (
-    'One C++ file without scenes.',
-    'Один файл C++ без сцен.',
-  ),
+  'template_code': ('Empty C++ game', 'Порожня гра на C++'),
+  'template_code_hint': ('One file with game_main.', 'Один файл із game_main.'),
   'displays': ('Screens', 'Екрани'),
   'display_color': ('Color', 'Кольоровий'),
   'display_mono': ('Mono', 'Монохромний'),
@@ -1033,10 +1039,6 @@ const strings = <String, (String, String)>{
   'agentGuideThere': (
     'The game already has these files',
     'У грі вже є ці файли',
-  ),
-  'noScenes': (
-    'This game has no scenes: its own C++ code draws everything. Games made from the "2D game" and "Platformer" templates have scenes.',
-    'У цій грі немає сцен: усе малює її власний код C++. Сцени мають ігри, створені з шаблонів «2D-гра» та «Платформер».',
   ),
   'cache': ('Build cache', 'Кеш збірки'),
   'cacheAbout': (

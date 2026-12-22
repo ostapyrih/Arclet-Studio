@@ -248,7 +248,7 @@ class Session:
     def scenes(self):
         """The open draft, with edits of a window or an agent that closed without saving."""
         if not (self.root / "studio.json").is_file():
-            raise Failure("This game is plain code and has no scenes")
+            raise Failure("This game is made of its own code (game_main) and has no scenes. Work in its C++ files")
         state = self.call("editor.open")
         if state["recovery"]:
             state = self.call("editor.recover")
@@ -335,7 +335,7 @@ def project_info(s):
     way, problem = scenes.use(s.root)
     result["made"] = dict(scenes="Scenes run this game: the SDK makes game_main from them, behaviour is in scripts",
                           code="Own code: this game has its own game_main in C++, which is as current as scenes. "
-                               "Any scenes are not used by it")[way]
+                               "It has no scenes: work in its C++ files")[way]
     if problem:
         result["sceneProblem"] = problem + ". Studio cannot open the scenes until this is repaired: sdk_docs studio-files"
     result["files"] = sum(e["kind"] != "folder" for e in s.call("project.files")["entries"])
@@ -495,7 +495,7 @@ def scene_find(s, id=None, buttons=None):
 
 @tool("scene.initialize")
 def scene_enable(s):
-    """Add scenes to a game of plain code: an empty scene, studio.json and folders. Existing files stay as they are."""
+    """Make a game of scenes: an empty scene, studio.json and folders. Refused while the game has its own game_main: a game is made of scenes or of its own code, never both."""
     preview = s.call("scene.initialize")
     made = s.call("scene.initialize", confirm=preview["confirm"])
     return dict(created=[*made["directories"], *made["create"]])

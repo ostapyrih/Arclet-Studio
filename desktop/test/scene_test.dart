@@ -105,7 +105,7 @@ class _Studio extends Studio {
 
 void main() {
   testWidgets(
-    'the smallest window shows the scene, and a game without scenes says so',
+    'the smallest window shows the scene, and a game of code has no such page',
     (tester) async {
       tester.view.physicalSize = const Size(760, 520);
       tester.view.devicePixelRatio = 1;
@@ -115,11 +115,12 @@ void main() {
       await tester.pump();
       expect(find.byType(SceneCanvas), findsOneWidget);
       expect(tester.takeException(), isNull);
-      studio.features = {};
+      studio.features = {'scenes': false};
       studio.prefs.change(() => studio.prefs.page = 'scene');
       await tester.pump();
       expect(find.byType(SceneCanvas), findsNothing);
-      expect(find.textContaining('This game has no scenes'), findsOneWidget);
+      expect(find.text('Scene'), findsNothing);
+      expect(find.text('Made of code'), findsOneWidget);
     },
   );
 

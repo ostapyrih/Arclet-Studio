@@ -14,14 +14,15 @@ This page is for reading them and for repairing one that was written by hand.
 ## studio.json
 
 Only these fields: `schema` (1), `start` (ID of a scene), `assets` (ID used in scenes to `name` in
-`assets.json`) and, when the game runs its scenes, `runtime`. There is no list of scenes: Studio
+`assets.json`) and `runtime`, `{}` when there is nothing to set. There is no list of scenes: Studio
 finds the files. `runtime.scripts` names each `scripts/*.cpp` with its C++ `type` and `fields`.
-Without `runtime` the game keeps its own `game_main` and does not use the scenes.
+Only a game made of scenes has this file. A game with its own `game_main` has no `studio.json`.
 
 ## Repair
 
 - Keep a copy of the wrong file, then bring it to the form of the example below.
 - `studio.json: unknown [...]`: remove these fields.
+- A game of its own code that got a `studio.json` by mistake: remove `studio.json` and its scenes.
 - `assets.json: expected a list`: the file must begin with `[`, also when there is one asset.
 - Call `project_info` again: `sceneProblem` is gone when Studio can open the scenes.
 

@@ -49,32 +49,41 @@ def listed(entries):
     return entries
 
 
+def entry_point(root):
+    """The source with the game's own game_main, which replaces scenes."""
+    for path in sorted(root.rglob("*")):
+        inside = path.relative_to(root)
+        if (path.suffix.lower() not in (".c", ".cpp", ".cc", ".cxx") or inside.parts[0] in ("build", "dist", "studio")
+                or any(p.startswith(".") for p in inside.parts) or path.is_symlink() or not path.is_file()):
+            continue
+        text = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(encoding="utf-8", errors="replace"), flags=re.S)
+        if re.search(r"\bgame_main\s*\(", text):
+            return inside.as_posix()
+
+
 def use(root):
-    """How the game is made: "scenes" run it, "code" is its own game_main; and what is wrong with the scenes."""
+    """A game is made in one of two ways: of "scenes" when it has studio.json, else of "code".
+
+    Also tells what is wrong with the scenes."""
     if not (root / "studio.json").is_file():
         return "code", None
     try:
+        own = entry_point(root)
+        check(not own, "studio.json", f"a game is made of scenes or of its own code, not both, and {own} has game_main. "
+              "To keep the code, remove studio.json and scenes. To use scenes, move the behaviour into scripts and remove game_main")
         index(root)
-        problem = None
     except (ValueError, KeyError, AttributeError, TypeError) as error:
-        problem = str(error)
-    try:
-        data = read(root / "studio.json")
-    except ValueError:
-        data = None
-    return "scenes" if not isinstance(data, dict) or "runtime" in data else "code", problem
+        text = str(error)
+        return "scenes", text if text.startswith(FILES) else "studio.json: " + text
+    return "scenes", None
 
 
 def inspect(root):
-    """Before a build: what is wrong with the project files, instead of an error inside the compiler.
-
-    Returns what is wrong with scenes this game does not run: the build does not need them."""
+    """Before a build: what is wrong with the project files, instead of an error inside the compiler."""
     if (root / "assets.json").is_file():
         listed(read(root / "assets.json"))
-    way, problem = use(root)
-    if problem and way == "scenes":
-        raise ValueError(problem if problem.startswith(FILES) else "studio.json: " + problem)
-    return problem
+    if problem := use(root)[1]:
+        raise ValueError(problem)
 
 
 def version(data, pin, where):
@@ -114,11 +123,9 @@ class Index:
         if files is None:
             files = documents(root)
         data = files["studio.json"]
-        fields(data, "studio.json", ("schema", "start", "assets"), ("runtime",))
+        fields(data, "studio.json", ("schema", "start", "assets", "runtime"))
         version(data, pin, "studio.json")
-        self.runtime = None
-        if "runtime" in data:
-            self.runtime = self.settings(data["runtime"])
+        self.runtime = self.settings(data["runtime"])
         self.start = data["start"]
         self.ref(self.start, "scene", "studio.json/start")
         self.assets(root, data["assets"], files.get("assets.json", []))
@@ -230,8 +237,7 @@ class Index:
                 self.changed.append((at + "/overrides", obj["prefab"], obj["overrides"], doc))
             for j, component in enumerate(obj["components"]):
                 self.component(component, f"{at}/components/{j}", doc, kind)
-            if self.runtime is not None:
-                self.together(obj["components"], at + "/components")
+            self.together(obj["components"], at + "/components")
         if kind == "scene":
             cameras = sum(c["type"] == "Camera" for o in data["objects"] for c in o["components"])
             check(cameras <= 1, path, "only one Camera per scene")
@@ -248,7 +254,7 @@ class Index:
         check(isinstance(name, str) and name in components.COMPONENTS, at, "unknown component")
         check(kind == "scene" or name not in components.SCENE_ONLY, at, f"{name} belongs to a scene, not to a prefab")
         fields(c, at, ("id", "type", *components.COMPONENTS[name]),
-               ("values",) if name == "Script" and self.runtime is not None else ())
+               ("values",) if name == "Script" else ())
         self.add(c["id"], "component", at, doc)
         self.held[c["id"]] = c, doc
         self.values(c, at, doc)
@@ -273,13 +279,12 @@ class Index:
         if c["type"] == "Script":
             source = c["source"]
             self.source(source, at + "/source")
-            if self.runtime is not None:
-                check(source in self.runtime, at + "/source", "unregistered script")
-                spec = self.runtime[source]["fields"]
-                values = c.get("values", {})
-                fields(values, at + "/values", spec)
-                for key, kind in spec.items():
-                    components.check(values[key], components.FIELDS[kind], at + "/values/" + key, ref)
+            check(source in self.runtime, at + "/source", "unregistered script")
+            spec = self.runtime[source]["fields"]
+            values = c.get("values", {})
+            fields(values, at + "/values", spec)
+            for key, kind in spec.items():
+                components.check(values[key], components.FIELDS[kind], at + "/values/" + key, ref)
         elif c["type"] == "Tiles":
             count = self.frames(c["asset"], at + "/asset")
             check(max(map(max, components.cells(c["rows"]))) < count, at + "/rows", f"the sprite has {count} tiles")
@@ -348,8 +353,11 @@ def initialize(root, confirm=None):
     raw = (root / "game.json").read_bytes()
     version({"schema": 1}, sdk.metadata(root).get("sdk"), "game.json")
     check(not list(paths(root)), root, "existing scene or prefab")
+    own = entry_point(root)
+    check(not own, own, "this game is made of its own code: game_main draws everything. Make a new game of scenes, "
+          "or first move the behaviour out of game_main and remove it")
     files = {"scenes/main.scene.json": dict(schema=1, id="main", name="Main", objects=[]),
-             "studio.json": dict(schema=1, start="main", assets={})}
+             "studio.json": dict(schema=1, start="main", assets={}, runtime={})}
     folders = []
     for name in ("scenes", "prefabs", "scripts", "assets"):
         path = root / name
