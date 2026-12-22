@@ -802,6 +802,33 @@ class Studio extends ChangeNotifier {
   }
 
   /// Saves a change of the assets and shows it. Returns what went wrong.
+  /// The sound that plays now, or is being made, named by what asked for it.
+  String? hearing;
+  Timer? _heard;
+
+  Future<String?> hear(String key, Json params) async {
+    final stop = hearing == key;
+    _heard?.cancel();
+    if (hearing != null) hearFile(null);
+    hearing = stop ? null : key;
+    notifyListeners();
+    if (stop) return null;
+    try {
+      final String path = await core!.call('asset.listen', params);
+      final wav = await File(path).readAsBytes();
+      if (hearing != key || closed) return null;
+      _heard = Timer(hearFile(wav), () {
+        hearing = null;
+        notifyListeners();
+      });
+      return null;
+    } catch (e) {
+      if (hearing == key) hearing = null;
+      notifyListeners();
+      return errorText(e);
+    }
+  }
+
   Future<String?> assetChange(String method, Json params) async {
     if (busy || closed) return t('loading');
     try {
@@ -1944,6 +1971,8 @@ class Studio extends ChangeNotifier {
     if (closed) return;
     closed = true;
     _ticker?.cancel();
+    _heard?.cancel();
+    if (hearing != null) hearFile(null);
     _pulse?.cancel();
     _stale?.cancel();
     _served?.cancel();

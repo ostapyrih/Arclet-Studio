@@ -167,6 +167,11 @@ class AssetsTest(unittest.TestCase):
         sound = result("boom.wav")
         self.assertEqual((sound["rate"], sound["seconds"], sound["bytes"]), (11025, .1, 1102))
         self.assertEqual((result("theme.song")["seconds"], result("theme.song")["loop"]), (.2, 0))
+        listen = self.rpc["asset.listen"]
+        for wrong, reason in ((dict(name="text"), "only a sound"), (dict(name="gone"), "no asset"),
+                              (dict(name="boom", volume=16), "volume"), (dict(name="boom", pan=101), "pan")):
+            with self.assertRaisesRegex(ValueError, reason):
+                listen(**wrong)
         text = result("text.json")
         self.assertEqual(text["strings"][1], dict(key="end", en="End", uk=None))
         self.assertEqual(text["bytes"], sum(len(v.encode()) + 5 for v in ("Start", "End", "Почати", "End")))

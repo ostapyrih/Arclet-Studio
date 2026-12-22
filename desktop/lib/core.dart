@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ffi';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:ffi/ffi.dart';
@@ -138,6 +139,38 @@ final _unmap = nativeLibrary
     .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
       'studio_unmap',
     );
+
+final _hear = nativeLibrary
+    .lookupFunction<
+      Void Function(Pointer<Int16>, Int32),
+      void Function(Pointer<Int16>, int)
+    >('studio_hear');
+
+/// Plays the samples of a WAV file of Core, 22050 Hz stereo, in place of the one before
+/// it, and returns how long it lasts. Null stops it.
+Duration hearFile(Uint8List? wav) {
+  if (wav == null) {
+    _hear(nullptr, 0);
+    return Duration.zero;
+  }
+  final view = ByteData.sublistView(wav);
+  // Chunks follow the 12 bytes of the header: a name, a size and the content.
+  for (var at = 12; at + 8 <= wav.length;) {
+    final size = view.getUint32(at + 4, Endian.little);
+    if (String.fromCharCodes(wav, at, at + 4) == 'data') {
+      final count = math.min(size, wav.length - at - 8) ~/ 4 * 2;
+      final data = malloc<Int16>(count + 1);
+      for (var i = 0; i < count; i++) {
+        data[i] = view.getInt16(at + 8 + i * 2, Endian.little);
+      }
+      _hear(data, count);
+      malloc.free(data);
+      return Duration(microseconds: count * 500000 ~/ 22050);
+    }
+    at += 8 + size + (size & 1);
+  }
+  throw const FormatException('Not a WAV file');
+}
 
 class Video {
   final int width, height;

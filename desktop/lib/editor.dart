@@ -58,6 +58,12 @@ class SceneEditor extends ChangeNotifier {
     };
   }
 
+  /// The type of the asset with this name.
+  String? typeOf(String? name) => [
+    for (final Json e in files['assets.json'] ?? const [])
+      if (e['name'] == name) e['type'] as String,
+  ].firstOrNull;
+
   static const graphic = ['sprite', 'image'];
 
   List<Json> _docs(String kind) => [

@@ -646,7 +646,13 @@ class _AssetStripState extends State<AssetStrip> {
   bool _over = false;
   SceneEditor get editor => widget.studio.editor;
 
-  Widget _tile(Carried what, Sheet? sheet, IconData icon, VoidCallback? open) {
+  Widget _tile(
+    Carried what,
+    Sheet? sheet,
+    IconData icon,
+    VoidCallback? open, [
+    VoidCallback? press,
+  ]) {
     final c = context.c;
     final picture = Container(
       width: 56,
@@ -671,6 +677,7 @@ class _AssetStripState extends State<AssetStrip> {
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTap: press,
         onDoubleTap: open,
         child: SizedBox(
           width: 72,
@@ -689,6 +696,11 @@ class _AssetStripState extends State<AssetStrip> {
         ),
       ),
     );
+  }
+
+  Future<void> _hear(String id, String name) async {
+    final error = await widget.studio.hear('tile $id', {'name': name});
+    if (error != null) widget.studio.note(error);
   }
 
   /// The first picture a prefab shows.
@@ -757,7 +769,9 @@ class _AssetStripState extends State<AssetStrip> {
                           ),
                           editor.art[e.key],
                           switch (entries[e.value]?['type']) {
-                            'sample' || 'song' => Icons.music_note_outlined,
+                            _ when widget.studio.hearing == 'tile ${e.key}' =>
+                              Icons.stop_rounded,
+                            'sample' || 'song' => Icons.volume_up_outlined,
                             'strings' => Icons.translate,
                             _ => Icons.broken_image_outlined,
                           },
@@ -765,6 +779,12 @@ class _AssetStripState extends State<AssetStrip> {
                               ? null
                               : () =>
                                     widget.openFile(entries[e.value]!['file']),
+                          const {
+                                'sample',
+                                'song',
+                              }.contains(entries[e.value]?['type'])
+                              ? () => _hear(e.key, e.value)
+                              : null,
                         ),
                     ],
                   ),

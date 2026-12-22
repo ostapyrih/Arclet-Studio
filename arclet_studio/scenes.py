@@ -253,8 +253,8 @@ class Index:
         name = c.get("type") if isinstance(c, dict) else None
         check(isinstance(name, str) and name in components.COMPONENTS, at, "unknown component")
         check(kind == "scene" or name not in components.SCENE_ONLY, at, f"{name} belongs to a scene, not to a prefab")
-        fields(c, at, ("id", "type", *components.COMPONENTS[name]),
-               ("values",) if name == "Script" else ())
+        fields(c, at, ("id", "type", *(k for k, f in components.COMPONENTS[name].items() if "usual" not in f)),
+               [k for k, f in components.COMPONENTS[name].items() if "usual" in f] + ["values"] * (name == "Script"))
         self.add(c["id"], "component", at, doc)
         self.held[c["id"]] = c, doc
         self.values(c, at, doc)
@@ -274,7 +274,7 @@ class Index:
                 check(found in types, where, f"expected {' or '.join(types)}, not {found}")
 
         for key, spec in components.COMPONENTS[c["type"]].items():
-            if spec["kind"] != "script":
+            if spec["kind"] != "script" and (key in c or "usual" not in spec):
                 components.check(c[key], spec, at + "/" + key, ref)
         if c["type"] == "Script":
             source = c["source"]

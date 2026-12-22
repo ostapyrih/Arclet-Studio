@@ -4,7 +4,7 @@
   "methods": ["core.info", "project.open", "project.validate", "session.start", "session.stop", "session.input",
               "project.create", "project.files", "project.add", "scene.layout", "editor.preview",
               "editor.open", "editor.apply", "editor.undo", "editor.redo", "editor.save", "editor.reload", "editor.recover",
-              "asset.inspect", "asset.propose", "asset.preview", "asset.apply", "asset.remove", "asset.reimport",
+              "asset.inspect", "asset.propose", "asset.preview", "asset.listen", "asset.apply", "asset.remove", "asset.reimport",
               "sdk.catalog", "sdk.install", "sdk.select", "sdk.remove", "tools.check", "tools.install", "tools.remove", "core.state",
               "devices.list", "devices.create", "devices.rename", "devices.reset", "devices.remove", "data.reset",
               "agent.listen", "agent.answer", "agent.connect",

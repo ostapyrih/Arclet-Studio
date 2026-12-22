@@ -58,6 +58,14 @@ class LevelTest(unittest.TestCase):
                               (dict(type="Sound"), "choose an asset")):
             self.do(dict(op="add", id="box", value=value), refused=reason)
 
+    def test_usual_values(self):
+        beep = next(c["asset"] for o in self.files()["prefabs/coin.prefab.json"]["objects"]
+                    for c in o["components"] if c["type"] == "Sound")
+        self.do(dict(op="add", id="l1_hero", value=dict(id="beep", type="Sound", asset=beep)))
+        self.assertEqual({k: self.part("l1_hero", "Sound")[k] for k in ("action", "volume", "pan", "repeat")},
+                         dict(action="play", volume=12, pan=0, repeat=False))
+        self.do(dict(op="set", id="beep", field="pan", value=101), refused="-100 to 100")
+
     def test_checks(self):
         clips = self.part("l1_hero", "Animation")["clips"]
         self.do(dict(op="set", id="l1_hero_animation", field="clips", value=[dict(clips[0], frames=[99])]), refused="frames")

@@ -112,6 +112,16 @@
      "optional": false,
      "new": "start"
     },
+    "action": {
+     "kind": "choice",
+     "values": [
+      "play",
+      "stop"
+     ],
+     "optional": false,
+     "new": "play",
+     "usual": "play"
+    },
     "asset": {
      "kind": "asset",
      "types": [
@@ -120,6 +130,25 @@
      ],
      "optional": false,
      "new": null
+    },
+    "volume": {
+     "kind": "int",
+     "min": 0,
+     "max": 15,
+     "new": 12,
+     "usual": 12
+    },
+    "pan": {
+     "kind": "int",
+     "min": -100,
+     "max": 100,
+     "new": 0,
+     "usual": 0
+    },
+    "repeat": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     }
    },
    "scene": false,

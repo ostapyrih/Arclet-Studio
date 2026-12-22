@@ -612,6 +612,24 @@ def about(found):
     return [json.dumps(dict(found, assets=rows), ensure_ascii=False), *(p for p in pictures if p)]
 
 
+@tool("asset.listen", ["name"], name=text("The name of a sound or song in assets.json"),
+      volume=dict(type="integer", minimum=0, maximum=15, description="As in the Sound component; 12 for a sound and 15 for a song when left out"),
+      pan=dict(type="integer", minimum=-100, maximum=100, description="-100 left, 0 centre, 100 right"))
+def asset_listen(s, name, volume=None, pan=0):
+    """Play a sound or song with the console's mixer into a WAV file. Returns its path, length and the loudest value of each side, 0 to 1: 0 is silence, 1 may be distorted."""
+    import array
+    import sys
+    import wave
+    path = s.call("asset.listen", name=name, volume=volume, pan=pan)
+    with wave.open(path) as sound:
+        rate, sides = sound.getframerate(), sound.getnchannels()
+        data = array.array("h", sound.readframes(sound.getnframes()))
+    if sys.byteorder == "big":
+        data.byteswap()
+    peaks = [round(max(map(abs, data[i::sides]), default=0) / 32768, 3) for i in range(sides)]
+    return dict(path=path, seconds=round(len(data) / sides / rate, 2), loudest=peaks)
+
+
 @tool("asset.inspect asset.preview", ["path"], path=text("A file in the project"),
       entry=dict(type="object", description="Settings to try without saving, as in asset_add"))
 def asset_read(s, path, entry=None):

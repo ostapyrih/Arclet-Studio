@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core.dart';
+import '../listen.dart';
 import '../sheet.dart';
 import '../strings.dart';
 import '../studio.dart';
@@ -543,6 +544,10 @@ class _AssetViewState extends State<AssetView> {
           const SizedBox(height: 4),
           if (result != null)
             Text(_facts(result), style: TextStyle(fontSize: 13, color: c.text)),
+          if (_saved != null &&
+              _error == null &&
+              const {'sample', 'song'}.contains(draft['type']))
+            Listen(studio, {'name': _saved!['name'], 'entry': draft}),
           for (final String warning in result?['warnings'] ?? const [])
             Padding(
               padding: const EdgeInsets.only(top: 6),

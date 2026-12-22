@@ -586,6 +586,7 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `asset.inspect` | Pass the `path` of a game file. Returns `assets` made from it, each with its `entry` of `assets.json`, scene `id` and `result` or `error`; the `types` it can be; the `size` of a PNG; the names of all `sprites`; and `original`: the imported file's `source` and whether it is `missing` or `changed`, or the game's copy was `edited`. |
 | `asset.propose` | Usual settings for a file `path`, or null when it is not an asset or a map needs a choice of tiles. |
 | `asset.preview` | Convert an `entry` that is not saved. Pass the current `name` when it replaces an asset. Returns the same `result` as `asset.inspect`. |
+| `asset.listen` | Play the sound or song `name` with the console's mixer and return the path of a WAV file: 22050 Hz, stereo, up to 30 seconds. Optional: an `entry` that is not saved, `volume` 0 to 15, `pan` -100 to 100. The first call compiles, which takes a few seconds. |
 | `asset.apply` | Save an `entry` to `assets.json`: new, or in place of `name`. A new sprite or image also gets an ID for scenes. Refused while scene changes are unsaved. |
 | `asset.remove` | Remove the asset `name`. Its file stays. Refused while a scene, map or song uses it. |
 | `asset.reimport` | Copy the changed original over the file at `path`. A file that does not convert is refused and the old one stays. |

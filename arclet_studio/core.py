@@ -913,6 +913,7 @@ class Core:
             "asset.inspect": lambda path: self.assets().inspect(path),
             "asset.propose": lambda path: self.assets().propose(path),
             "asset.preview": lambda entry, name=None: self.assets().preview(entry, name),
+            "asset.listen": lambda name, entry=None, volume=None, pan=0: self.assets().listen(name, entry, volume, pan),
             "asset.apply": lambda entry, name=None: self.assets(True).apply(entry, name),
             "asset.remove": lambda name: self.assets(True).remove(name),
             "asset.reimport": lambda path: self.assets(True).reimport(path),

@@ -30,6 +30,7 @@ void main() {
       'asset.inspect',
       'asset.propose',
       'asset.preview',
+      'asset.listen',
       'asset.apply',
       'asset.remove',
       'asset.reimport',

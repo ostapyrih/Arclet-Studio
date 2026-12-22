@@ -28,34 +28,58 @@
 // device never holds the picture. A computer without a sound device just stays silent.
 class Speaker {
  public:
+  // Never destroyed: its thread plays until the process ends.
+  static Speaker& shared() {
+    static auto* speaker = new Speaker;
+    return *speaker;
+  }
+
+  // A recording heard over the console, in place of the one before it. Nothing stops it.
+  void hear(const int16_t* data, size_t count) {
+    std::lock_guard<std::mutex> hold(lock_);
+    record_.assign(data, data + count);
+    heard_ = 0;
+    if (count) start();
+  }
+
   void play(const int16_t* data, size_t count) {
     std::lock_guard<std::mutex> hold(lock_);
+    // Sound that waits longer than this would lag behind the picture.
+    if (queue_.size() > kLimit) queue_.clear();
+    queue_.insert(queue_.end(), data, data + count);
+    start();
+  }
+
+ private:
+  void start() {
     if (!started_) {
       started_ = true;
       std::thread([this] { run(); }).detach();
     }
-    // Sound that waits longer than this would lag behind the picture.
-    if (queue_.size() > kLimit) queue_.clear();
-    queue_.insert(queue_.end(), data, data + count);
     wake_.notify_one();
   }
 
- private:
   static constexpr unsigned kRate = 22050;
   static constexpr size_t kBlock = 441 * 2, kLimit = 2 * kRate / 5;  // values: two in a frame
   std::mutex lock_;
   std::condition_variable wake_;
-  std::vector<int16_t> queue_;
+  std::vector<int16_t> queue_, record_;
+  size_t heard_ = 0;
   bool started_ = false;
 
   // One block to play. After silence a little is collected first, against gaps.
   void take(std::vector<int16_t>& out) {
     std::unique_lock<std::mutex> hold(lock_);
     if (queue_.size() < kBlock) {
-      wake_.wait(hold, [this] { return queue_.size() >= 3 * kBlock; });
+      wake_.wait(hold, [this] { return queue_.size() >= 3 * kBlock || heard_ < record_.size(); });
     }
-    out.assign(queue_.begin(), queue_.begin() + kBlock);
-    queue_.erase(queue_.begin(), queue_.begin() + kBlock);
+    out.assign(kBlock, 0);
+    if (queue_.size() >= kBlock) {
+      std::copy_n(queue_.begin(), kBlock, out.begin());
+      queue_.erase(queue_.begin(), queue_.begin() + kBlock);
+    }
+    for (size_t i = 0; i < kBlock && heard_ < record_.size(); ++i, ++heard_)
+      out[i] = static_cast<int16_t>(std::clamp(out[i] + record_[heard_], -32768, 32767));
   }
 
 #ifdef _WIN32
@@ -194,12 +218,13 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out, int loud) 
   }
   std::atomic_thread_fence(std::memory_order_acquire);
   if (seq != counter->load(std::memory_order_relaxed)) return 0;
-  if (samples) {
-    // Never destroyed: its thread plays until the process ends.
-    static auto* speaker = new Speaker;
-    speaker->play(sound, samples);
-  }
+  if (samples) Speaker::shared().play(sound, samples);
   return seq;
+}
+
+// Left and right in turn at 22050 Hz; count 0 stops the recording that plays.
+EXPORT void studio_hear(const int16_t* data, int count) {
+  Speaker::shared().hear(data, count > 0 ? size_t(count) : 0);
 }
 
 // Brings this process's window forward. Called from the Dart thread.

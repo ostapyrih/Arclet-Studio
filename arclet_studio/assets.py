@@ -251,6 +251,27 @@ class Assets:
         entries = self.changed(entry, name)
         return self.convert(next(e for e in entries if e["name"] == entry["name"]), entries)
 
+    def listen(self, name, entry=None, volume=None, pan=0):
+        """A WAV file with what the console plays: the asset `name`, or settings of it that are not saved yet."""
+        from . import listen
+        entries = self.entries if entry is None else self.changed(entry, name)
+        entry = entry or entries[self.find(name)]
+        check(entry["type"] in ("sample", "song"), "type", "only a sound or a song can be heard")
+        song = entry["type"] == "song"
+        volume = (15 if song else 12) if volume is None else volume
+        check(type(volume) is int and 0 <= volume <= 15, "volume", "expected 0 to 15")
+        check(type(pan) is int and -100 <= pan <= 100, "pan", "expected -100 to 100")
+        result = self.convert(entry, entries)
+        seconds = result["seconds"]
+        if song and result["loop"] is not None:
+            seconds = max(seconds, 10)
+        elif entry.get("loop"):
+            seconds = max(seconds, 3)
+        manifest = [e for e in entries if e["name"] == entry["name"] or e["name"] in self.needs(entry)]
+        inputs = {e["file"]: inside(self.root, e["file"]).read_bytes() for e in manifest}
+        return str(listen.record(self.pin, self.cache / "sound", inputs, manifest, entry,
+                                 seconds, volume, pan))
+
     def write(self, entries, name=None, renamed=None):
         """Save the list; `name` is now called `renamed`, or is new, or is gone."""
         from .editor import atomic, encode

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'canvas.dart';
 import 'core.dart';
 import 'editor.dart';
+import 'listen.dart';
 import 'pages/files.dart';
 import 'sheet.dart';
 import 'strings.dart';
@@ -676,11 +677,25 @@ class ComponentFields extends StatelessWidget {
         ],
       );
     }
+    Object? own(String key) => component[key] ?? fields[key]?['usual'];
+    final hidden = <String>{};
+    String? sound;
+    if (type == 'Sound') {
+      sound = editor.bindings[_now('asset', component['asset'])];
+      if (_now('action', own('action')) == 'stop') {
+        hidden.addAll(['volume', 'pan', 'repeat']);
+      } else if (editor.typeOf(sound) == 'song') {
+        // A song repeats when it is written so.
+        hidden.add('repeat');
+      }
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final MapEntry(:key, value: spec) in fields.entries)
-          if (spec['kind'] == 'clips')
+          if (hidden.contains(key))
+            const SizedBox.shrink()
+          else if (spec['kind'] == 'clips')
             ClipsField(
               editor,
               List<Json>.from(_now(key, component[key]) as List),
@@ -697,9 +712,18 @@ class ComponentFields extends StatelessWidget {
           ] else if (spec['kind'] != 'tiles')
             Pair(
               _word(context, 'f_$key', key),
-              _field(context, key, spec, component[key]),
+              _field(context, key, spec, own(key)),
               reset: back(key),
             ),
+        if (sound != null && !hidden.contains('volume'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Listen(studio, {
+              'name': sound,
+              'volume': _now('volume', own('volume')),
+              'pan': _now('pan', own('pan')),
+            }),
+          ),
       ],
     );
   }

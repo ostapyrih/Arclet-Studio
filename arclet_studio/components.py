@@ -31,6 +31,11 @@ def link(kind, optional=False):
     return dict(kind=kind, optional=optional, new=None)
 
 
+def usual(spec):
+    """A field that a file may leave out: it has the value of a new one then."""
+    return dict(spec, usual=spec["new"])
+
+
 # "new" is the value of a component just added. None there means the author chooses first.
 COMPONENTS = {
     "Position2D": dict(x=integer(), y=integer()),
@@ -39,7 +44,9 @@ COMPONENTS = {
     "Tiles": dict(asset=asset("sprite"), rows=dict(kind="rows", new=["-1"]), solid=dict(kind="tiles", new=[])),
     "Box": dict(width=integer(1, new=8), height=integer(1, new=8), solid=flag()),
     "Script": dict(source=dict(kind="script", new=None)),
-    "Sound": dict(event=choice("start", "touch", "remove", "press"), asset=asset("sample", "song")),
+    "Sound": dict(event=choice("start", "touch", "remove", "press"), action=usual(choice("play", "stop")),
+                  asset=asset("sample", "song"), volume=usual(integer(0, 15, 12)), pan=usual(integer(-100, 100, 0)),
+                  repeat=usual(flag())),
     "Camera": dict(object=link("object")),
     "Exit": dict(target=link("scene"), entry=link("entry", True), object=link("object"),
                  button=choice(*BUTTONS, optional=True)),
