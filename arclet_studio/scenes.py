@@ -6,7 +6,7 @@ import re
 
 import arclet_sdk as sdk
 
-FORMATS = {"0.2.1": 1, "0.2.2": 1}
+FORMATS = {"0.2.1": 1, "0.2.2": 1, "0.2.3": 1}
 ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 BUTTONS = ("a", "b", "left", "right", "up", "down")
 
