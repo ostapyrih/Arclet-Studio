@@ -162,14 +162,21 @@ void advance(uint64_t us) {  // headless: move virtual time, run the 1 kHz sound
   }
 }
 
+// The time the game waits is its spare time; everything else is its work.
+struct { uint32_t start, waited, since, longest, frames, sequence; } g_work;
+
 void pDelay(uint32_t ms) {
   if (realTime()) {
+    const uint32_t from = pMicros();
+    g_work.longest = std::max(g_work.longest, from - g_work.since);
     const uint32_t until = pMillis() + ms;
     do {
       if (O.window) pumpWindow();
       engine::mixer::control(pMillis());
       std::this_thread::sleep_for(std::chrono::microseconds(ms ? 500 : 50));
     } while (int32_t(until - pMillis()) > 0);
+    g_work.since = pMicros();
+    g_work.waited += g_work.since - from;
   } else {
     advance(ms ? uint64_t(ms) * 1000 : 50);
   }
@@ -212,14 +219,35 @@ void publishFrame() {
 
 // Play Mode of Studio, in a mapping of its own next to the picture. Words: 0 paused,
 // 1 steps asked for, 2 steps made, 3 changes written, 4 changes taken, 5 sequence of the
-// scene's state, 6 and 7 the sizes of its two slots. Then 16 changes, then the slots.
+// scene's state, 6 and 7 the sizes of its two slots, then the performance of the last second:
+// its sequence, length, frames, work and longest work in microseconds, heap used, peak and
+// limit in bytes. Then 16 changes, then the slots.
 struct PlayMode {
-  uint32_t paused, steps, made, written, taken, sequence, sizes[2], reserved[8];
+  uint32_t paused, steps, made, written, taken, sequence, sizes[2], performance[8];
   struct { int32_t slot, value; char name[64]; } changes[16];
   char scene[2][1 << 16];
 };
 PlayMode *play = nullptr;
 uint32_t playLoad(const uint32_t &word) { return __atomic_load_n(&word, __ATOMIC_ACQUIRE); }
+
+// Once a second, after a frame.
+void measure() {
+  ++g_work.frames;
+  const uint32_t now = pMicros(), elapsed = now - g_work.start;
+  if (elapsed < 1000000) return;
+  const auto memory = game_memory.stats();
+  const uint32_t values[] = {elapsed, g_work.frames, elapsed - std::min(elapsed, g_work.waited),
+                             std::max(g_work.longest, now - g_work.since),
+                             uint32_t(memory.internal.used + memory.external.used),
+                             uint32_t(memory.internal.peak + memory.external.peak),
+                             uint32_t(memory.internal.limit + memory.external.limit)};
+  // Odd while the values change, so a reader never takes a mix of two seconds.
+  __atomic_store_n(play->performance, ++g_work.sequence, __ATOMIC_RELEASE);
+  std::atomic_thread_fence(std::memory_order_release);
+  memcpy(play->performance + 1, values, sizeof values);
+  __atomic_store_n(play->performance, ++g_work.sequence, __ATOMIC_RELEASE);
+  g_work = {now, 0, g_work.since, 0, 0, g_work.sequence};
+}
 
 // Before the next frame takes its input: wait while paused. The game's clock stands still too.
 void holdFrame() {
@@ -315,6 +343,7 @@ void advanceFrame() {
       std::chrono::steady_clock::now() - g_start).count()), std::memory_order_relaxed);
   g_frame++;
   if (media) publishFrame();
+  if (play) measure();
   if (O.snaps.count(g_frame)) {
     uint32_t h = 2166136261u;
     for (uint16_t p : g_screen) h = (h ^ p) * 16777619u;
@@ -920,6 +949,7 @@ int main(int argc, char **argv) {
   }
 #endif
   startWatchdog(watchdog_ms);
+  g_work.start = g_work.since = pMicros();
   const int code = game_main(arc_sys);
 #ifdef ARCLET_SIM_MATCH
   onlineMatch.finish();

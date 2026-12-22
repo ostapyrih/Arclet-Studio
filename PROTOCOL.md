@@ -70,10 +70,11 @@ interleave with replies. Correlate by operation number, independent of request I
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
 | `player.add`, `player.select`, `data.reset` | Local only, while idle. Select by integer `player`. Reset clears temporary host saves for all test players and the event log. Player 1 exists by default. Opening another project or closing Core discards temporary data. Physical console profiles and saves remain independent. |
-| `logs.list` | Up to 1000 records of the current environment: how operations went, profiling numbers and `log` lines of host games. No serial logs or credential data. |
+| `performance.read` | How the running or last game performed, see [Game performance](#game-performance). Optional `player` of a paired session and `last` seconds, 600 by default. |
+| `logs.list` | Up to 1000 records of the current environment: how operations went and `log` lines of host games. No serial logs or credential data. |
 
 One operation can run at a time. A session emits `running` when ready and
-may emit `profile` with numerical fields in `metrics` from the native profiler.
+emits `profile` once a second with numbers in `metrics`, raw as the simulator or Arclet OS reports them.
 Each operation ends with `finished` (game `exitCode`, build result or sync
 settings), `failed` with `reason` (and the compiler's messages as a list of lines in
 `output` when a build failed), or `cancelled`. After a compiler error `problems` lists `file`,
@@ -425,6 +426,26 @@ Use `operation`, `buildVersion`, `player` and `instance` to correlate events.
 The inspector omits keys, credentials, RPC names, nonces and payloads.
 RPC duration includes the Local worker round trip. Lifecycle entries mark
 events on the timeline and do not measure WASM CPU time.
+
+## Game performance
+
+`performance.read` returns `samples`, one for each second, oldest first, with their `summary`
+(`min`, `mean`, `max`). `source` is the target that measured them: `host`, `qemu` or `usb`.
+Times are in microseconds, memory in bytes.
+
+| Value | Meaning |
+| --- | --- |
+| `fps`, `frameUs` | Frames shown and the mean time between them |
+| `busy`, `workUs`, `longestUs` | Share of the second in percent the game did not wait for its next frame, that time per frame, and its longest stretch without a wait |
+| `heapUsed`, `heapPeak`, `heapLimit` | Memory of the game itself |
+| `drawUs` | Sending the last frame to the display, console only |
+| `ramFree`, `ramBlock`, `stackFree` | Free internal memory, its largest block and the least free stack the game has had, console only |
+| `cores` | Load of each core in percent, developer firmware only |
+
+A value nobody measured is absent, never zero. `missing` names the reason: `simulator` (only a
+console measures it), `system` (this Arclet OS does not report it), `developer` (needs the
+developer firmware) or `frames` (nothing was drawn). Times of the simulator are those of this
+computer; an emulated console does not keep the speed of a real one either.
 
 ## Runtime profiler
 

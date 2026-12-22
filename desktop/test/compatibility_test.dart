@@ -78,6 +78,7 @@ void main() {
       'play.control',
       'play.keep',
       'play.state',
+      'performance.read',
       'scene.components',
       'script.hints',
     ],

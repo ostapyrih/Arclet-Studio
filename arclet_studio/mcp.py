@@ -824,6 +824,13 @@ def players(s, action, player=None):
     return s.call(dict(list="core.state", add="player.add", reset="data.reset")[action])
 
 
+@tool("performance.read", last=number("How many of the last seconds, 60 by default", minimum=1, maximum=600),
+      player=number("Which player of a paired session"))
+def performance(s, last=60, player=None):
+    """How the running or last game performs, by second: FPS, frame time, how long the game works on a frame, its longest work without a pause, drawing, its heap, free memory and stack. `missing` tells why a value is absent: the simulator cannot measure a console's memory, stack or drawing, and its times are this computer's, so check speed on a virtual or real console."""
+    return s.call("performance.read", last=last, player=player)
+
+
 @tool("profile.start profile.read profile.pause profile.resume profile.stop profile.compare", ["action"],
       action=choice("start before run with runtime; read any time", "start", "read", "pause", "resume", "stop", "compare"),
       run_id=number("Capture to read; the last one by default"), before=number("compare: the first capture"),

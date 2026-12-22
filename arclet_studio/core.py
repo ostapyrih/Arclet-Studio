@@ -17,6 +17,7 @@ from . import assets, components, devices, files, hints, listing, picture, play,
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
+from .performance import Performance
 from .profiler import Profiler
 from .achievements import Achievements, declarations
 from .database import configuration, Database, LIMIT, FILE_LIMIT
@@ -152,6 +153,7 @@ class Core:
         self.player = 1
         self.inspector = Inspector(notify)
         self.profiler = Profiler(self)
+        self.performance = Performance()
         self.account = Account(notify)
         self.logs = deque(maxlen=1000)
         self.played = play.Changes()
@@ -211,6 +213,7 @@ class Core:
             self.logs.clear()
             self.inspector.clear()
             self.profiler.clear()
+            self.performance.clear()
         self.root = root
         return dict(result, features=self.features(root))
 
@@ -377,6 +380,8 @@ class Core:
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
         if method == "session.start":
             self.played.clear()
+            with self.lock:
+                self.performance.begin(self.number, params["target"], params.get("device"))
 
         request = None
         if method == "project.sync":
@@ -461,9 +466,12 @@ class Core:
             if data["event"] == "running":
                 self.session = message
             with self.lock:
-                self.logs.append({k: v for k, v in message.items()
-                                  if k in ("operation", "environment", "player", "event", "metrics", "exitCode",
-                                           "text", "source", "reason", "problems")})
+                if data["event"] == "profile":
+                    self.performance.add(data["metrics"], data.get("player"))
+                else:
+                    self.logs.append({k: v for k, v in message.items()
+                                      if k in ("operation", "environment", "player", "event", "exitCode",
+                                               "text", "source", "reason", "problems")})
             self.notify(message)
 
         try:
@@ -664,6 +672,10 @@ class Core:
             self.played.drop(changes)
         return result
 
+    def performance_read(self, player=None, last=600):
+        with self.lock:
+            return self.performance.read(player, last)
+
     def log_list(self):
         with self.lock:
             return list(self.logs)
@@ -725,6 +737,7 @@ class Core:
 
     def methods(self):
         return {
+            "performance.read": self.performance_read,
             "profile.start": self.profiler.start, "profile.read": self.profiler.read,
             "profile.pause": lambda: self.profiler.control("pause"),
             "profile.resume": lambda: self.profiler.control("resume"),

@@ -21,6 +21,7 @@ import time
 
 from . import build_info, native_session, NativeRequest, simulation, tools
 from .projects import provider, validate
+from .play import Live
 from .run import DevelopmentError
 
 
@@ -51,7 +52,7 @@ def host(params, emit):
         paired = "clients" in params
         queue = Queue(stack, emit) if paired and "runtime" not in params else None
         transport = Runtime(stack, emit, params) if "runtime" in params else queue
-        games, screens, pumps = [], [], []
+        games, screens, pumps, meters = [], [], [], []
         for client in params.get("clients", [{}]):
             opts = {**params, **client}
             media = opts["media"]
@@ -78,6 +79,7 @@ def host(params, emit):
                 child.close()
             games.append(game)
             screens.append(stack.enter_context(open(media, "rb", buffering=0)))
+            meters.append([Live(Path(opts["play"])), 0, dict(player=client["player"]) if paired else {}])
         if transport:
             pumps.append((None, transport.pump))
         ready = False
@@ -88,6 +90,11 @@ def host(params, emit):
                 for game, client in zip(games, params["clients"]):
                     if game.returncode is not None:
                         transport.links.pop(client["player"], None)
+            for meter in meters:
+                sample = meter[0].performance(meter[1])
+                if sample:
+                    meter[1] = sample[0]
+                    emit("profile", metrics=sample[1], **meter[2])
             for player, pump in pumps:
                 if not paired or player is None or player in transport.links:
                     pump()
@@ -169,6 +176,7 @@ def native(params, emit):
     with launch as game:
         emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}),
              **({"media": params["media"], "device": params["device"]} if virtual else {}))
+        own = {}
         while game.exit_code is None:
             key = pipe_read(sys.stdin, 1, 0)
             if key is not None:
@@ -196,8 +204,15 @@ def native(params, emit):
                         pending = None
             if line.startswith("[profile] "):
                 # Only numeric telemetry, never arbitrary game or UART output.
-                fields = dict(re.findall(r"\b([a-z_0-9]+)=(-?\d+(?:\.\d+)?)", line[:1024]))
-                if fields:
+                fields = {k: float(v) if "." in v else int(v)
+                          for k, v in re.findall(r"\b([a-z_0-9]+)=(-?\d+(?:\.\d+)?)", line[:1024])}
+                # What the game itself uses comes just before the frames of the same second.
+                if line.startswith("[profile] game "):
+                    own = fields
+                elif fields:
+                    if "frames" in fields:
+                        fields.update(own)
+                        own = {}
                     emit("profile", metrics=fields)
         return game.exit_code
 

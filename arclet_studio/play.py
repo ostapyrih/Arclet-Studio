@@ -14,6 +14,7 @@ HEAD = 64
 ROW = 72
 SIZE = HEAD + 16 * ROW + 2 * SLOT
 PAUSED, STEPS, MADE, WRITTEN, TAKEN, SEQUENCE, SIZES = (4 * i for i in range(7))
+PERFORMANCE = 32
 # Values every object has, by the name the game sees.
 OWN = {"x": "@x", "y": "@y", "state": "@state", "visible": "@visible"}
 
@@ -58,6 +59,18 @@ class Live:
                 if self.word(file, SEQUENCE) == sequence:
                     return dict(result, **json.loads(data))
         raise ValueError("The game changes too fast to read")
+
+    def performance(self, after=0):
+        """The last measured second and its number, None while there is none newer than `after`."""
+        with self.open() as file:
+            file.seek(PERFORMANCE)
+            data = file.read(32)
+            number, elapsed, frames, *rest = struct.unpack("=8I", data)
+            if number == after or number & 1 or not frames or self.word(file, PERFORMANCE) != number:
+                return None
+        values = dict(zip(("busy_us", "longest_us", "heap_used", "heap_peak", "heap_limit"), rest))
+        return number, dict(frames=frames, elapsed_ms=elapsed // 1000, fps_x100=frames * 10**8 // elapsed,
+                            mean_frame_us=elapsed // frames, **values)
 
     def change(self, slot, field, value):
         state = self.state()

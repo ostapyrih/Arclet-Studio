@@ -100,6 +100,7 @@ class Studio extends ChangeNotifier {
   late final Updates updates = Updates(install, t);
   final time = Stopwatch()..start();
   final telemetry = ValueNotifier<int>(0);
+  Json performance = const {};
   final lines = <Line>[];
 
   Core? core;
@@ -1062,6 +1063,19 @@ class Studio extends ChangeNotifier {
     if (screens.length > 1) 'player': screen?.player,
   };
 
+  /// The last minute of the running or last game, as Core measured it.
+  Future<void> readPerformance() async {
+    try {
+      performance = await core!.call('performance.read', {
+        'last': 60,
+        if (screens.length > 1) 'player': screen?.player,
+      });
+      telemetry.value++;
+    } catch (_) {
+      // The project was closed or another player has no values yet.
+    }
+  }
+
   /// Reads the running scene. A game without scenes can still be paused.
   Future<void> readPlay() async {
     if (_reading || !live || !simulated || operation == null || core == null) {
@@ -1418,6 +1432,10 @@ class Studio extends ChangeNotifier {
       }
       return;
     }
+    if (kind == 'profile') {
+      readPerformance();
+      return;
+    }
     if (kind == 'changed') {
       _changed(e['method']);
       return;
@@ -1459,6 +1477,7 @@ class Studio extends ChangeNotifier {
       return;
     }
     if (kind == 'running') {
+      performance = const {};
       operation = id;
       ran = e;
       _run(e);

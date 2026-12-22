@@ -161,12 +161,14 @@ class Dots extends CustomPainter {
 }
 
 class Telemetry extends StatelessWidget {
+  final Map<String, dynamic> performance;
   final List<int> intervals;
   final int seq, lost, fps, buttons;
   final bool left;
   final VoidCallback onSwap;
   const Telemetry({
     super.key,
+    this.performance = const {},
     this.intervals = const [],
     this.seq = 0,
     this.lost = 0,
@@ -191,6 +193,57 @@ class Telemetry extends StatelessWidget {
         ],
       ),
     );
+    final samples = List<Map<String, dynamic>>.from(
+      performance['samples'] ?? const [],
+    );
+    final missing = performance['missing'] ?? const {};
+    final last = samples.lastOrNull ?? const {};
+    // A console on USB has no picture here, so its own numbers are all there is.
+    final remote = samples.isNotEmpty && performance['source'] != 'host';
+    final rate = remote ? (last['fps'] as num).round() : fps;
+    final frame = remote ? (last['frameUs'] ?? 0) / 1000 : mean;
+    final busy = last['busy'] as num?;
+    String ms(num us) =>
+        '${(us / 1000).toStringAsFixed(us < 10000 ? 2 : 1)} ms';
+    String size(num bytes) =>
+        bytes < 1024 ? '$bytes B' : '${(bytes / 1024).toStringAsFixed(1)} KiB';
+    Widget value(
+      String name,
+      String key,
+      String Function(num) text, {
+      bool Function(num)? low,
+    }) {
+      final now = last[key] as num?;
+      final reason = missing[key];
+      final style = context.mono.copyWith(
+        color: now == null
+            ? c.muted
+            : low?.call(now) == true
+            ? c.rose
+            : c.text,
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Expanded(child: Text(context.t(name), style: context.small)),
+            const SizedBox(width: 8),
+            if (now == null && reason != null)
+              Tooltip(
+                message: context.t(switch (reason) {
+                  'simulator' => 'missingSimulator',
+                  'frames' => 'missingFrames',
+                  _ => 'missingSystem',
+                }),
+                child: Text('—', style: style),
+              )
+            else
+              Text(now == null ? '' : text(now), style: style),
+          ],
+        ),
+      );
+    }
+
     return ColoredBox(
       color: c.panel,
       child: Column(
@@ -228,7 +281,7 @@ class Telemetry extends StatelessWidget {
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     Text(
-                      '$fps',
+                      '$rate',
                       style: TextStyle(
                         fontSize: 37,
                         color: c.mint,
@@ -238,32 +291,100 @@ class Telemetry extends StatelessWidget {
                     Text('  FPS', style: context.mono),
                     const Spacer(),
                     Text(
-                      '${mean.toStringAsFixed(1)} ms',
+                      '${frame.toStringAsFixed(1)} ms',
                       style: context.mono.copyWith(color: c.text),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Text(context.t('frameInterval'), style: context.heading),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 126,
-                  child: CustomPaint(painter: Plot(List.of(intervals), c)),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(context.t('hundredFrames'), style: context.small),
-                    Text(context.t('now'), style: context.small),
+                if (samples.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    context.t(switch (performance['source']) {
+                      'host' => 'measuredHere',
+                      'qemu' => 'measuredEmulator',
+                      _ => 'measuredConsole',
+                    }),
+                    style: context.small,
+                  ),
+                  const Divider(height: 32),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.t('gameWork'),
+                          style: context.heading,
+                        ),
+                      ),
+                      if (busy != null)
+                        Text(
+                          '${busy.toStringAsFixed(busy < 10 ? 1 : 0)}%',
+                          style: context.mono.copyWith(
+                            color: busy >= 90 ? c.rose : c.text,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (busy != null) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 44,
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: Load([
+                          for (final s in samples) (s['busy'] ?? 0) as num,
+                        ], c),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(context.t('lastMinute'), style: context.small),
+                        Text(context.t('now'), style: context.small),
+                      ],
+                    ),
                   ],
-                ),
-                const Divider(height: 36),
-                Text(context.t('frameDelivery'), style: context.heading),
-                const SizedBox(height: 10),
-                row(context.t('latestFrame'), '$seq'),
-                row(context.t('skipped'), '$lost'),
-                const Divider(height: 36),
+                  const SizedBox(height: 6),
+                  value('workFrame', 'workUs', ms),
+                  value('longestWork', 'longestUs', ms),
+                  value('drawTime', 'drawUs', ms),
+                  for (final core
+                      in (last['cores'] as Map? ?? const {}).entries)
+                    row(context.t('coreLoad', [core.key]), '${core.value}%'),
+                  const Divider(height: 32),
+                  Text(context.t('memory'), style: context.heading),
+                  const SizedBox(height: 6),
+                  value('heapNow', 'heapUsed', size),
+                  value('heapPeak', 'heapPeak', size),
+                  value('heapLimit', 'heapLimit', size),
+                  value('ramFree', 'ramFree', size),
+                  value('ramBlock', 'ramBlock', size),
+                  value('stackFree', 'stackFree', size, low: (n) => n < 512),
+                  const Divider(height: 32),
+                ] else
+                  const SizedBox(height: 20),
+                if (samples.isEmpty || intervals.isNotEmpty) ...[
+                  Text(context.t('frameInterval'), style: context.heading),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 126,
+                    child: CustomPaint(painter: Plot(List.of(intervals), c)),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(context.t('hundredFrames'), style: context.small),
+                      Text(context.t('now'), style: context.small),
+                    ],
+                  ),
+                  const Divider(height: 36),
+                  Text(context.t('frameDelivery'), style: context.heading),
+                  const SizedBox(height: 10),
+                  row(context.t('latestFrame'), '$seq'),
+                  row(context.t('skipped'), '$lost'),
+                  const Divider(height: 36),
+                ],
                 Text(context.t('input'), style: context.heading),
                 const SizedBox(height: 16),
                 Row(
@@ -302,6 +423,37 @@ class Telemetry extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How busy the game was in each of the last sixty seconds.
+class Load extends CustomPainter {
+  final List<num> values;
+  final Palette palette;
+  Load(this.values, this.palette);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final step = size.width / 60;
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+      Paint()..color = palette.line,
+    );
+    for (var i = 0; i < values.length; i++) {
+      final h = size.height * (values[i] / 100).clamp(.02, 1);
+      canvas.drawRect(
+        Rect.fromLTWH(
+          size.width - (values.length - i) * step,
+          size.height - h,
+          step - 1,
+          h,
+        ),
+        Paint()..color = values[i] >= 90 ? palette.rose : palette.mint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(Load oldDelegate) => true;
 }
 
 class Plot extends CustomPainter {

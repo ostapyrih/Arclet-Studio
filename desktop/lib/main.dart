@@ -341,6 +341,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     builder: (context, _, _) {
       final screen = studio.screen;
       return Telemetry(
+        performance: studio.performance,
         intervals: screen?.intervals ?? const [],
         seq: screen?.seq ?? 0,
         lost: screen?.lost ?? 0,

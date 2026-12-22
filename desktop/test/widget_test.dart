@@ -30,6 +30,47 @@ void main() {
     expect(swapped, isTrue);
   });
 
+  testWidgets('Telemetry of a console tells what it cannot measure', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 3600);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 280,
+            child: Telemetry(
+              performance: const {
+                'source': 'usb',
+                'missing': {'heapUsed': 'system'},
+                'samples': [
+                  {
+                    'second': 1,
+                    'fps': 29.7,
+                    'frameUs': 33600,
+                    'busy': 95.0,
+                    'workUs': 31900,
+                    'ramFree': 51200,
+                    'stackFree': 300,
+                  },
+                ],
+              },
+              left: false,
+              onSwap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final text in ['30', '33.6 ms', '95%', '31.9 ms', '50.0 KiB']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('300 B'), findsOneWidget);
+    expect(find.byTooltip('Needs a newer Arclet OS'), findsOneWidget);
+    expect(find.text('Frame interval'), findsNothing);
+  });
+
   testWidgets('Compact console shows newest lines and full history', (
     tester,
   ) async {
