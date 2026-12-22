@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import assets, files, projects, platform_io, scenes
+from . import assets, components, files, hints, play, projects, platform_io, scenes
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
@@ -59,6 +59,9 @@ class Job:
                     with path.open("xb") as file:
                         file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
                     client["media"] = str(path)
+                    with (path.parent / "play").open("xb") as file:
+                        file.truncate(play.SIZE)
+                    client["play"] = str(path.parent / "play")
             # Windows still gives Python a legacy code page; paths and sources are UTF-8.
             # An installed Core is isolated: a project folder must not supply its modules.
             isolated = ["-IB"] if sys.flags.isolated else []
@@ -104,6 +107,16 @@ class Job:
             platform_io.stop_worker(self.proc)
         self.reader.join()
 
+    def live(self, player=None):
+        """The Play Mode block of a running simulator."""
+        if self.target != "host":
+            raise ValueError("Only the simulator can pause and show the scene")
+        if not self.running:
+            raise Busy("Wait for running")
+        if self.screens and player not in self.screens:
+            raise ValueError("Select a player in this paired session")
+        return play.Live(self.screens.get(player, self.media).parent / "play")
+
     def input(self, buttons=None, key=None, player=None):
         if self.screens or player is not None:
             if type(player) is not int or player not in self.screens:
@@ -135,6 +148,7 @@ class Core:
         self.profiler = Profiler(self)
         self.account = Account(notify)
         self.logs = deque(maxlen=1000)
+        self.played = play.Changes()
         self.lock = threading.Lock()
         # One request at a time, from the window or from an agent.
         self.gate = threading.RLock()
@@ -150,6 +164,11 @@ class Core:
         self.profiler.clear()
         self.data.cleanup()
         self.databases.cleanup()
+
+    def settled(self):
+        """Sources can change: nothing builds from them. A simulator that already runs has its own copy."""
+        if not (self.job and self.job.running and self.job.target == "host"):
+            self.idle()
 
     def idle(self):
         if self.job and self.job.reader.is_alive():
@@ -193,15 +212,15 @@ class Core:
         self.idle()
         return self.open(projects.create(path, title, sdk, template, display))
 
-    def add_file(self, kind, folder="", name="", source=None):
+    def add_file(self, kind, folder="", name="", source=None, object=None):
         root = self.project()
-        self.idle()
+        self.settled()
         editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
-        return dict(path=files.add(root, editor, kind, folder, name, source))
+        return dict(path=files.add(root, editor, kind, folder, name, source, object))
 
     def write_file(self, path, text=None, data=None):
         root = self.project()
-        self.idle()
+        self.settled()
         return files.write(root, path, text, data)
 
     def assets(self, write=False):
@@ -349,6 +368,8 @@ class Core:
         root = Path.cwd() if method == "sdk.install" and not self.root else self.project()
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
+        if method == "session.start":
+            self.played.clear()
 
         request = None
         if method == "project.sync":
@@ -541,6 +562,34 @@ class Core:
     def input(self, operation, buttons=None, key=None, player=None):
         self.active(operation).input(buttons, key, player)
 
+    def play_control(self, operation, action, player=None):
+        """Pause every screen of the session, so that two players stop together."""
+        job = self.active(operation)
+        for one in [player] if player is not None else job.screens or [None]:
+            job.live(one).control(action)
+        self.notify(dict(event="play", operation=operation, action=action))
+
+    def play_state(self, operation, player=None):
+        return self.active(operation).live(player).state()
+
+    def play_change(self, operation, slot, field, value, player=None):
+        live = self.active(operation).live(player)
+        result = live.change(slot, field, value)
+        self.played.add(result)
+        self.notify(dict(event="play", operation=operation, action="change", **result))
+        return result
+
+    def play_keep(self, changes=None):
+        """Carry values changed in the running game to the scene draft, only when asked."""
+        editor = self.editing()
+        if editor.pending:
+            raise ValueError("Recover or discard the autosave before editing")
+        ops = self.played.edits(editor.files, changes)
+        result = editor.apply(ops)
+        if result["applied"]:
+            self.played.drop(changes)
+        return result
+
     def log_list(self):
         with self.lock:
             return list(self.logs)
@@ -564,7 +613,7 @@ class Core:
     def editing(self, write=False):
         from .editor import Editor
         if write:
-            self.idle()
+            self.settled()
         if self.editor is None:
             self.editor = Editor(self.project())
         if write and self.editor.pending:
@@ -620,7 +669,11 @@ class Core:
             "editor.references": lambda id: self.editor_index().references(id),
             "editor.trace": lambda buttons: self.editor_index().trace(buttons),
             "editor.run": self.preview_scene,
-            "scene.initialize": self.initialize_scenes,
+            "scene.initialize": self.initialize_scenes, "scene.components": components.catalog,
+            "script.hints": lambda: hints.collect(self.project(), self.current().files
+                                                  if (self.project() / "studio.json").is_file() else None),
+            "play.control": self.play_control, "play.state": self.play_state, "play.change": self.play_change,
+            "play.changes": lambda: self.played.rows, "play.keep": self.play_keep,
             "scene.references": lambda id: scenes.index(self.project()).references(id),
             "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
@@ -641,7 +694,7 @@ class Core:
             "asset.apply": lambda entry, name=None: self.assets(True).apply(entry, name),
             "asset.remove": lambda name: self.assets(True).remove(name),
             "asset.reimport": lambda path: self.assets(True).reimport(path),
-            "scene.layout": lambda id: files.layout(self.current().files, id), "tools.check": projects.tools,
+            "scene.layout": lambda id: files.layout(self.current().files, id, self.project()), "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": projects.devices,
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},

@@ -167,10 +167,10 @@ def fresh(folder, name):
     return folder / name
 
 
-def edit(editor, change):
-    """One change of the scene documents, saved at once like the file that came with it."""
-    result = editor.apply([change])
-    check(result["applied"], change["id"], result.get("diagnostic", {}).get("reason", "invalid change"))
+def edit(editor, *changes):
+    """Changes of the scene documents, saved at once like the file that came with them."""
+    result = editor.apply(list(changes))
+    check(result["applied"], changes[0]["id"], result.get("diagnostic", {}).get("reason", "invalid change"))
     try:
         saved = editor.save()
         check(saved["saved"], "project", "files changed on disk; reopen the project")
@@ -181,8 +181,9 @@ def edit(editor, change):
         raise
 
 
-def add(root, editor, kind, folder="", name="", source=None):
-    """Create one entry. `editor` returns the scene editor, or None in a game of plain code."""
+def add(root, editor, kind, folder="", name="", source=None, object=None):
+    """Create one entry. `editor` returns the scene editor, or None in a game of plain code.
+    A new script can go right on an object of a scene."""
     check(kind in ("folder", "scene", "script", "asset"), "kind", "expected folder, scene, script or asset")
     if kind == "asset":
         check(isinstance(source, str) and Path(source).is_absolute() and Path(source).is_file(),
@@ -222,7 +223,9 @@ def add(root, editor, kind, folder="", name="", source=None):
         words = [w for w in re.split(r"[_-]+", name) if w]
         name = unused(symbol("".join(w[0].upper() + w[1:] for w in words) or "Script"), taken)
         made.write_text(SCRIPT.format(name=name), encoding="utf-8")
-        change = dict(op="register", id=name, source=path(made), fields={})
+        changes = [dict(op="register", id=name, source=path(made), fields={})]
+        if object is not None:
+            changes.append(dict(op="add", id=object, value=dict(type="Script", source=path(made))))
     else:
         suffix = Path(source).suffix.lower()
         check(suffix not in SKIP_SUFFIXES, "source", "not a game asset")
@@ -239,24 +242,52 @@ def add(root, editor, kind, folder="", name="", source=None):
             raise
         return path(made)
     try:
-        edit(scene_editor, change)
+        edit(scene_editor, *changes)
     except BaseException:
         made.unlink()
         raise
     return path(made)
 
 
-def layout(files, ident):
-    """A scene as the player first sees it: its objects in order, with their sprites."""
+def layout(files, ident, root=None):
+    """A scene as the player first sees it: its objects in order, with what each one draws.
+
+    Places of objects on the screen are relative to their anchor."""
+    from . import components
+    from .editor import place
+    from .scene_preview import walk
     docs = {d["id"]: d for name, d in files.items() if name.endswith((".scene.json", ".prefab.json"))}
     check(ident in docs, "scene", f"unknown scene {ident}")
-    from .editor import place
-    from .scene_preview import sprites
     doc, rows = docs[ident], []
     objects = {o["id"]: o for o in doc["objects"]}
-    placed = {o["id"]: [] for o in doc["objects"]}
-    for owner, asset, x, y in sprites(doc, docs, hidden=True):
-        placed[owner].append(dict(asset=asset, x=x, y=y))
+    placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], marks=[], anchor=None) for o in doc["objects"]}
+    tables, entries = {}, {e.get("name"): e for e in files.get("assets.json", [])}
+
+    def words(c):
+        if c["strings"] is None:
+            return dict(en=c["text"], uk=c["text"])
+        if c["strings"] not in tables:
+            entry = entries[files["studio.json"]["assets"][c["strings"]]]
+            tables[c["strings"]] = scenes.read(root / entry["file"])
+        table = tables[c["strings"]]
+        english = table["en"].get(c["text"], c["text"])
+        return dict(en=english, uk=table.get("uk", {}).get(c["text"], english))
+
+    for owner, c, x, y, anchor in walk(doc, docs, hidden=True):
+        kind, into = c["type"], placed[owner]
+        into["anchor"] = anchor
+        if kind == "Sprite":
+            into["sprites"].append(dict(asset=c["asset"], x=x, y=y, frame=0))
+        elif kind == "Animation":
+            into["sprites"].append(dict(asset=c["clips"][0]["asset"], x=x, y=y, frame=c["clips"][0]["frames"][0]))
+        elif kind == "Tiles":
+            into["tiles"].append(dict(asset=c["asset"], x=x, y=y, rows=components.cells(c["rows"]), solid=c["solid"]))
+        elif kind == "Box":
+            into["boxes"].append(dict(x=x, y=y, width=c["width"], height=c["height"], solid=c["solid"]))
+        elif kind == "Text":
+            into["texts"].append(dict(x=x, y=y, **words(c), color=c["color"], align=c["align"]))
+        elif kind in ("Camera", "Exit", "Entry", "Button"):
+            into["marks"].append(kind)
     for obj in doc["objects"]:
         depth, parent, visible = 0, obj.get("parent"), obj.get("visible", True)
         while parent:
@@ -264,6 +295,5 @@ def layout(files, ident):
             parent = objects[parent].get("parent")
         x, y = place(doc["objects"], obj)
         rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, x=x, y=y, visible=visible, prefab=obj.get("prefab"),
-                         scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"],
-                         sprites=placed[obj["id"]]))
+                         scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"], **placed[obj["id"]]))
     return dict(id=ident, name=doc["name"], objects=rows)

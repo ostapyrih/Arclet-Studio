@@ -26,13 +26,14 @@ def convert(editor, files, ident, *, header=False):
                 palette=assets.numbers(text, f"palette{len(palette) - 1}") if palette else None)
 
 
-def sprites(doc, docs, x=0, y=0, hidden=False):
-    """Each sprite with the object of `doc` that brings it, also through prefabs.
+def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None):
+    """Every component with the object of `doc` that brings it, also through prefabs:
+    (object, component, x, y, anchor). x and y include the parents.
 
     With `hidden` also those of the hidden objects of `doc` itself."""
     objects = {o["id"]: o for o in doc["objects"]}
     for obj in objects.values():
-        px, py = x, y
+        px, py, screen = x, y, anchor
         parent, visible = obj, True
         while parent:
             visible = visible and parent.get("visible", True)
@@ -40,15 +41,23 @@ def sprites(doc, docs, x=0, y=0, hidden=False):
                 if c["type"] == "Position2D":
                     px += c["x"]
                     py += c["y"]
+                elif c["type"] == "Screen":
+                    screen = c["anchor"]
             parent = objects.get(parent.get("parent"))
         if not visible and not hidden:
             continue
         if "prefab" in obj:
-            for _, asset, sx, sy in sprites(docs[obj["prefab"]], docs, px, py):
-                yield obj["id"], asset, sx, sy
+            for _, *found in walk(docs[obj["prefab"]], docs, px, py, anchor=screen, overrides=obj.get("overrides")):
+                yield obj["id"], *found
         for c in obj["components"]:
-            if c["type"] == "Sprite":
-                yield obj["id"], c["asset"], px, py
+            changed = (overrides or {}).get(c["id"], {})
+            yield obj["id"], c if c["type"] == "Script" else dict(c, **changed), px, py, screen
+
+
+def sprites(doc, docs):
+    for ident, c, x, y, _ in walk(doc, docs):
+        if c["type"] == "Sprite":
+            yield ident, c["asset"], x, y
 
 
 def prepare(editor, folder, selected):

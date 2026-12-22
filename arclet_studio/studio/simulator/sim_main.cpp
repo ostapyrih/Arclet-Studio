@@ -210,10 +210,39 @@ void publishFrame() {
   __atomic_store_n(media, seq, __ATOMIC_RELEASE);
 }
 
+// Play Mode of Studio, in a mapping of its own next to the picture. Words: 0 paused,
+// 1 steps asked for, 2 steps made, 3 changes written, 4 changes taken, 5 sequence of the
+// scene's state, 6 and 7 the sizes of its two slots. Then 16 changes, then the slots.
+struct PlayMode {
+  uint32_t paused, steps, made, written, taken, sequence, sizes[2], reserved[8];
+  struct { int32_t slot, value; char name[64]; } changes[16];
+  char scene[2][1 << 16];
+};
+PlayMode *play = nullptr;
+uint32_t playLoad(const uint32_t &word) { return __atomic_load_n(&word, __ATOMIC_ACQUIRE); }
+
+// Before the next frame takes its input: wait while paused. The game's clock stands still too.
+void holdFrame() {
+  static int held = -1;
+  if (!play || !playLoad(play->paused) || held == g_frame) return;
+  held = g_frame;
+  const auto from = std::chrono::steady_clock::now();
+  g_last_frame_us.store(UINT64_MAX, std::memory_order_relaxed);  // no hang while paused
+  while (playLoad(play->paused) && playLoad(play->steps) == play->made)
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+  if (playLoad(play->steps) != play->made) __atomic_store_n(&play->made, play->made + 1, __ATOMIC_RELEASE);
+  g_start += std::chrono::steady_clock::now() - from;
+  g_last_frame_us.store(uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - g_start).count()), std::memory_order_relaxed);
+}
+
 void advanceFrame();
 
 uint16_t pButtons() {
-  if (media) return uint16_t(__atomic_load_n(media + 1, __ATOMIC_ACQUIRE));
+  if (media) {
+    holdFrame();
+    return uint16_t(__atomic_load_n(media + 1, __ATOMIC_ACQUIRE));
+  }
 #ifdef ARCLET_SIM_LAUNCHER
   // Count the preceding UI tick even if HOME kept its previous picture.
   // Process input only after accounting for that tick's final picture.
@@ -506,6 +535,29 @@ void startWatchdog(uint32_t timeout_ms) {
   }).detach();
 }
 
+}  // namespace
+extern "C" {
+int arclet_sim_scene_wanted(void) { return play && (g_frame % 3 == 0 || playLoad(play->paused)); }
+void arclet_sim_scene(const char *json, unsigned size) {
+  if (!play || size > sizeof play->scene[0]) return;
+  const uint32_t next = play->sequence + 1;
+  memcpy(play->scene[next & 1], json, size);
+  play->sizes[next & 1] = size;
+  __atomic_store_n(&play->sequence, next, __ATOMIC_RELEASE);
+}
+int arclet_sim_scene_change(int *slot, char name[64], int32_t *value) {
+  if (!play || playLoad(play->written) == play->taken) return 0;
+  const auto &c = play->changes[play->taken % 16];
+  *slot = c.slot;
+  *value = c.value;
+  memcpy(name, c.name, 64);
+  name[63] = 0;
+  __atomic_store_n(&play->taken, play->taken + 1, __ATOMIC_RELEASE);
+  return 1;
+}
+}
+namespace {
+
 void finish(int code) {
   g_watchdog_stopped.store(true, std::memory_order_relaxed);
   pNamedFinish(0);
@@ -696,7 +748,7 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
-  std::string mediaPath, databasePath, storagePath, awardPath;
+  std::string mediaPath, playPath, databasePath, storagePath, awardPath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
@@ -707,6 +759,7 @@ int main(int argc, char **argv) {
     else if (a == "--studio-storage") storagePath = next();
     else if (a == "--studio-database") databasePath = next();
     else if (a == "--studio-media") mediaPath = next();
+    else if (a == "--studio-play") playPath = next();
     else if (a == "--frames") O.frames = atoi(next().c_str());
     else if (a == "--heap-kib") O.heap_bytes = heapBytes(next());
     else if (a == "--psram-kib") O.psram_bytes = heapBytes(next());
@@ -728,6 +781,8 @@ int main(int argc, char **argv) {
   if (!O.color) { g_w = 128; g_h = 64; O.scale *= 2; }
   g_screen.assign(size_t(g_w) * g_h, 0);
   if (!mediaPath.empty() && (!O.realtime || O.window || !O.wav.empty() || !mapMedia(mediaPath.c_str())))
+    return 2;
+  if (!playPath.empty() && (!media || !(play = reinterpret_cast<PlayMode *>(host::mapMedia(playPath.c_str(), sizeof(PlayMode))))))
     return 2;
   { std::error_code ec; std::filesystem::create_directory(O.out, ec); }
   if (!O.input.empty()) {

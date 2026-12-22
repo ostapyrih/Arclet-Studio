@@ -54,6 +54,8 @@ def main():
         flags.append("-DARCLET_SIM_R3D=1")
     if any("local" in meta.get(k, {}).get("features", []) for k in ("requires", "uses")):
         flags.append('-DARCLET_LOCAL_GAME="' + game_id + '"')
+    if (Path(obj_dir) / "scene_data.cpp").is_file() or any(s.endswith("scene_data.cpp") for s in sources):
+        flags.append("-DARCLET_SIM_SCENE=1")
     if meta.get("sessions") or meta.get("server") or any("match" in meta.get(k, {}).get("features", []) for k in ("requires", "uses")):
         flags.append("-DARCLET_SIM_MATCH")
         incs.append("-I" + os.path.join(ROOT, "os"))

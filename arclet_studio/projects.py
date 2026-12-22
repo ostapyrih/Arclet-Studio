@@ -10,7 +10,7 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, game_abi
-from .scenes import FORMATS
+from . import scenes
 
 FIRST_COMPATIBLE = (0, 2, 0)  # the first published SDK with ENGINE_ABI
 
@@ -56,7 +56,7 @@ def catalog(projects=()):
             fits = number(pin) >= FIRST_COMPATIBLE
         size = sum(f.stat().st_size for f in installed[pin].rglob("*") if f.is_file()) if pin in installed else 0
         rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits,
-                         scenes=pin in FORMATS, bytes=size, projects=pinned.get(pin, [])))
+                         scenes=scenes.supported(pin), bytes=size, projects=pinned.get(pin, [])))
     return rows
 
 
@@ -83,7 +83,7 @@ def create(path, title=None, version=None, template="code", display=None):
         raise ValueError("Install a compatible SDK first")
     if root.exists():
         raise ValueError("This folder already exists")
-    if template != "code" and version not in FORMATS:
+    if template != "code" and not scenes.supported(version):
         raise ValueError(f"SDK {version} has no scenes. Choose another SDK or the code template")
     sdk.game_id(root.name)
     title = title and title.strip() or None

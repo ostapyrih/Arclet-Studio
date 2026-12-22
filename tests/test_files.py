@@ -30,7 +30,7 @@ class FilesTest(unittest.TestCase):
             (root / "game.json").write_text(json.dumps(dict(id=root.name, sdk=pin, name={"en": title})))
             return sdk.Project(root, root.name, root)
 
-        rows = [dict(version=v, installed=True, published=True, compatible=True) for v in ("0.2.1", "0.2.0")]
+        rows = [dict(version=v, installed=True, published=True, compatible=True) for v in ("0.2.4", "0.2.0")]
         for target in (patch.object(sdk.Project, "create", side_effect=make),
                        patch.object(projects, "catalog", return_value=rows)):
             target.start()
@@ -66,9 +66,12 @@ class FilesTest(unittest.TestCase):
     def test_layout(self):
         self.make("platformer")
         rows = {o["id"]: o for o in self.rpc["scene.layout"]("level1")["objects"]}
-        self.assertEqual(rows["l1_coin1"]["sprites"], [dict(asset="coin_art", x=68, y=30)])
-        self.assertEqual((rows["l1_player"]["scripts"], rows["l1_coin1"]["prefab"]),
+        self.assertEqual(rows["l1_coin1"]["sprites"], [dict(asset="coin_art", x=64, y=30, frame=0)])
+        self.assertEqual((rows["l1_hero"]["scripts"], rows["l1_coin1"]["prefab"]),
                          (["scripts/player.cpp"], "coin"))
+        self.assertTrue(rows["l1_ground"]["tiles"][0]["solid"])
+        self.assertEqual(rows["l1_counter"]["texts"][0]["uk"], "МОНЕТИ {}")
+        self.assertEqual((rows["l1_door"]["marks"], rows["l1_counter"]["anchor"]), (["Exit"], "top-left"))
         with self.assertRaises(ValueError):
             self.rpc["scene.layout"]("missing")
 
@@ -88,6 +91,9 @@ class FilesTest(unittest.TestCase):
         self.assertEqual((kinds["scenes/world/cave.scene.json"], kinds["scripts/big-boss.cpp"],
                           kinds["assets/boss.png"], kinds["scripts"]), ("scene", "script", "image", "folder"))
         self.assertFalse(self.rpc["editor.open"]()["dirty"])
+        add("script", "scripts", "walk", object="hero")
+        hero = self.rpc["editor.open"]()["files"]["scenes/main.scene.json"]["objects"][-1]
+        self.assertEqual([c["source"] for c in hero["components"] if c["type"] == "Script"], ["scripts/walk.cpp"])
         before = self.paths()
         for bad in (("folder", "", "Scripts"), ("folder", "", "build"), ("folder", "..", "x"), ("folder", "", "a/b"),
                     ("folder", "", "con"), ("scene", "scripts", "x"), ("scene", "scenes", "main"),

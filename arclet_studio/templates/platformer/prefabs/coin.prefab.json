@@ -8,15 +8,46 @@
       "name": "Coin",
       "components": [
         {
-          "id": "coin_body_sprite",
-          "type": "Sprite",
-          "asset": "coin_art"
+          "id": "coin_body_animation",
+          "type": "Animation",
+          "clips": [
+            {
+              "name": "spin",
+              "asset": "coin_art",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "ms": 120,
+              "loop": true,
+              "when": null,
+              "next": null,
+              "sound": null
+            }
+          ]
+        },
+        {
+          "id": "coin_body_box",
+          "type": "Box",
+          "width": 8,
+          "height": 8,
+          "solid": false
         },
         {
           "id": "coin_body_script",
           "type": "Script",
           "source": "scripts/coin.cpp",
-          "values": {}
+          "values": {
+            "worth": 1
+          }
+        },
+        {
+          "id": "coin_body_sound",
+          "type": "Sound",
+          "event": "remove",
+          "asset": "coin_ring"
         }
       ]
     }

@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 
 import arclet_sdk as sdk
+from . import components
+from .components import BOUND, BUTTONS, NAME as ID
 
-FORMATS = {"0.2.1": 1, "0.2.2": 1, "0.2.3": 1}
-ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
-BUTTONS = ("a", "b", "left", "right", "up", "down")
+OLDEST = "0.2.4"  # the first SDK whose scene compiler has every component
 
 
 def check(ok, where, reason):
@@ -35,10 +35,17 @@ def read(path):
         raise ValueError(f"{path}: invalid JSON") from exc
 
 
+def supported(pin):
+    """Whether this SDK builds the scenes of this Studio."""
+    number = lambda text: tuple(int(n) for n in text.split("."))
+    return isinstance(pin, str) and bool(re.fullmatch(r"\d+\.\d+\.\d+", pin)) and number(pin) >= number(OLDEST)
+
+
 def version(data, pin, where):
+    check(supported(pin), "game.json/sdk", f"scenes need SDK {OLDEST} or newer; this game has {pin}. "
+          "Switch it on the Project page")
     value = data.get("schema")
-    check(type(value) is int and isinstance(pin, str) and value == FORMATS.get(pin), where,
-          f"unsupported schema {value} for SDK {pin}")
+    check(type(value) is int and value == 1, where, f"unsupported schema {value}")
 
 
 def paths(root):
@@ -67,15 +74,16 @@ class Index:
         root = root.resolve()
         self.items, self.uses, self.transitions = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
+        self.bound, self.held, self.changed = {}, {}, []
         self.root = root
         if files is None:
             files = documents(root)
         data = files["studio.json"]
         fields(data, "studio.json", ("schema", "start", "assets"), ("runtime",))
+        version(data, pin, "studio.json")
         self.runtime = None
         if "runtime" in data:
             self.runtime = self.settings(data["runtime"])
-        version(data, pin, "studio.json")
         self.start = data["start"]
         self.ref(self.start, "scene", "studio.json/start")
         self.assets(root, data["assets"], files.get("assets.json", []))
@@ -83,6 +91,8 @@ class Index:
             if path.endswith((".scene.json", ".prefab.json")):
                 kind = "scene" if path.endswith(".scene.json") else "prefab"
                 self.document(document, kind, path, pin)
+        for where, prefab, changes, doc in self.changed:
+            self.overrides(where, prefab, changes, doc)
         for target, kind, where, scope in self.refs:
             item = self.items.get(target)
             check(item and item["kind"] == kind and (not scope or scope == item["scope"]),
@@ -122,8 +132,8 @@ class Index:
             types.add(name)
             check(isinstance(spec["fields"], dict), where, "expected field map")
             for key, kind in spec["fields"].items():
-                check(re.fullmatch(r"[a-zA-Z_]\w*", key, re.ASCII) and kind in ("int", "bool", "object"),
-                      where, "expected int, bool or object field")
+                check(re.fullmatch(r"[a-zA-Z_]\w*", key, re.ASCII) and kind in components.FIELDS,
+                      where, f"{key}: expected one of " + ", ".join(components.FIELDS))
         return scripts
 
     def add(self, ident, kind, where, scope=None):
@@ -153,7 +163,8 @@ class Index:
             check(isinstance(name, str) and name in names and name not in used, where, "missing or duplicate SDK asset")
             used.add(name)
             entry = names[name]
-            check(entry.get("type") in ("image", "sprite"), where, "expected sprite or image")
+            check(entry.get("type") in BOUND, where, "expected " + ", ".join(BOUND))
+            self.bound[ident] = entry
             for key in ("file", "mono_file"):
                 if key == "mono_file" and key not in entry:
                     continue
@@ -169,8 +180,7 @@ class Index:
         check(isinstance(data["name"], str) and isinstance(data["objects"], list), path, "invalid name or objects")
         for i, obj in enumerate(data["objects"]):
             at = f"{path}/objects/{i}"
-            # SDK 0.2.1 knows no hidden objects.
-            fields(obj, at, ("id", "name", "components"), ("parent", "prefab", *(["visible"] if pin != "0.2.1" else [])))
+            fields(obj, at, ("id", "name", "components"), ("parent", "prefab", "overrides", "visible"))
             check(type(obj.get("visible", True)) is bool, at + "/visible", "expected boolean")
             oid = self.add(obj["id"], "object", at, doc)
             check(isinstance(obj["name"], str) and isinstance(obj["components"], list), at, "invalid name or components")
@@ -180,25 +190,52 @@ class Index:
             if "prefab" in obj:
                 self.ref(obj["prefab"], "prefab", at + "/prefab")
                 self.includes.setdefault(doc, set()).add(obj["prefab"])
-            if self.runtime is not None:
-                for single in ("Sprite", "Script"):
-                    check(sum(isinstance(c, dict) and c.get("type") == single for c in obj["components"]) <= 1,
-                          at + "/components", f"only one {single} per object")
+            if "overrides" in obj:
+                check("prefab" in obj and isinstance(obj["overrides"], dict), at + "/overrides", "only for a prefab")
+                self.changed.append((at + "/overrides", obj["prefab"], obj["overrides"], doc))
             for j, component in enumerate(obj["components"]):
                 self.component(component, f"{at}/components/{j}", doc, kind)
+            if self.runtime is not None:
+                self.together(obj["components"], at + "/components")
+        if kind == "scene":
+            cameras = sum(c["type"] == "Camera" for o in data["objects"] for c in o["components"])
+            check(cameras <= 1, path, "only one Camera per scene")
+
+    def together(self, found, at):
+        types = [c["type"] for c in found]
+        for name in set(types).difference(components.SEVERAL):
+            check(types.count(name) == 1, at, f"only one {name} per object")
+        check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles and Animation per object")
+        check("Exit" not in types or "Box" in types, at, "Exit needs a Box: the area where it works")
 
     def component(self, c, at, doc, kind):
-        types = {"Position2D": ("x", "y"), "Sprite": ("asset",), "Script": ("source",), "Transition": ("button", "target")}
         name = c.get("type") if isinstance(c, dict) else None
-        check(isinstance(name, str) and name in types, at, "unknown component")
-        fields(c, at, ("id", "type", *types[name]), ("values",) if name == "Script" and self.runtime is not None else ())
+        check(isinstance(name, str) and name in components.COMPONENTS, at, "unknown component")
+        check(kind == "scene" or name not in components.SCENE_ONLY, at, f"{name} belongs to a scene, not to a prefab")
+        fields(c, at, ("id", "type", *components.COMPONENTS[name]),
+               ("values",) if name == "Script" and self.runtime is not None else ())
         self.add(c["id"], "component", at, doc)
-        if name == "Position2D":
-            for key in ("x", "y"):
-                check(type(c[key]) is int, at + "/" + key, "expected integer coordinate")
-        elif name == "Sprite":
-            self.ref(c["asset"], "asset", at + "/asset")
-        elif name == "Script":
+        self.held[c["id"]] = c, doc
+        self.values(c, at, doc)
+        if name == "Transition":
+            key = doc, c["button"]
+            check(key not in self.transitions, at, "ambiguous transition")
+            self.transitions[key] = c["target"]
+
+    def values(self, c, at, scope):
+        def ref(kind, target, where, types):
+            if kind == "entry":
+                self.ref(target, "object", where, c["target"])
+            else:
+                self.ref(target, kind, where, scope if kind == "object" else None)
+            if types and target in self.bound:
+                found = self.bound[target]["type"]
+                check(found in types, where, f"expected {' or '.join(types)}, not {found}")
+
+        for key, spec in components.COMPONENTS[c["type"]].items():
+            if spec["kind"] != "script":
+                components.check(c[key], spec, at + "/" + key, ref)
+        if c["type"] == "Script":
             source = c["source"]
             self.source(source, at + "/source")
             if self.runtime is not None:
@@ -206,21 +243,43 @@ class Index:
                 spec = self.runtime[source]["fields"]
                 values = c.get("values", {})
                 fields(values, at + "/values", spec)
-                for key, field_type in spec.items():
-                    value = values[key]
-                    where = at + "/values/" + key
-                    if field_type == "object":
-                        self.ref(value, "object", where, doc)
-                    elif field_type == "bool":
-                        check(type(value) is bool, where, "expected bool")
-                    else:
-                        check(type(value) is int and -2147483648 <= value <= 2147483647, where, "expected int32")
-        else:
-            check(kind == "scene" and c["button"] in BUTTONS, at, "expected scene button")
-            key = doc, c["button"]
-            check(key not in self.transitions, at, "ambiguous transition")
-            self.ref(c["target"], "scene", at + "/target")
-            self.transitions[key] = c["target"]
+                for key, kind in spec.items():
+                    components.check(values[key], components.FIELDS[kind], at + "/values/" + key, ref)
+        elif c["type"] == "Tiles":
+            count = self.frames(c["asset"], at + "/asset")
+            check(max(map(max, components.cells(c["rows"]))) < count, at + "/rows", f"the sprite has {count} tiles")
+        elif c["type"] == "Animation":
+            for i, clip in enumerate(c["clips"]):
+                count = self.frames(clip["asset"], f"{at}/clips/{i}/asset")
+                check(max(clip["frames"]) < count, f"{at}/clips/{i}/frames", f"the picture has {count} frames, from 0")
+        elif c["type"] == "Text" and c["strings"] is not None and c["strings"] in self.bound:
+            table = read(self.root / self.bound[c["strings"]]["file"])
+            check(c["text"] in table.get("en", {}), at + "/text", f"no text {c['text']} in the translations")
+
+    def frames(self, ident, at):
+        entry = self.bound.get(ident)
+        check(entry is not None, at, f"missing asset {ident}")
+        return components.sheet(self.root / entry["file"], entry)[2] if entry["type"] == "sprite" else 1
+
+    def overrides(self, where, prefab, changes, scope):
+        """What an instance changes: checked like the component itself, with links to the instance's scene."""
+        for ident, values in changes.items():
+            at = where + "/" + ident
+            found, doc = self.held.get(ident, (None, None))
+            check(found is not None and doc == prefab, at, "no such component in the prefab")
+            check(isinstance(values, dict) and values, at, "expected changed values")
+            known = found.get("values", {}) if found["type"] == "Script" else components.COMPONENTS[found["type"]]
+            check(values.keys() <= known.keys(), at, "unknown value")
+            for key, value in values.items():
+                if found["type"] == "Script":
+                    spec = components.FIELDS[self.runtime[found["source"]]["fields"][key]]
+                else:
+                    spec = known[key]
+                def ref(kind, target, place, types):
+                    self.ref(target, "object" if kind == "entry" else kind, place, scope if kind == "object" else None)
+                    if types and target in self.bound:
+                        check(self.bound[target]["type"] in types, place, "expected " + " or ".join(types))
+                components.check(value, spec, at + "/" + key, ref)
 
     def references(self, id):
         check(isinstance(id, str) and id in self.items, "id", "unknown ID")

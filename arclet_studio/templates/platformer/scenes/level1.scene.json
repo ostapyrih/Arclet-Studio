@@ -4,163 +4,84 @@
   "name": "Level 1",
   "objects": [
     {
-      "id": "l1_ground1",
-      "name": "Ground 1",
+      "id": "l1_back",
+      "name": "Back layer",
       "components": [
         {
-          "id": "l1_ground1_position",
-          "type": "Position2D",
-          "x": 0,
-          "y": 56
-        },
-        {
-          "id": "l1_ground1_sprite",
-          "type": "Sprite",
-          "asset": "ground_art"
-        },
-        {
-          "id": "l1_ground1_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
+          "id": "l1_back_tiles",
+          "type": "Tiles",
+          "asset": "tiles_art",
+          "rows": [
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,3,-1,-1,-1,-1,-1,4,-1,-1,-1,-1,-1,-1,-1,-1,3,-1,-1,-1,-1,-1,-1,-1,4,-1,3,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1"
+          ],
+          "solid": []
         }
       ]
     },
     {
-      "id": "l1_ground2",
-      "name": "Ground 2",
+      "id": "l1_ground",
+      "name": "Ground",
       "components": [
         {
-          "id": "l1_ground2_position",
-          "type": "Position2D",
-          "x": 64,
-          "y": 56
-        },
-        {
-          "id": "l1_ground2_sprite",
-          "type": "Sprite",
-          "asset": "ground_art"
-        },
-        {
-          "id": "l1_ground2_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
+          "id": "l1_ground_tiles",
+          "type": "Tiles",
+          "asset": "tiles_art",
+          "rows": [
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,2,2,2,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,2,2,2,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,2,2,2,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1",
+            "0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,0,0,0,0,0,0,0,-1,-1,0,0,0,0,0,0,0,0,0",
+            "1,1,1,1,1,1,1,1,1,1,1,-1,-1,-1,1,1,1,1,1,1,1,-1,-1,1,1,1,1,1,1,1,1,1"
+          ],
+          "solid": [
+            0,
+            1,
+            2
+          ]
         }
       ]
     },
     {
-      "id": "l1_ground3",
-      "name": "Ground 3",
+      "id": "l1_door",
+      "name": "Door",
       "components": [
         {
-          "id": "l1_ground3_position",
+          "id": "l1_door_position2d",
           "type": "Position2D",
-          "x": 152,
-          "y": 56
-        },
-        {
-          "id": "l1_ground3_sprite",
-          "type": "Sprite",
-          "asset": "ground_art"
-        },
-        {
-          "id": "l1_ground3_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
-        }
-      ]
-    },
-    {
-      "id": "l1_ground4",
-      "name": "Ground 4",
-      "components": [
-        {
-          "id": "l1_ground4_position",
-          "type": "Position2D",
-          "x": 216,
-          "y": 56
-        },
-        {
-          "id": "l1_ground4_sprite",
-          "type": "Sprite",
-          "asset": "ground_art"
-        },
-        {
-          "id": "l1_ground4_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
-        }
-      ]
-    },
-    {
-      "id": "l1_platform1",
-      "name": "Platform 1",
-      "components": [
-        {
-          "id": "l1_platform1_position",
-          "type": "Position2D",
-          "x": 56,
+          "x": 240,
           "y": 40
         },
         {
-          "id": "l1_platform1_sprite",
+          "id": "l1_door_sprite",
           "type": "Sprite",
-          "asset": "platform_art"
+          "asset": "door_art"
         },
         {
-          "id": "l1_platform1_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
-        }
-      ]
-    },
-    {
-      "id": "l1_platform2",
-      "name": "Platform 2",
-      "components": [
-        {
-          "id": "l1_platform2_position",
-          "type": "Position2D",
-          "x": 100,
-          "y": 30
+          "id": "l1_door_box",
+          "type": "Box",
+          "width": 8,
+          "height": 16,
+          "solid": false
         },
         {
-          "id": "l1_platform2_sprite",
-          "type": "Sprite",
-          "asset": "platform_art"
-        },
-        {
-          "id": "l1_platform2_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
-        }
-      ]
-    },
-    {
-      "id": "l1_platform3",
-      "name": "Platform 3",
-      "components": [
-        {
-          "id": "l1_platform3_position",
-          "type": "Position2D",
-          "x": 176,
-          "y": 38
-        },
-        {
-          "id": "l1_platform3_sprite",
-          "type": "Sprite",
-          "asset": "platform_art"
-        },
-        {
-          "id": "l1_platform3_script",
-          "type": "Script",
-          "source": "scripts/solid.cpp",
-          "values": {}
+          "id": "l1_door_exit",
+          "type": "Exit",
+          "target": "level2",
+          "entry": "l2_entry",
+          "object": "l1_hero",
+          "button": "up"
         }
       ]
     },
@@ -169,9 +90,9 @@
       "name": "Coin 1",
       "components": [
         {
-          "id": "l1_coin1_position",
+          "id": "l1_coin1_position2d",
           "type": "Position2D",
-          "x": 68,
+          "x": 64,
           "y": 30
         }
       ],
@@ -182,10 +103,10 @@
       "name": "Coin 2",
       "components": [
         {
-          "id": "l1_coin2_position",
+          "id": "l1_coin2_position2d",
           "type": "Position2D",
-          "x": 112,
-          "y": 20
+          "x": 104,
+          "y": 14
         }
       ],
       "prefab": "coin"
@@ -195,10 +116,10 @@
       "name": "Coin 3",
       "components": [
         {
-          "id": "l1_coin3_position",
+          "id": "l1_coin3_position2d",
           "type": "Position2D",
-          "x": 136,
-          "y": 40
+          "x": 140,
+          "y": 46
         }
       ],
       "prefab": "coin"
@@ -208,75 +129,154 @@
       "name": "Coin 4",
       "components": [
         {
-          "id": "l1_coin4_position",
+          "id": "l1_coin4_position2d",
           "type": "Position2D",
           "x": 188,
-          "y": 28
+          "y": 22
         }
       ],
-      "prefab": "coin"
+      "prefab": "coin",
+      "overrides": {
+        "coin_body_script": {
+          "worth": 5
+        }
+      }
     },
     {
-      "id": "l1_flag",
-      "name": "Flag",
+      "id": "l1_entry",
+      "name": "Entry",
       "components": [
         {
-          "id": "l1_flag_position",
+          "id": "l1_entry_position2d",
           "type": "Position2D",
-          "x": 264,
-          "y": 40
+          "x": 12,
+          "y": 44
         },
         {
-          "id": "l1_flag_sprite",
-          "type": "Sprite",
-          "asset": "flag_art"
-        },
-        {
-          "id": "l1_flag_script",
-          "type": "Script",
-          "source": "scripts/goal.cpp",
-          "values": {}
+          "id": "l1_entry_entry",
+          "type": "Entry",
+          "object": "l1_hero"
         }
       ]
     },
     {
-      "id": "l1_player",
-      "name": "Player",
+      "id": "l1_hero",
+      "name": "Hero",
       "components": [
         {
-          "id": "l1_player_position",
+          "id": "l1_hero_position2d",
           "type": "Position2D",
-          "x": 8,
+          "x": 12,
           "y": 44
         },
         {
-          "id": "l1_player_sprite",
-          "type": "Sprite",
-          "asset": "hero_art"
+          "id": "l1_hero_animation",
+          "type": "Animation",
+          "clips": [
+            {
+              "name": "still",
+              "asset": "hero_art",
+              "frames": [
+                0
+              ],
+              "ms": 100,
+              "loop": true,
+              "when": "still",
+              "next": null,
+              "sound": null
+            },
+            {
+              "name": "run",
+              "asset": "hero_art",
+              "frames": [
+                1,
+                2
+              ],
+              "ms": 110,
+              "loop": true,
+              "when": "moving",
+              "next": null,
+              "sound": null
+            },
+            {
+              "name": "jump",
+              "asset": "hero_art",
+              "frames": [
+                3
+              ],
+              "ms": 100,
+              "loop": true,
+              "when": "rising",
+              "next": null,
+              "sound": null
+            },
+            {
+              "name": "fall",
+              "asset": "hero_art",
+              "frames": [
+                3
+              ],
+              "ms": 100,
+              "loop": true,
+              "when": "falling",
+              "next": null,
+              "sound": null
+            }
+          ]
         },
         {
-          "id": "l1_player_script",
+          "id": "l1_hero_box",
+          "type": "Box",
+          "width": 10,
+          "height": 12,
+          "solid": false
+        },
+        {
+          "id": "l1_hero_script",
           "type": "Script",
           "source": "scripts/player.cpp",
           "values": {
             "speed": 2,
-            "jump": 6,
-            "width": 280
+            "jump": 7,
+            "jump_sound": "hop"
           }
         }
       ]
     },
     {
-      "id": "l1_hud",
-      "name": "HUD",
+      "id": "l1_camera",
+      "name": "Camera",
       "components": [
         {
-          "id": "l1_hud_script",
-          "type": "Script",
-          "source": "scripts/hud.cpp",
-          "values": {
-            "player": "l1_player"
-          }
+          "id": "l1_camera_camera",
+          "type": "Camera",
+          "object": "l1_hero"
+        }
+      ]
+    },
+    {
+      "id": "l1_counter",
+      "name": "Counter",
+      "components": [
+        {
+          "id": "l1_counter_position2d",
+          "type": "Position2D",
+          "x": 2,
+          "y": 2
+        },
+        {
+          "id": "l1_counter_screen",
+          "type": "Screen",
+          "anchor": "top-left"
+        },
+        {
+          "id": "l1_counter_text",
+          "type": "Text",
+          "text": "COINS",
+          "strings": "words_text",
+          "color": 7,
+          "align": "left",
+          "object": "l1_hero"
         }
       ]
     }

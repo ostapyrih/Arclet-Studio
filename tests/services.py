@@ -28,7 +28,7 @@ def main():
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run checks without Python optimization")
-    examples = sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.3")) / "sdk/examples"
+    examples = sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.4")) / "sdk/examples"
     command = ["arclet"] if args.via == "cli" else [sys.executable, "-IB", "-m", "arclet_studio"]
     for service, name in PROJECTS.items():
         if args.service and args.service != service:

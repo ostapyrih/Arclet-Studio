@@ -28,8 +28,8 @@ END = ("finished", "failed", "cancelled")
 INSTRUCTIONS = """Arclet is a handheld game console; this server edits and runs one game project for it.
 Start with project_info. Games are C++ with the Arclet SDK: read sdk_docs before writing code ("scenes" for games
 with scenes, "2d" and "api" otherwise). A game with scenes has objects with components in scenes, and scripts for
-behaviour. Usual loop: scene_edit, script_add and file_write, then run, press buttons, look at the picture, read the
-console. Scene edits are a draft with history until scene_save; run saves them. When the person has the game open in
+behaviour; scene_components lists every component. Usual loop: scene_edit, script_add and file_write, then run, press
+buttons, look at the picture, read the console; play pauses the game and shows the values of its objects. Scene edits are a draft with history until scene_save; run saves them. When the person has the game open in
 Arclet Studio, you share that window's draft and they see each change and can undo it. Deleting, resetting data,
 importing files from outside the project and starting a real console wait for the person's confirmation there."""
 
@@ -417,24 +417,34 @@ def scene_read(s, id=None):
 
 
 CHANGE = dict(type="object", required=["op", "id"], properties=dict(
-    op=choice("What to do", "add", "set", "field", "remove", "move", "duplicate", "copy", "create", "start"),
+    op=choice("What to do", "add", "set", "field", "remove", "move", "duplicate", "copy", "create", "start",
+              "paint", "prefab", "override", "reset", "promote"),
     id=text("The scene, object or component it is about"),
     value=dict(description="add: the new object or component. set, field: the new value"),
-    field=text("set: a property such as name, x, y, asset, visible, prefab. field: a script value"),
+    field=text("set: a property such as name, x, y, asset, visible, prefab. field, override: a value; reset, promote: only this one"),
+    component=text("override, reset, promote: the component of the prefab"),
+    cells=dict(type="array", items=dict(type="array", items=dict(type="integer"), minItems=3, maxItems=3),
+               description="paint: [column, row, tile] each, tile -1 to erase"),
+    prefab=text("prefab: the ID of the new prefab"),
     parent=text("move: the new parent object, absent for the top level"),
     before=text("move: the object to stand before"), after=text("move: the object to stand after"),
     scene=text("copy: the scene to copy into"), name=text("create: the name of the new scene")))
 
 
 def named(value):
-    """New objects and components need IDs unique in the project. The agent may leave them out."""
+    """New objects and components get their IDs here, so that the reply can tell them."""
     if isinstance(value, dict):
         value = dict(value)
         value.setdefault("id", "id_" + uuid4().hex[:12])
         if "type" not in value and "schema" not in value:
-            value.setdefault("name", "Object")
             value["components"] = [named(c) for c in value.get("components", [])]
     return value
+
+
+@tool("scene.components")
+def scene_components(s):
+    """Every component type with its fields: kind, allowed values and the value of a new one ("new"; null means you choose). Also the fields of an animation clip and the types of script fields."""
+    return s.call("scene.components")
 
 
 @tool("editor.open editor.recover editor.apply", ["changes"], changes=dict(type="array", minItems=1, items=CHANGE,
@@ -442,7 +452,9 @@ def named(value):
 def scene_edit(s, changes):
     """Change scenes. Objects are drawn in list order, x and y are relative to the parent object.
 Add an object to a scene: {"op":"add","id":"level1","value":{"name":"Hero","components":[{"type":"Position2D","x":40,"y":100},{"type":"Sprite","asset":"hero_art"},{"type":"Script","source":"scripts/hero.cpp","values":{"speed":2}}]}}.
-Add a component: the same with an object's id. An object has at most one Sprite and one Script; a Script needs a value for every field. Component types: Position2D (x, y), Sprite (asset), Script (source, values), Transition (button a/b/left/right/up/down, target scene).
+Add a component: the same with an object's id. An object has at most one of Sprite, Tiles and Animation, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Box, Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
+Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
+Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab.
 Change a property: {"op":"set","id":COMPONENT,"field":"x","value":10}; a script value: {"op":"field","id":COMPONENT,"field":"speed","value":3}. Remove: {"op":"remove","id":...}. New scene: {"op":"create","id":"level2","name":"Level 2"}; first scene of the game: {"op":"start","id":"level2"}.
 IDs of new objects and components may be left out; the reply has them."""
     s.scenes()
@@ -500,15 +512,18 @@ def scene_enable(s):
 
 @tool("project.add editor.open editor.recover editor.save editor.apply file.write project.files", ["name"],
       name=text("File name without .cpp, for example player"),
-      fields=dict(type="object", description="Values set per object in scenes: name to int, bool or object",
-                  additionalProperties=choice("", "int", "bool", "object")),
+      fields=dict(type="object", description="Values set per object in scenes: name to type. New links start empty",
+                  additionalProperties=choice("", "int", "bool", "object", "sprite", "sound", "music", "scene")),
+      object=text("Put the new script on this object of a scene"),
       code=text("The whole source, defining const arc::scene::Behaviour game_scripts::Name. Without it an empty script is made"))
-def script_add(s, name, fields=None, code=None):
+def script_add(s, name, fields=None, code=None, object=None):
     """Create scripts/NAME.cpp and register it, so that objects can use it as a Script component. The reply names the C++ type to define. For an existing script it changes the fields and code; objects keep the values that still fit."""
     path = f"scripts/{name}.cpp"
     s.save()
     if not any(e["path"] == path for e in s.call("project.files")["entries"]):
-        s.call("project.add", kind="script", folder="scripts", name=name)
+        s.call("project.add", kind="script", folder="scripts", name=name, **({} if object is None else dict(object=object)))
+    elif object is not None:
+        raise Failure("The script exists. Add a Script component with scene_edit")
     script = s.scenes()["files"]["studio.json"]["runtime"]["scripts"].get(path)
     if script is None:
         raise Failure(f"{path} exists but is not registered in studio.json")
@@ -521,6 +536,24 @@ def script_add(s, name, fields=None, code=None):
     if code is not None:
         s.call("file.write", path=path, text=code)
     return dict(path=path, **script)
+
+
+@tool("script.hints", find=text("Part of a name, for example move or ARC_BTN"),
+      type=text("Only members of this type, for example World or Actor"))
+def script_hints(s, find="", type=None):
+    """Functions, types and constants a script can use from this game's SDK, with their arguments, and the game's own names. Without arguments: what World and Actor offer."""
+    found = s.call("script.hints")
+    if not find and type is None:
+        rows = [r for r in found["sdk"] if r.get("type") in ("World", "Actor")]
+    else:
+        rows = [r for r in found["sdk"] + found["game"]
+                if find.lower() in r["name"].lower() and type in (None, r.get("type"))]
+    lines = []
+    for r in rows[:200]:
+        name = "::".join(p for p in (r["space"], r.get("type"), r["name"]) if p)
+        call = f"({r['args']})" if "args" in r else ""
+        lines.append(f"{r.get('returns') or r['kind']} {name}{call}" + (f"  // {r['about']}" if r["about"] else ""))
+    return "\n".join(lines) or "Nothing found"
 
 
 # Assets
@@ -676,6 +709,37 @@ def screenshot(s, player=None):
     return [s.look(player)]
 
 
+@tool("play.control play.state play.change play.changes play.keep core.state editor.open editor.recover", ["action"],
+      action=choice("state: the scene with its objects and script values; change: set one value in the running game only; "
+                    "changes: what was changed so; keep: carry changes into the scene draft",
+                    "state", "pause", "step", "resume", "change", "changes", "keep"),
+      slot=number("change: the object's slot from state"), field=text("change: x, y, state, visible or a script value"),
+      value=dict(type=["integer", "boolean"], description="change: the new value"),
+      numbers=dict(type="array", items=dict(type="integer"), description="keep: places in the list of changes; all by default"),
+      player=number("The player, when two are running"))
+def play(s, action, slot=None, field=None, value=None, numbers=None, player=None):
+    """Look into the running simulator: pause it, go one frame at a time, read and change values of objects. The scene in the editor stays as it was unless you keep changes. A changed value works from the next frame."""
+    if action == "changes":
+        return s.call("play.changes")
+    if action == "keep":
+        s.scenes()
+        result = s.call("play.keep", changes=numbers)
+        if not result["applied"]:
+            raise Failure(result["diagnostic"]["reason"])
+        return result
+    if s.ended():
+        s.look(player)
+    who = dict(operation=s.running["operation"], **({} if player is None else dict(player=player)))
+    if action == "state":
+        return s.call("play.state", **who)
+    if action == "change":
+        if None in (slot, field, value):
+            raise Failure("Give slot, field and value")
+        return s.call("play.change", slot=slot, field=field, value=value, **who)
+    s.call("play.control", action=action, **who)
+    return [s.look(player)]
+
+
 @tool("session.stop core.state")
 def stop(s):
     """Stop the running game or build, also one the person started."""
@@ -749,7 +813,7 @@ def profile(s, action, run_id=None, before=None, after=None):
 
 @tool("sdk.catalog sdk.install sdk.select sdk.remove session.stop editor.open editor.recover editor.save", ["action"],
       action=choice("use changes the version in game.json after a check; remove deletes an installed version (the person confirms)",
-                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.2"))
+                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.4"))
 def sdk_versions(s, action, version=None):
     """SDK versions on this computer and published ones, and the version this game is pinned to."""
     if action == "list":

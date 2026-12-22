@@ -32,7 +32,7 @@ class ProjectsTest(unittest.TestCase):
         with patch.dict(sdk.RELEASES, {"0.2.0": (), "0.1.9": ()}, clear=True):
             rows = projects.catalog()
         self.assertEqual([tuple(r.values())[:5] for r in rows], [
-            ("0.2.10", True, False, True, False), ("0.2.9", True, False, False, False),
+            ("0.2.10", True, False, True, True), ("0.2.9", True, False, False, True),
             ("0.2.0", False, True, True, False), ("0.1.9", False, True, False, False)])
 
     def test_catalog_names_the_projects_of_each_version(self):

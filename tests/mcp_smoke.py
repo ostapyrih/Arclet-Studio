@@ -136,6 +136,26 @@ def main():
         before, after = play(agent, "color")
         assert left(before) < left(after), (left(before), left(after))
         play(agent, "mono")
+
+        # Pause, look inside, change a value there and carry it into the scene.
+        assert agent.tool("play", action="pause") is None or agent.pictures
+        state = agent.tool("play", action="state")
+        box = next(o for o in state["objects"] if o["id"] == made["added"][0]["id"])
+        assert state["paused"] and box["values"] == dict(speed=1), box
+        agent.tool("play", action="change", slot=box["slot"], field="speed", value=3)
+        agent.tool("play", action="change", slot=box["slot"], field="x", value=40)
+        agent.tool("play", action="step")
+        moved = next(o for o in agent.tool("play", action="state")["objects"] if o["id"] == box["id"])
+        assert (moved["x"], moved["values"]) == (40, dict(speed=3)), moved
+        assert "speed\": 1" in json.dumps(agent.tool("scene_read", id=start)).replace("\\", "")
+        agent.tool("play", action="resume")
+        assert [c["field"] for c in agent.tool("play", action="changes")] == ["speed", "x"]
+        agent.tool("play", action="keep", numbers=[0])
+        assert "speed\": 3" in json.dumps(agent.tool("scene_read", id=start)).replace("\\", "")
+        agent.tool("scene_history", action="undo")
+        agent.tool("scene_save")
+        assert "int32_t" in agent.tool("script_hints", find="integer") and "World::move" in agent.tool("script_hints")
+        assert "Tiles" in agent.tool("scene_components")["components"]
         if keep:
             (keep / "mcp-before.png").write_bytes(before)
             (keep / "mcp-after.png").write_bytes(after)

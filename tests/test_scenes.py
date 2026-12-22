@@ -67,8 +67,8 @@ class SceneTest(unittest.TestCase):
             scenes.index(self.root)
 
     def test_missing_file_or_incompatible_sdk(self):
-        with self.assertRaisesRegex(ValueError, "unsupported schema"):
-            scenes.Index(self.root, "0.2.0")
+        with self.assertRaisesRegex(ValueError, "Project page"):
+            scenes.Index(self.root, "0.2.3")
         (self.root / "assets/badge.png").unlink()
         with self.assertRaisesRegex(ValueError, "missing or external"):
             scenes.index(self.root)

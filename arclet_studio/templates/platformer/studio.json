@@ -1,12 +1,15 @@
 {
   "schema": 1,
-  "start": "level1",
+  "start": "menu",
   "assets": {
     "hero_art": "hero",
+    "tiles_art": "tiles",
     "coin_art": "coin",
-    "flag_art": "flag",
-    "ground_art": "ground",
-    "platform_art": "platform"
+    "door_art": "door",
+    "hop": "jump",
+    "coin_ring": "coin_sound",
+    "tune": "theme",
+    "words_text": "words"
   },
   "runtime": {
     "scripts": {
@@ -15,25 +18,13 @@
         "fields": {
           "speed": "int",
           "jump": "int",
-          "width": "int"
+          "jump_sound": "sound"
         }
-      },
-      "scripts/solid.cpp": {
-        "type": "Solid",
-        "fields": {}
       },
       "scripts/coin.cpp": {
         "type": "Coin",
-        "fields": {}
-      },
-      "scripts/goal.cpp": {
-        "type": "Goal",
-        "fields": {}
-      },
-      "scripts/hud.cpp": {
-        "type": "Hud",
         "fields": {
-          "player": "object"
+          "worth": "int"
         }
       }
     }

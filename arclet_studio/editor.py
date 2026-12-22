@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 
 import arclet_sdk as sdk
-from . import platform_io, scenes
+from . import components, platform_io, scenes
 from .scenes import check
 
 
@@ -65,7 +65,25 @@ def family(objects, obj):
     return [o for o in objects if o["id"] in ids]
 
 
-def clone(objects):
+def registry(files):
+    """The fields of every script by its source."""
+    return {source: spec["fields"] for source, spec in
+            (files["studio.json"].get("runtime") or {}).get("scripts", {}).items()}
+
+
+def linked(files, obj):
+    """The places in an object that name objects of its scene: (holder, key)."""
+    known = registry(files)
+    for c in obj["components"]:
+        yield from components.links(c, known.get(c.get("source")))
+    for ident, values in obj.get("overrides", {}).items():
+        source = find(files, ident)[0]
+        whole = dict(source, values=values) if source["type"] == "Script" else dict(values, type=source["type"])
+        for holder, key in components.links(whole, known.get(source.get("source"))):
+            yield values, key
+
+
+def clone(files, objects):
     """Copies with fresh IDs. Links among the copies follow them."""
     copies = deepcopy(objects)
     fresh = {o["id"]: "id_" + uuid4().hex for o in copies}
@@ -75,10 +93,104 @@ def clone(objects):
             obj["parent"] = fresh[obj["parent"]]
         for c in obj["components"]:
             c["id"] = "id_" + uuid4().hex
-            for key, value in c.get("values", {}).items():
-                if isinstance(value, str) and value in fresh:
-                    c["values"][key] = fresh[value]
+        for holder, key in linked(files, obj):
+            if holder[key] in fresh:
+                holder[key] = fresh[holder[key]]
     return copies
+
+
+def extract(files, siblings, obj, ident, name):
+    """Make an object with its children a prefab; an instance of it takes its place."""
+    path = f"prefabs/{ident}.prefab.json"
+    check(path.casefold() not in {p.casefold() for p in files}, path, "already exists")
+    check(any(siblings is d.get("objects") for p, d in files.items() if p.endswith(".scene.json")),
+          obj["id"], "only an object of a scene can become a prefab")
+    block = family(siblings, obj)
+    inside = {o["id"] for o in block}
+    known = registry(files)
+    for item in block:
+        for c in item["components"]:
+            check(c["type"] not in components.SCENE_ONLY, c["id"], f"{c['type']} belongs to a scene, not to a prefab")
+    copies = clone(files, block)
+    copies.insert(0, copies.pop(block.index(obj)))  # the first object is the one an instance stands for
+    root, overrides = copies[0], {}
+    root.pop("parent", None)
+    root.pop("visible", None)
+    copied = {o["id"] for o in copies}
+    for item in copies:
+        for c in item["components"]:
+            for holder, key in components.links(c, known.get(c.get("source"))):
+                if holder[key] is not None and holder[key] not in copied:
+                    # A link out of the prefab belongs to this instance.
+                    overrides.setdefault(c["id"], {})[key] = holder[key]
+                    holder[key] = None
+        for key in [k for values in item.get("overrides", {}).values() for k in values.values()]:
+            check(not (isinstance(key, str) and key in {o["id"] for o in siblings} - inside), item["id"],
+                  "an instance inside links to an object outside")
+    # Links from outside reach the instance; they cannot reach what is inside it.
+    for item in siblings:
+        if item["id"] not in inside:
+            for holder, key in linked(files, item):
+                check(holder[key] == obj["id"] or holder[key] not in inside, item["id"],
+                      f"links to {holder[key]}, which would be inside the prefab")
+    position = [c for c in obj["components"] if c["type"] == "Position2D"]
+    root["components"] = [c for c in root["components"] if c["type"] != "Position2D"]
+    files[path] = dict(schema=1, id=ident, name=name, objects=copies)
+    obj["components"] = position
+    obj["prefab"] = ident
+    obj.pop("overrides", None)
+    if overrides:
+        obj["overrides"] = overrides
+    siblings[:] = [o for o in siblings if o is obj or o["id"] not in inside]
+
+
+def instance(item, ident):
+    check(isinstance(item, dict) and "prefab" in item, ident, "not an instance of a prefab")
+    return item
+
+
+def reset(item, component, field=None):
+    """Drop the changes an instance has, all of them or of one component or field."""
+    overrides = item.get("overrides", {})
+    for ident in [component] if component else list(overrides):
+        if field:
+            overrides.get(ident, {}).pop(field, None)
+        if not field or not overrides.get(ident):
+            overrides.pop(ident, None)
+    if not overrides:
+        item.pop("overrides", None)
+
+
+def paint(files, root, siblings_of, component, cells):
+    """Put tiles in a layer; it grows to any side, and stays where it is on the screen."""
+    check(isinstance(cells, list) and 0 < len(cells) <= 65536
+          and all(isinstance(c, list) and len(c) == 3 and all(type(n) is int for n in c) for c in cells),
+          component["id"], "expected cells as [column, row, tile]")
+    data = components.cells(component["rows"])
+    left = max(0, -min(c for c, _, t in cells if t >= 0)) if any(t >= 0 for *_, t in cells) else 0
+    top = max(0, -min(r for _, r, t in cells if t >= 0)) if any(t >= 0 for *_, t in cells) else 0
+    reach = [(c + left, r + top, t) for c, r, t in cells if t >= 0 or c + left >= 0 and r + top >= 0]
+    data = [[-1] * left + row for row in data]
+    data = [[-1] * len(data[0]) for _ in range(top)] + data
+    cols = max(len(data[0]), max((c + 1 for c, _, t in reach if t >= 0), default=0))
+    rows = max(len(data), max((r + 1 for _, r, t in reach if t >= 0), default=0))
+    check(cols <= 4096 and rows <= 4096, component["id"], "a layer has at most 4096 columns and rows")
+    data = [row + [-1] * (cols - len(row)) for row in data] + [[-1] * cols for _ in range(rows - len(data))]
+    for c, r, t in reach:
+        if c < cols and r < rows:
+            data[r][c] = t
+    component["rows"] = components.text(data)
+    if left or top:
+        name = files["studio.json"]["assets"].get(component["asset"])
+        entry = next((e for e in files.get("assets.json", []) if e["name"] == name), None)
+        check(entry is not None, component["id"], "missing asset")
+        w, h, _ = components.sheet(root / entry["file"], entry)
+        spot = next((c for c in siblings_of if c["type"] == "Position2D"), None)
+        if spot is None:
+            spot = dict(id="id_" + uuid4().hex, type="Position2D", x=0, y=0)
+            siblings_of.insert(0, spot)
+        spot["x"] -= left * w
+        spot["y"] -= top * h
 
 
 def place(objects, obj):
@@ -125,7 +237,29 @@ def move(objects, obj, op):
     objects[:] = rest[:at] + block + rest[at:]
 
 
-def change(files, op):
+def complete(files, value):
+    """A new object or component with the IDs and the usual values it was sent without."""
+    if not isinstance(value, dict):
+        return value
+    value.setdefault("id", "id_" + uuid4().hex)
+    if "type" not in value:
+        value.setdefault("name", "Object")
+        value["components"] = [complete(files, c) for c in value.get("components", [])]
+    elif value["type"] in components.COMPONENTS:
+        for key, spec in components.COMPONENTS[value["type"]].items():
+            if value.get(key) is None:
+                value[key] = deepcopy(spec["new"])
+        if value["type"] == "Animation" and isinstance(value["clips"], list):
+            value["clips"] = [{**{k: deepcopy(s.get("new")) for k, s in components.CLIP.items()}, **c}
+                              if isinstance(c, dict) else c for c in value["clips"]]
+        if value["type"] == "Script" and "runtime" in files["studio.json"]:
+            known = registry(files).get(value["source"], {})
+            value["values"] = {**{k: components.FIELDS.get(t, {}).get("new") for k, t in known.items()},
+                               **value.get("values", {})}
+    return value
+
+
+def change(files, op, root=None):
     action = op["op"]
     ident = op["id"]
     check(isinstance(ident, str) and scenes.ID.fullmatch(ident), "id", "invalid ID")
@@ -143,18 +277,18 @@ def change(files, op):
     elif action == "assets":
         bindings = files["studio.json"]["assets"]
         name, renamed = op.get("name"), op.get("renamed")
-        drawn = {e["name"] for e in op["entries"] if e["type"] in ("sprite", "image")}
+        drawn = {e["name"] for e in op["entries"] if e["type"] in components.BOUND}
         bound = next((i for i, n in bindings.items() if n == name), None) if name else None
         if bound is not None and renamed in drawn:
             bindings[bound] = renamed
         elif bound is not None:
             del bindings[bound]
-        elif renamed in drawn and renamed not in bindings.values():
+        for new in [e["name"] for e in op["entries"] if e["name"] in drawn and e["name"] not in bindings.values()]:
             taken = set(bindings) | {i["id"] for i, _ in entries(files)}
-            number, free = 2, renamed + "_art"
+            number, free = 2, new + "_art"
             while free in taken:
-                free, number = f"{renamed}_art_{number}", number + 1
-            bindings[free] = renamed
+                free, number = f"{new}_art_{number}", number + 1
+            bindings[free] = new
         files["assets.json"] = op["entries"]
     elif action == "register":
         runtime = files["studio.json"].get("runtime")
@@ -169,14 +303,19 @@ def change(files, op):
         before, now = registry[source]["fields"], op["fields"]
         check(isinstance(now, dict), "fields", "expected a field map")
         registry[source]["fields"] = now
-        # Objects keep the values that still fit. A new link starts at the object itself.
+        # Objects keep the values that still fit.
         for doc, siblings in list(entries(files)):
             for c in doc["components"] if siblings is not None and "components" in doc else ():
                 if c["type"] == "Script" and c["source"] == source:
                     old = c.get("values", {})
-                    empty = dict(int=0, bool=False, object=doc["id"])
-                    c["values"] = {k: old[k] if k in old and before.get(k) == t else empty.get(t)
-                                   for k, t in now.items()}
+                    c["values"] = {k: old[k] if k in old and before.get(k) == t
+                                   else components.FIELDS.get(t, {}).get("new") for k, t in now.items()}
+                    for item, _ in entries(files):
+                        for changed in [item["overrides"].get(c["id"], {})] if "overrides" in item else ():
+                            for key in [k for k in changed if now.get(k) != before.get(k)]:
+                                del changed[key]
+                            if not changed:
+                                reset(item, c["id"])
     elif action == "start":
         files["studio.json"]["start"] = ident
     else:
@@ -194,15 +333,41 @@ def change(files, op):
             else:
                 item[key] = op["value"]
         elif action == "add":
-            item["objects" if "objects" in item else "components"].append(op["value"])
+            item["objects" if "objects" in item else "components"].append(complete(files, op["value"]))
+            return op["value"]["id"]
         elif action == "remove" and siblings is not None:
             gone = family(siblings, item) if "components" in item else [item]
             siblings[:] = [o for o in siblings if o not in gone]
         elif action == "move" and "components" in item:
             move(siblings, item, op)
+        elif action == "paint" and item.get("type") == "Tiles":
+            paint(files, root, siblings, item, op["cells"])
+        elif action == "prefab" and "components" in item:
+            extract(files, siblings, item, op["prefab"], op.get("name") or item["name"])
+            return op["prefab"]
+        elif action == "override":
+            source, _ = find(files, op["component"])
+            instance(item, ident).setdefault("overrides", {}).setdefault(op["component"], {})[op["field"]] = op["value"]
+            kept = source.get("values", {}) if source["type"] == "Script" else source
+            if op["field"] in kept and kept[op["field"]] == op["value"]:
+                reset(item, op["component"], op["field"])
+        elif action == "reset":
+            reset(instance(item, ident), op.get("component"), op.get("field"))
+        elif action == "promote":
+            # The prefab takes what this instance changed, and with it every instance without its own value.
+            overrides = instance(item, ident).get("overrides", {})
+            for component in [op["component"]] if op.get("component") else list(overrides):
+                source, _ = find(files, component)
+                values = overrides.get(component, {})
+                for key in [op["field"]] if op.get("field") else list(values):
+                    check(key in values, ident, f"{key} is not changed here")
+                    links = any(holder is values and k == key for holder, k in linked(files, item))
+                    check(not links or values[key] is None, ident, f"{key} links to an object of this scene")
+                    (source["values"] if source["type"] == "Script" else source)[key] = values[key]
+                    reset(item, component, key)
         elif action in ("copy", "duplicate") and "components" in item:
             block = family(siblings, item)
-            copies = clone(block)
+            copies = clone(files, block)
             new = copies[block.index(item)]
             if action == "copy":
                 destination, _ = find(files, op["scene"])
@@ -352,11 +517,13 @@ class Editor:
         check(isinstance(changes, list) and changes, "changes", "expected nonempty list")
         files = deepcopy(self.files)
         try:
-            ids = [change(files, deepcopy(op)) for op in changes]
+            ids = [change(files, deepcopy(op), self.root) for op in changes]
             self.validate(files)
             for op in changes:
                 if op["op"] == "import":
                     self.preview(op["id"], files)
+            if files == self.files:
+                return dict(applied=True, ids=ids, dirty=self.dirty())
             self.commit(files, self.undo)
         except (KeyError, AttributeError, IndexError, TypeError) as exc:
             raise ValueError(f"Invalid editor operation: {exc}") from exc
@@ -387,7 +554,8 @@ class Editor:
                 return dict(saved=False, conflicts=self.compare())
             if name not in self.files:
                 check(name in self.created and (name == "assets.json" or
-                      re.fullmatch(r"scenes/(?:[^/]+/)*[A-Za-z_][A-Za-z0-9_-]*\.scene\.json", name))
+                      re.fullmatch(r"(?:scenes/(?:[^/]+/)*[A-Za-z_][A-Za-z0-9_-]*\.scene|"
+                                   r"prefabs/[A-Za-z_][A-Za-z0-9_-]*\.prefab)\.json", name))
                       and path.resolve().is_relative_to(self.root), name, "cannot undo creation")
                 path.unlink()
                 del self.base[name]
