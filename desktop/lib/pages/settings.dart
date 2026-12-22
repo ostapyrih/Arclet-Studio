@@ -8,7 +8,7 @@ import '../updates.dart';
 const shortcuts = {
   'Ctrl+N': 'newGame',
   'Ctrl+O': 'openProject',
-  'Ctrl+1…3': 'switchPage',
+  'Ctrl+1…4': 'switchPage',
   'F5 / Ctrl+R': 'run',
   'Shift+F5': 'stop',
   'Ctrl+M': 'showManager',

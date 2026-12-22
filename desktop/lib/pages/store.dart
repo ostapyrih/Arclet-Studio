@@ -1,0 +1,611 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+
+import '../core.dart';
+import '../strings.dart';
+import '../studio.dart';
+import '../theme.dart';
+import 'account.dart';
+
+/// Everything between a game on this computer and a game in the Store: its
+/// project on the server, the Store page, builds for each console and reviews.
+class StorePage extends StatefulWidget {
+  final Studio studio;
+  const StorePage(this.studio, {super.key});
+  @override
+  State<StorePage> createState() => _StorePageState();
+}
+
+class _StorePageState extends State<StorePage> {
+  Studio get studio => widget.studio;
+  Json? get release => studio.release;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    studio.readListing();
+    studio.refreshAccount();
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+      final List targets = release?['targets'] ?? const [];
+      if (studio.sending == null &&
+          targets.any(
+            (t) => const {'queued', 'building'}.contains(t['status']),
+          )) {
+        studio.refreshAccount();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Widget _section(String title, List<Widget> children) => Padding(
+    padding: const EdgeInsets.only(bottom: 30),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(context.t(title), style: context.heading),
+        const SizedBox(height: 10),
+        ...children,
+      ],
+    ),
+  );
+
+  /// A step on the server. Its answer comes with the next `release` event.
+  Widget _action(
+    String label,
+    String action, {
+    bool on = true,
+    bool main = true,
+  }) {
+    final now = studio.sending == action;
+    final VoidCallback? run = on && studio.sending == null
+        ? () => studio.ask(action)
+        : null;
+    final child = Text(now ? context.t('sending') : label);
+    return main
+        ? FilledButton(onPressed: run, child: child)
+        : OutlinedButton(onPressed: run, child: child);
+  }
+
+  // The project on the server
+
+  List<Widget> _project() {
+    if (studio.account['signedIn'] != true) return [SignIn(studio)];
+    final row = release;
+    if (row == null) return [const LinearProgressIndicator()];
+    final Json? project = row['project'];
+    final String? published = project?['published'];
+    return [
+      if (project != null) ...[
+        Text(
+          published == null
+              ? context.t('cloudOut')
+              : context.t('cloudIn', [published]),
+        ),
+        if (project['owned'] != true)
+          Text(context.t('cloudTester'), style: context.small),
+      ] else if (row.containsKey('project')) ...[
+        Text(context.t('cloudNone', [row['game']])),
+        const SizedBox(height: 12),
+        _action(context.t('cloudCreate'), 'create'),
+      ],
+      if (row['reason'] case final String text)
+        if (text.startsWith('conflict on ')) ...[
+          const SizedBox(height: 10),
+          Text(context.t('syncConflict')),
+          SelectableText(text, style: context.small),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            children: [
+              for (final side in ['local', 'remote'])
+                OutlinedButton(
+                  onPressed: studio.sending == null
+                      ? () => studio.ask('sync', {'prefer': side})
+                      : null,
+                  child: Text(
+                    context.t(side == 'local' ? 'syncLocal' : 'syncRemote'),
+                  ),
+                ),
+            ],
+          ),
+        ] else
+          Problem(text),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          OutlinedButton(
+            onPressed: studio.sending == null ? studio.refreshAccount : null,
+            child: Text(context.t('refresh')),
+          ),
+          if (project != null)
+            OutlinedButton(
+              onPressed: () => browse(row['page']),
+              child: Text(context.t('openConsole')),
+            ),
+          TextButton(
+            onPressed: studio.sending == null ? studio.signOut : null,
+            child: Text(context.t('signOut')),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  // The Store page
+
+  Future<void> _choose(String slot) async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'PNG, JPEG', extensions: ['png', 'jpg', 'jpeg']),
+      ],
+    );
+    if (file != null) await studio.addPicture(slot, file.path);
+  }
+
+  Widget _picture(String path, double width, VoidCallback remove) {
+    final c = context.c, file = File('${studio.path}/$path');
+    return Stack(
+      children: [
+        Container(
+          width: width,
+          height: 96,
+          decoration: BoxDecoration(
+            color: c.raised,
+            border: Border.all(color: c.line),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          clipBehavior: Clip.antiAlias,
+          // From memory: a replaced picture keeps its name.
+          child: file.existsSync()
+              ? Image.memory(
+                  file.readAsBytesSync(),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) =>
+                      Icon(Icons.broken_image_outlined, color: c.rose),
+                )
+              : Icon(Icons.broken_image_outlined, color: c.rose),
+        ),
+        Positioned(
+          right: 2,
+          top: 2,
+          child: IconButton(
+            tooltip: context.t('removePicture'),
+            visualDensity: VisualDensity.compact,
+            onPressed: remove,
+            icon: const Icon(Icons.close, size: 16),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pictures(Json page) {
+    final List shots = page['screenshots'];
+    Widget group(String title, List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.t(title), style: context.small),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: children,
+          ),
+        ],
+      ),
+    );
+    Widget choose(String slot) => OutlinedButton(
+      onPressed: () => _choose(slot),
+      child: Text(context.t('addPicture')),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (slot, width) in [('icon', 96.0), ('cover', 192.0)])
+          group(slot, [
+            if (page[slot] case final String path)
+              _picture(path, width, () => studio.writeListing({slot: null})),
+            choose(slot),
+          ]),
+        group('screenshots', [
+          for (final String path in shots)
+            _picture(
+              path,
+              128,
+              () => studio.writeListing({
+                'screenshots': [...shots.where((p) => p != path)],
+              }),
+            ),
+          if (shots.length < 6) ...[
+            choose('screenshot'),
+            Tooltip(
+              message: context.t('takeShotHint'),
+              child: OutlinedButton(
+                onPressed: studio.live ? studio.capture : null,
+                child: Text(context.t('takeShot')),
+              ),
+            ),
+          ],
+        ]),
+      ],
+    );
+  }
+
+  List<Widget> _page(Json page) {
+    Field field(
+      String label,
+      String text,
+      Json Function(String) value, {
+      int lines = 1,
+    }) => Field(
+      key: ValueKey(label),
+      label: context.t(label),
+      text: text,
+      lines: lines,
+      save: (text) => studio.writeListing(value(text)),
+    );
+    Widget pair(Widget a, Widget b) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: a),
+          const SizedBox(width: 14),
+          Expanded(child: b),
+        ],
+      ),
+    );
+    final Json name = page['name'], about = page['description'];
+    final List missing = page['missing'];
+    return [
+      Text(context.t('storeKept'), style: context.small),
+      const SizedBox(height: 16),
+      pair(
+        field(
+          'nameEn',
+          name['en'],
+          (v) => {
+            'name': {'en': v},
+          },
+        ),
+        field(
+          'nameUk',
+          name['uk'],
+          (v) => {
+            'name': {'uk': v},
+          },
+        ),
+      ),
+      pair(
+        field(
+          'aboutEn',
+          about['en'],
+          (v) => {
+            'description': {'en': v},
+          },
+          lines: 4,
+        ),
+        field(
+          'aboutUk',
+          about['uk'],
+          (v) => {
+            'description': {'uk': v},
+          },
+          lines: 4,
+        ),
+      ),
+      pair(
+        field('author', page['author'], (v) => {'author': v}),
+        InputDecorator(
+          decoration: InputDecoration(labelText: context.t('genre')),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isDense: true,
+              isExpanded: true,
+              value: page['genre'],
+              hint: Text(context.t('genreNone')),
+              items: [
+                for (final String genre in page['genres'])
+                  DropdownMenuItem(
+                    value: genre,
+                    child: Text(context.t('g_$genre')),
+                  ),
+              ],
+              onChanged: (value) => studio.writeListing({'genre': value}),
+            ),
+          ),
+        ),
+      ),
+      _pictures(page),
+      const SizedBox(height: 18),
+      if (missing.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            context.t('missing', [
+              missing.map((m) => context.t('m_$m')).join(', '),
+            ]),
+            style: context.small,
+          ),
+        ),
+      if (_mine) _action(context.t('storeSync'), 'sync', main: missing.isEmpty),
+    ];
+  }
+
+  bool get _mine =>
+      studio.account['signedIn'] == true &&
+      release?['project']?['owned'] == true;
+
+  // Builds and reviews
+
+  static String next(String version) {
+    final parts = version.split('.').map(int.tryParse).toList();
+    if (parts.length != 3 || parts.contains(null)) return version;
+    return '${parts[0]}.${parts[1]}.${parts[2]! + 1}';
+  }
+
+  Widget _target(Json row) {
+    final c = context.c;
+    final String status = row['status'];
+    final String? error = row['error'];
+    return ListTile(
+      leading: Icon(
+        const {
+              'built': Icons.check_circle_outline,
+              'failed': Icons.error_outline,
+            }[status] ??
+            Icons.hourglass_top_rounded,
+        size: 20,
+        color: status == 'built'
+            ? c.mint
+            : status == 'failed'
+            ? c.rose
+            : c.muted,
+      ),
+      title: Text(row['target']),
+      subtitle: error == null
+          ? null
+          : SelectableText(error, maxLines: 12, style: context.mono),
+      trailing: Text(
+        context.t(status == 'failed' ? 'buildFailed' : status, [
+          row['bytes'] ?? 0,
+        ]),
+      ),
+    );
+  }
+
+  Widget _list(List<Widget> rows) => Card(
+    child: Column(
+      children: [
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) const Divider(),
+          row,
+        ],
+      ],
+    ),
+  );
+
+  List<Widget> _version(Json page) {
+    final String version = page['version'];
+    final here = release?['version'] == version ? release : null;
+    final List targets = here?['targets'] ?? const [];
+    final changed = here?['changed'] == true;
+    return [
+      Row(
+        children: [
+          SizedBox(
+            width: 160,
+            child: Field(
+              key: const ValueKey('version'),
+              label: context.t('version'),
+              text: version,
+              save: _setVersion,
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton(
+            onPressed: studio.sending == null
+                ? () => _setVersion(next(version))
+                : null,
+            child: Text(context.t('raise', [next(version)])),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      if (targets.isEmpty)
+        Text(context.t('buildsNone', [version]), style: context.small)
+      else ...[
+        _list([for (final row in targets) _target(row)]),
+        if (changed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(context.t('buildsChanged'), style: context.small),
+          ),
+      ],
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _action(
+            context.t('upload', [version]),
+            'upload',
+            on: here != null && targets.isEmpty,
+            main: targets.isEmpty,
+          ),
+          if (targets.any((t) => t['status'] == 'failed'))
+            _action(context.t('rebuild'), 'rebuild', main: false),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Text(context.t('uploadHint'), style: context.small),
+    ];
+  }
+
+  Future<bool> _setVersion(String version) async {
+    final done = await studio.writeListing({'version': version});
+    if (done) await studio.refreshAccount();
+    return done;
+  }
+
+  List<Widget> _review(Json page) {
+    final String version = page['version'];
+    final List reviews = release?['project']?['reviews'] ?? const [];
+    final List targets = release?['targets'] ?? const [];
+    final ready =
+        release?['version'] == version &&
+        targets.isNotEmpty &&
+        targets.every((t) => t['status'] == 'built') &&
+        !reviews.any(
+          (r) =>
+              r['version'] == version &&
+              const {'review', 'approved', 'published'}.contains(r['status']),
+        );
+    return [
+      if (reviews.isNotEmpty) ...[
+        _list([
+          for (final Json row in reviews)
+            ListTile(
+              title: Text(
+                row['kind'] == 'listing'
+                    ? context.t('k_listing')
+                    : context.t('k_build', [row['version'] ?? '']),
+              ),
+              subtitle: row['comment'] == null
+                  ? null
+                  : SelectableText(row['comment']),
+              trailing: Tag(
+                context.t('r_${row['status']}'),
+                row['status'] == 'changes' ? context.c.rose : context.c.mint,
+              ),
+            ),
+        ]),
+        const SizedBox(height: 12),
+      ],
+      FilledButton(
+        onPressed: ready && studio.sending == null
+            ? () async {
+                if (await confirm(
+                  context,
+                  title: studio.t('submitTitle', [version]),
+                  text: studio.t('submitText'),
+                  action: studio.t('submit'),
+                  cancel: studio.t('cancel'),
+                )) {
+                  await studio.ask('submit');
+                }
+              }
+            : null,
+        child: Text(
+          context.t(studio.sending == 'submit' ? 'sending' : 'submit'),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(context.t('reviewNote'), style: context.small),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = studio.listing;
+    return PageFrame(
+      title: context.t('store'),
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _section('project', _project()),
+                  if (page != null) ...[
+                    _section('storePage', _page(page)),
+                    if (_mine) ...[
+                      _section('version', _version(page)),
+                      _section('review', _review(page)),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A text saved when it is left or confirmed.
+class Field extends StatefulWidget {
+  final String label, text;
+  final int lines;
+  final Future<bool> Function(String text) save;
+  const Field({
+    super.key,
+    required this.label,
+    required this.text,
+    required this.save,
+    this.lines = 1,
+  });
+  @override
+  State<Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<Field> {
+  late final text = TextEditingController(text: widget.text);
+  late final focus = FocusNode()..addListener(_left);
+
+  void _left() {
+    if (!focus.hasFocus) _save();
+  }
+
+  Future<void> _save() async {
+    if (text.text.trim() == widget.text) return;
+    if (!await widget.save(text.text.trim()) && mounted) {
+      text.text = widget.text;
+    }
+  }
+
+  @override
+  void didUpdateWidget(Field old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text && !focus.hasFocus) text.text = widget.text;
+  }
+
+  @override
+  void dispose() {
+    // Leaving the page is leaving the field.
+    if (focus.hasFocus) _save();
+    focus.dispose();
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: text,
+    focusNode: focus,
+    minLines: widget.lines,
+    maxLines: widget.lines,
+    onSubmitted: widget.lines == 1 ? (_) => _save() : null,
+    decoration: InputDecoration(labelText: widget.label),
+  );
+}

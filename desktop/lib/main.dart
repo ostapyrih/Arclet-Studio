@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'benchmark.dart';
 import 'agent.dart';
+import 'pages/account.dart';
 import 'pages/files.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
@@ -14,6 +15,7 @@ import 'pages/scene.dart';
 import 'pages/sdk.dart';
 import 'pages/services.dart';
 import 'pages/settings.dart';
+import 'pages/store.dart';
 import 'panels.dart';
 import 'play.dart';
 import 'prefs.dart';
@@ -83,6 +85,7 @@ Future<void> launch(Studio studio) async {
     return;
   }
   if (studio.folder case final String folder) await studio.open(folder);
+  await studio.refreshAccount();
 }
 
 class StudioApp extends StatelessWidget {
@@ -108,6 +111,7 @@ class StudioApp extends StatelessWidget {
 const managerPages = {
   'projects': Icons.folder_copy_outlined,
   'sdk': Icons.inventory_2_outlined,
+  'account': Icons.account_circle_outlined,
   'settings': Icons.settings_outlined,
 };
 const editorPages = {
@@ -115,6 +119,7 @@ const editorPages = {
   'files': Icons.folder_outlined,
   'game': Icons.videogame_asset_outlined,
   'services': Icons.cloud_queue_rounded,
+  'store': Icons.storefront_outlined,
   'project': Icons.tune_rounded,
 };
 
@@ -197,6 +202,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       prefs.reload();
       studio.refreshFiles();
+      studio.noticeAccount();
     } else {
       studio.send(0);
     }
@@ -362,7 +368,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return Container(
       height: 60,
       color: c.panel,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      padding: EdgeInsets.symmetric(horizontal: width > 900 ? 18 : 12),
       child: Row(
         children: [
           const Logo(),
@@ -381,6 +387,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: c.muted, fontSize: 14),
             ),
+          ),
+          AccountChip(
+            studio,
+            wide: width > 900,
+            open: () => go(studio.manager ? 'account' : 'store'),
           ),
           if (!studio.manager) ...[
             AgentChip(studio, wide: width > 900, setup: () => go('project')),
@@ -547,6 +558,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         'files' => FilesPage(studio, editScene: () => go('scene')),
         'services' => ServicesPage(studio),
         'project' => ProjectPage(studio),
+        'store' => StorePage(studio),
+        'account' => AccountPage(studio),
         'sdk' => SdkPage(studio),
         'settings' => SettingsPage(studio),
         _ => ProjectsPage(studio),

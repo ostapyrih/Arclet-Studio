@@ -235,15 +235,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('project page shows sign-in and every build', (tester) async {
-    tester.view.physicalSize = const Size(1000, 900);
+  testWidgets('store page goes from sign-in to a review', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake(folder: '/game')
-      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.1'};
-    studio.prefs.page = 'project';
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.4'};
+    studio.listing = {
+      'game': 'game',
+      'version': '1.2.0',
+      'author': '',
+      'genres': ['puzzle', 'other'],
+      'genre': null,
+      'name': {'en': 'Garden', 'uk': 'Сад'},
+      'description': {'en': '', 'uk': ''},
+      'icon': null,
+      'cover': null,
+      'screenshots': <String>[],
+      'missing': ['genre', 'icon'],
+    };
+    studio.prefs.page = 'store';
     await tester.pumpWidget(StudioApp(studio));
-    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
+    expect(find.text('Sign in to Arclet ID'), findsNWidgets(2));
+    expect(find.text('Garden'), findsOneWidget);
+    expect(find.text('Before a review: a category, an icon'), findsOneWidget);
+    expect(find.text('Upload version 1.2.0'), findsNothing);
     studio.event({
       'event': 'account',
       'signedIn': false,
@@ -256,26 +272,134 @@ void main() {
     studio.event({'event': 'account', 'signedIn': false, 'reason': 'expired'});
     await tester.pump();
     expect(find.text('expired'), findsOneWidget);
+
     studio.account = {'signedIn': true};
     studio.event({'event': 'release', 'path': '/other', 'targets': []});
     expect(studio.release, isNull);
-    studio.event({
+    Map<String, dynamic> state(Map<String, dynamic> more) => {
       'event': 'release',
       'path': '/game',
+      'game': 'game',
       'version': '1.2.0',
-      'changed': true,
-      'targets': [
-        {'target': 'esp32', 'status': 'built', 'bytes': 16136},
-        {'target': 'esp32s3', 'status': 'failed', 'error': 'main.cpp:3: no'},
-      ],
-    });
+      'page': 'https://example.test/',
+      'nick': 'Dev',
+      'targets': <dynamic>[],
+      ...more,
+    };
+    studio.event(state({'project': null}));
+    await tester.pump();
+    expect(find.text('Dev'), findsOneWidget);
+    expect(find.text('Create the project'), findsOneWidget);
+    final project = {
+      'title': 'Garden',
+      'owned': true,
+      'published': null,
+      'reviews': <dynamic>[],
+    };
+    studio.sending = 'create';
+    studio.event(state({'project': project, 'action': 'create', 'done': true}));
+    await tester.pump();
+    expect(studio.sending, isNull);
+    expect(studio.lines.last.text, contains('Project created'));
+    expect(find.text('Upload version 1.2.0'), findsOneWidget);
+    bool enabled(String label) => tester
+        .widget<FilledButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(FilledButton),
+          ),
+        )
+        .enabled;
+    expect(enabled('Upload version 1.2.0'), isTrue);
+    expect(enabled('Send to review'), isFalse);
+
+    studio.event(
+      state({
+        'project': project,
+        'changed': true,
+        'targets': [
+          {'target': 'esp32', 'status': 'built', 'bytes': 16136},
+          {'target': 'esp32s3', 'status': 'failed', 'error': 'main.cpp:3: no'},
+        ],
+      }),
+    );
     await tester.pump();
     expect(find.text('Built, 16136 bytes'), findsOneWidget);
     expect(find.text('main.cpp:3: no'), findsOneWidget);
     expect(find.textContaining('Raise the version'), findsOneWidget);
+    expect(find.text('Raise to 1.2.1'), findsOneWidget);
+    expect(find.text('Build the failed ones again'), findsOneWidget);
+    expect(enabled('Send to review'), isFalse);
+
+    studio.event(
+      state({
+        'project': project,
+        'targets': [
+          {'target': 'esp32', 'status': 'built', 'bytes': 16136},
+        ],
+      }),
+    );
+    await tester.pump();
+    expect(enabled('Send to review'), isTrue);
+    studio.event(
+      state({
+        'project': project,
+        'action': 'sync',
+        'reason': 'conflict on listing.name.en; compare drafts',
+      }),
+    );
+    await tester.pump();
+    expect(find.text('Keep this one'), findsOneWidget);
+    studio.event(
+      state({
+        'project': {
+          ...project,
+          'reviews': [
+            {
+              'kind': 'build',
+              'status': 'changes',
+              'version': '1.2.0',
+              'comment': 'Add a cover',
+            },
+          ],
+        },
+      }),
+    );
+    await tester.pump();
+    expect(find.text('Add a cover'), findsOneWidget);
+    expect(find.text('Changes requested'), findsOneWidget);
     studio.event({'event': 'release', 'path': '/game', 'signedOut': true});
     await tester.pump();
-    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
+    expect(find.text('Sign in to Arclet ID'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manager shows the account and its projects', (tester) async {
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake()..account = {'signedIn': true};
+    studio.prefs.page = 'account';
+    await tester.pumpWidget(StudioApp(studio));
+    studio.event({
+      'event': 'projects',
+      'page': 'https://example.test/developer/',
+      'nick': 'Dev',
+      'projects': [
+        {
+          'game': 'garden',
+          'title': 'Garden',
+          'owned': true,
+          'review_status': 'review',
+        },
+        {'game': 'other', 'title': 'Other', 'owned': false},
+      ],
+    });
+    await tester.pump();
+    expect(find.text('Dev'), findsNWidgets(2));
+    expect(find.text('In review'), findsOneWidget);
+    expect(find.text('Tester'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

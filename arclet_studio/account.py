@@ -1,21 +1,23 @@
-"""Arclet ID sign-in and the server builds of the open project, through Arclet CLI.
+"""Arclet ID, the open game on the server and its builds, through Arclet CLI.
 
 The network answers in its own time, so each request runs in a thread and reports
-with an `account` or `release` event. The credential stays in the system's store and
+with an `account`, `projects` or `release` event. The credential stays in the system's store and
 never enters the protocol.
 """
+import contextlib
 import json
+import sys
 import threading
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import arclet_sdk as sdk
 
 
 def cli():
     try:
-        from arclet_cli import developer_cli
+        from arclet_cli import developer_cli, projects  # noqa: F401 - both or none
     except ImportError as exc:
-        raise ValueError("Install Arclet CLI to use Arclet ID") from exc
+        raise ValueError("Install the current Arclet CLI to use Arclet ID") from exc
     return developer_cli
 
 
@@ -24,6 +26,8 @@ def reason(exc):
         with exc:
             text = exc.read(256).decode("utf-8", "replace").strip()
         return f"HTTP {exc.code}: {text}" if text else f"HTTP {exc.code}"
+    if isinstance(exc, (URLError, TimeoutError)):
+        return "Arclet Network does not answer. Check the connection and try again"
     return str(exc) or type(exc).__name__
 
 
@@ -87,45 +91,134 @@ class Account:
         except (OSError, ValueError) as exc:
             self.notify(dict(event="account", signedIn=True, waiting=False, reason=reason(exc)))
 
+    def projects(self):
+        """The nick and the projects of the account, with a `projects` event."""
+        self.background(self._projects, *self.store())
+        return {}
+
+    def _projects(self, module, base, store):
+        from arclet_cli import projects
+        result = dict(event="projects", page=f"{base}/developer/")
+        try:
+            data = projects.fetch(base, self.token(store))
+            result.update(nick=data["nick"], projects=[
+                {k: row[k] for k in ("game", "title", "owned", "review_kind", "review_status") if row.get(k) is not None}
+                for row in data["projects"]])
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            result.update(reason=reason(exc), signedOut=isinstance(exc, HTTPError) and exc.code == 401)
+        self.notify(result)
+
+    @staticmethod
+    def token(store):
+        token = store.read()
+        if not token:
+            raise ValueError("Sign in to Arclet ID")
+        return token
+
     def release(self, root):
-        """The state of this version's targets. One request at a time."""
+        """The project on the server and the targets of this version. One request at a time."""
+        return self.request(root)
+
+    def request(self, root, work=None, **options):
+        """Do `work` on the server first, then report what the server holds."""
         meta = sdk.metadata(root)
         game, version = sdk.game_id(meta.get("id")), str(meta.get("version"))
         module, base, store = self.store()
-        if self.reading.acquire(blocking=False):
-            try:
-                self.background(self._release, root, game, version, module, base, store)
-            except RuntimeError:
-                self.reading.release()
-                raise
+        if not self.reading.acquire(blocking=False):
+            if work is None:
+                return {}
+            raise ValueError("Arclet Network is still answering. Try again in a moment")
+        try:
+            self.background(self._release, root, game, version, module, base, store, work, options)
+        except RuntimeError:
+            self.reading.release()
+            raise
         return {}
 
-    def _release(self, root, game, version, module, base, store):
+    def _release(self, root, game, version, module, base, store, work, options):
         result = dict(event="release", path=str(root), game=game, version=version,
                       page=f"{base}/developer/games/{game}/?view=builds")
+        if work:
+            result["action"] = work
         try:
-            token = store.read()
-            if not token:
-                raise ValueError("Sign in to Arclet ID")
-            try:
-                with module.get(base, f"/api/v1/developer/releases/{game}/{version}",
-                                Authorization="Bearer " + token) as response:
-                    data = json.loads(response.read(1 << 20))
-                result["targets"] = [{k: t[k] for k in ("target", "status", "bytes", "sha512", "error") if k in t}
-                                     for t in data["targets"]]
-                result["changed"] = self.digest(root) != data["source_digest"]
-            except HTTPError as exc:
-                if exc.code == 401:
-                    result["signedOut"] = True
-                if exc.code != 404:
-                    raise
-                exc.close()
-                result["targets"] = []  # this version was never uploaded
+            token = self.token(store)
+            if work:
+                try:
+                    getattr(self, "_" + work)(root, game, version, module, base, token, **options)
+                    result["done"] = True
+                except (OSError, KeyError, TypeError, ValueError) as exc:
+                    result["reason"] = reason(exc)
+            self.look(result, module, base, token)
+            if result.get("targets"):
+                result["changed"] = self.digest(root) != result["source"]
         except (OSError, KeyError, TypeError, ValueError) as exc:
-            result["reason"] = reason(exc)
+            result.setdefault("reason", reason(exc))
+            if isinstance(exc, HTTPError) and exc.code == 401:
+                result["signedOut"] = True
         finally:
             self.reading.release()
         self.notify(result)
+
+    @staticmethod
+    def look(result, module, base, token):
+        """What the server holds; without `project` this account has none for the game."""
+        from arclet_cli import projects
+        game, version = result["game"], result["version"]
+        try:
+            data = projects.fetch(base, token, game)
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            exc.close()
+            result.update(project=None, targets=[])
+            return
+        row = data["project"]
+        versions = {upload["source_digest"]: projects.version(upload["version"]) for upload in row["uploads"]}
+        reviews = [dict(kind="listing" if s["listing_only"] else "build", status=s["status"],
+                        **({"version": versions[s["sha512"]]} if s.get("sha512") in versions else {}),
+                        **({"comment": s["comment"]} if s.get("comment") else {})) for s in row["submissions"]]
+        published = next((s.get("version") for s in reviews if s["kind"] == "build" and s["status"] == "published"), None)
+        result.update(nick=data["nick"], project=dict(
+            title=row.get("title_en") or row["title"], owned=row["owned"], published=published, reviews=reviews[:5],
+            versions=list(versions.values())), targets=[])
+        if version not in versions.values() or not row["owned"]:
+            return  # this version was never uploaded
+        with module.get(base, f"/api/v1/developer/releases/{game}/{version}", Authorization="Bearer " + token) as response:
+            release = json.loads(response.read(1 << 20))
+        result["source"] = release["source_digest"]
+        result["targets"] = [{k: t[k] for k in ("target", "status", "bytes", "sha512", "error") if k in t}
+                             for t in release["targets"]]
+
+    # What a person starts from the Store page. Approval stays with a reviewer on the website.
+
+    @staticmethod
+    def _create(root, game, version, module, base, token):
+        from arclet_cli import projects
+        projects.create(base, token, root)
+
+    @staticmethod
+    def _sync(root, game, version, module, base, token, prefer=None):
+        """Send the page in game.json to the saved listing, taking what changed on the website."""
+        from arclet_cli.service_sync import Project
+        with contextlib.redirect_stdout(sys.stderr):  # stdout carries the protocol
+            Project(root, base, token).sync(prefer)
+
+    @staticmethod
+    def _upload(root, game, version, module, base, token):
+        from arclet_cli import developer_upload
+        package = developer_upload.package(root)
+        module.post(base, f"/api/v1/developer/releases/{game}", package.blob, developer_upload.SOURCE,
+                    Authorization="Bearer " + token).close()
+
+    @staticmethod
+    def _rebuild(root, game, version, module, base, token):
+        module.post(base, f"/api/v1/developer/releases/{game}/{version}/rebuild", b"",
+                    Authorization="Bearer " + token).close()
+
+    @staticmethod
+    def _submit(root, game, version, module, base, token):
+        module.post(base, f"/api/v1/developer/releases/{game}/{version}/submit", b"",
+                    Authorization="Bearer " + token).close()
 
     @staticmethod
     def digest(root):

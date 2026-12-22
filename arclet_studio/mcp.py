@@ -11,15 +11,14 @@ import json
 from pathlib import Path
 import queue
 import socket
-import struct
 import sys
 import threading
 import time
 from uuid import uuid4
-import zlib
 
 from . import agent, platform_io
 from .core import Core
+from .picture import frame, png
 from .rpc import handle
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -29,9 +28,11 @@ INSTRUCTIONS = """Arclet is a handheld game console; this server edits and runs 
 Start with project_info. Games are C++ with the Arclet SDK: read sdk_docs before writing code ("scenes" for games
 with scenes, "2d" and "api" otherwise). A game with scenes has objects with components in scenes, and scripts for
 behaviour; scene_components lists every component. Usual loop: scene_edit, script_add and file_write, then run, press
-buttons, look at the picture, read the console; play pauses the game and shows the values of its objects. Scene edits are a draft with history until scene_save; run saves them. When the person has the game open in
+buttons, look at the picture, read the console; play pauses the game and shows the values of its objects. Scene edits
+are a draft with history until scene_save; run saves them. store_page and server_release take a finished game to the
+Store; a reviewer approves and publishes it on the website. When the person has the game open in
 Arclet Studio, you share that window's draft and they see each change and can undo it. Deleting, resetting data,
-importing files from outside the project and starting a real console wait for the person's confirmation there."""
+importing files from outside the project, every action on the server and starting a real console wait for the person's confirmation there."""
 
 
 class Failure(Exception):
@@ -188,45 +189,8 @@ def flag(about):
     return dict(type="boolean", description=about)
 
 
-def png(width, height, pixels, scale):
-    """RGB rows as PNG, enlarged so small pixels stay readable."""
-    rows = bytearray()
-    for y in range(height):
-        row = pixels[y * width * 3:(y + 1) * width * 3]
-        wide = b"".join(row[x:x + 3] * scale for x in range(0, len(row), 3)) if scale > 1 else row
-        rows += (b"\0" + wide) * scale
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    head = struct.pack(">IIBBBBB", width * scale, height * scale, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
-
-
 def image(data):
     return dict(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png")
-
-
-def rgb(pixel):
-    return bytes(((pixel >> 11) * 255 // 31, (pixel >> 5 & 63) * 255 // 63, (pixel & 31) * 255 // 31))
-
-
-def frame(path, width, height):
-    """The picture the game shows now, from the shared memory of the simulator."""
-    size = 8 + width * height * 2 + 8192
-    for _ in range(200):
-        with open(path, "rb") as file:
-            data = file.read()
-            sequence = int.from_bytes(data[:4], sys.byteorder)
-            start = 8 + (sequence & 1) * size + 8
-            file.seek(0)
-            if sequence and file.read(4) == data[:4]:
-                break
-        time.sleep(.01)
-    else:
-        raise Failure("The game has not shown a picture yet")
-    pixels = struct.unpack_from(f"={width * height}H", data, start)
-    colours = {p: rgb(p) for p in set(pixels)}
-    return b"".join(colours[p] for p in pixels)
 
 
 class Session:
@@ -838,19 +802,49 @@ def sdk_docs(s, guide=None):
     return result.get("text") or result
 
 
-@tool("account.state release.status")
-def server_builds(s):
-    """How the server builds this version of the game for each console, when the person is signed in to Arclet ID."""
+@tool("listing.read listing.write listing.image listing.capture core.state",
+      values=dict(type="object", description="Fields to change", additionalProperties=False, properties=dict(
+          name=dict(type="object", description="en up to 31 bytes, uk up to 47"),
+          description=dict(type="object", description="en and uk texts, up to 4000 bytes each"),
+          genre=text("One of `genres` in the reply"), author=text("Shown as the author"),
+          version=text("Raise it before new sources are uploaded, for example 1.0.1"),
+          icon=text("Picture in the project, shown as 16x16 on consoles"), cover=text("Picture in the project, 2:1"),
+          screenshots=dict(type="array", items=dict(type="string"), description="Pictures in the project, in order"))),
+      slot=choice("Add the picture `source` here", "icon", "cover", "screenshot"), source=text("PNG or JPEG file, up to 1 MiB"),
+      capture=flag("Add what the running simulator shows now as a screenshot"))
+def store_page(s, values=None, slot=None, source=None, capture=False):
+    """The Store page of the game, kept in game.json: read it, change fields, add pictures. `missing` tells what a review needs."""
+    if values:
+        s.call("listing.write", values=values)
+    if slot or source:
+        s.call("listing.image", slot=slot, source=source)
+    if capture:
+        s.ended()
+        s.call("listing.capture", operation=s.running["operation"], player=s.running.get("player"))
+    return s.call("listing.read")
+
+
+@tool("account.state release.status release.create release.sync release.upload release.rebuild release.submit "
+      "editor.open editor.recover editor.save", action=choice(
+      "Without it, only the state. create: a project for this game on the server. sync: send the Store page. upload: send the "
+      "sources of this version and build them for every console. rebuild: failed targets again. submit: send the built version "
+      "to review. The person confirms each of these", "create", "sync", "upload", "rebuild", "submit"))
+def server_release(s, action=None):
+    """The game on Arclet Network: its project, builds of this version for each console and reviews, when the person is signed in."""
     state = s.call("account.state")
     if not state["signedIn"]:
-        raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in on the Project page of Arclet Studio")
+        raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in on the Store page of Arclet Studio")
+    if action in ("upload", "sync"):
+        s.save()
     with s.link.news:
         for event in [e for e in s.link.events if e["event"] == "release"]:
             s.link.events.remove(event)
-    s.call("release.status")
-    event = s.link.wait(lambda e: e["event"] == "release", 40)
+    s.call("release." + (action or "status"))
+    event = s.link.wait(lambda e: e["event"] == "release" and e.get("action") == action, 150)
     if event is None:
         raise Failure("The server did not answer in time")
+    if event.get("reason"):
+        raise Failure(event["reason"])
     return {k: v for k, v in event.items() if k != "event"}
 
 

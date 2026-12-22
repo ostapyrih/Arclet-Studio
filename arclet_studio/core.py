@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import assets, components, files, hints, play, projects, platform_io, scenes
+from . import assets, components, files, hints, listing, picture, play, projects, platform_io, scenes
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
@@ -474,6 +474,29 @@ class Core:
             raise ValueError("Specify the Development server explicitly")
         return self.start("project.sync", prefer=prefer, network=network)
 
+    def sync_listing(self, prefer=None):
+        if prefer not in (None, "local", "remote"):
+            raise ValueError("Expected local or remote")
+        self.settled()  # the website's changes come back into game.json
+        return self.account.request(self.project(), "sync", prefer=prefer)
+
+    def write_listing(self, values):
+        self.settled()
+        return listing.write(self.project(), values)
+
+    def listing_image(self, slot, source):
+        self.settled()
+        return listing.image(self.project(), slot, source)
+
+    def capture(self, operation, player=None):
+        """What the running game shows now, as a screenshot of the Store page."""
+        job = self.active(operation)
+        if job.dimensions is None:
+            raise ValueError("Only the simulator gives a picture")
+        width, height = job.dimensions["width"], job.dimensions["height"]
+        pixels = picture.frame(job.screens.get(player, job.media), width, height)
+        return listing.add(self.project(), "screenshot", picture.png(width, height, pixels, 5 if width < 200 else 2))
+
     def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None, players=None, language="en"):
         development = self.environment == "Development"
         if players is not None:
@@ -682,7 +705,15 @@ class Core:
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
             "account.state": self.account.state, "account.login": self.account.login,
             "account.cancel": self.account.cancel, "account.logout": self.account.logout,
+            "account.projects": self.account.projects,
             "release.status": lambda: self.account.release(self.project()),
+            "release.create": lambda: self.account.request(self.project(), "create"),
+            "release.sync": self.sync_listing,
+            "release.upload": lambda: self.account.request(self.project(), "upload"),
+            "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
+            "release.submit": lambda: self.account.request(self.project(), "submit"),
+            "listing.read": lambda: listing.read(self.project()), "listing.write": self.write_listing,
+            "listing.image": self.listing_image, "listing.capture": self.capture,
             "project.bundle": lambda: projects.bundle(self.project()),
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
             "project.create": self.create, "project.add": self.add_file,

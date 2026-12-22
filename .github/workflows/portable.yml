@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 4c2351fa603e6139791fb19a62e731c58b8817ad
+          ref: b8dba53e5088f75c444b26caf104e6c3a6ecb443
           path: cli-source
       - uses: actions/setup-python@v5
         with:

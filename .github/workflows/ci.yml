@@ -18,6 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@06f0ec2a01e05a8e74f0c92fcd7911ac377ed64b
+      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@b8dba53e5088f75c444b26caf104e6c3a6ecb443
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
       - run: python tests/compatibility_smoke.py
@@ -80,6 +81,7 @@ jobs:
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
       - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@06f0ec2a01e05a8e74f0c92fcd7911ac377ed64b
+      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@b8dba53e5088f75c444b26caf104e6c3a6ecb443
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4
@@ -92,15 +94,6 @@ jobs:
         env:
           ARCLET_TEST_SDK: ${{ github.workspace }}/sdk-source
         run: python -m unittest tests.test_assets -v
-      - uses: actions/checkout@v4
-        if: runner.os == 'Linux'
-        with:
-          repository: ostapyrih/Arclet-CLI
-          ref: 4c2351fa603e6139791fb19a62e731c58b8817ad
-          path: cli-source
-          persist-credentials: false
-      - run: python -m pip install --no-deps ./cli-source
-        if: runner.os == 'Linux'
       - name: Build a native package and run SDK host demos
         env:
           ARCLET_INSPECTOR_SMOKE: ${{ runner.os == 'Linux' && '1' || '0' }}

@@ -9,6 +9,8 @@
               "agent.listen", "agent.answer", "agent.connect",
               "player.add", "player.select", "inspector.subscribe",
               "account.state", "account.login", "account.cancel", "account.logout", "release.status",
+              "account.projects", "release.create", "release.sync", "release.upload", "release.rebuild", "release.submit",
+              "listing.read", "listing.write", "listing.image", "listing.capture",
               "editor.run", "file.write", "play.change", "play.changes", "play.control", "play.keep",
               "play.state", "scene.components", "script.hints"]
 }

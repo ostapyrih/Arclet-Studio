@@ -1,12 +1,7 @@
 """Account and server builds against a fake CLI: events, not blocking calls."""
-import io
-import json
-from pathlib import Path
 import queue
-import tempfile
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 from arclet_studio import account
 from arclet_studio.core import Core
@@ -35,11 +30,6 @@ class CLI:
     def logout(self, base, store):
         self.token = None
 
-    def get(self, base, path, **headers):
-        self.asked = path, headers
-        if isinstance(self.answer, int):
-            raise HTTPError(base, self.answer, "", {}, io.BytesIO(b"no"))
-        return io.BytesIO(json.dumps(self.answer).encode())
 
 
 class AccountTest(unittest.TestCase):
@@ -47,14 +37,9 @@ class AccountTest(unittest.TestCase):
         self.cli, self.events = CLI(), queue.Queue()
         self.core = Core(self.events.put)
         self.addCleanup(self.core.close)
-        for target, value in ((account, "cli"), (account.Account, "digest")):
-            mock = patch.object(target, value, return_value=self.cli if value == "cli" else "d1")
-            mock.start()
-            self.addCleanup(mock.stop)
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        (self.root / "game.json").write_text('{"id":"demo","version":"1.2.3","sdk":"0.2.1"}')
+        mock = patch.object(account, "cli", return_value=self.cli)
+        mock.start()
+        self.addCleanup(mock.stop)
 
     def call(self, name):
         return self.core.methods()[name]()
@@ -82,27 +67,11 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(self.event(), dict(event="account", waiting=False, signedIn=False))
         self.assertTrue(self.events.empty())
 
-    def test_release(self):
-        self.core.root = self.root
-        self.cli.token = "t" * 64
-        self.cli.answer = dict(source_digest="d2", targets=[
-            dict(target="esp32", status="built", attempt=1, bytes=9, sha512="ab", compiler="gcc"),
-            dict(target="esp32s3", status="failed", attempt=1, error="no")])
-        self.call("release.status")
-        got = self.event()
-        self.assertEqual(got["targets"], [dict(target="esp32", status="built", bytes=9, sha512="ab"),
-                                          dict(target="esp32s3", status="failed", error="no")])
-        self.assertTrue(got["changed"])
-        self.assertEqual((got["game"], got["version"]), ("demo", "1.2.3"))
-        self.assertEqual(self.cli.asked, ("/api/v1/developer/releases/demo/1.2.3",
-                                          {"Authorization": "Bearer " + "t" * 64}))
-        self.assertNotIn("t" * 64, json.dumps(got))
-        for code, targets, out in ((404, [], None), (401, None, True), (503, None, None)):
-            self.cli.answer = code
-            self.call("release.status")
-            got = self.event()
-            self.assertEqual((got.get("targets"), got.get("signedOut")), (targets, out))
-            self.assertEqual("reason" in got, code != 404)
+    def test_projects_belong_to_the_window(self):
+        from arclet_studio import agent
+        self.assertIn("account.projects", agent.PRIVATE)
+        for name in ("create", "sync", "upload", "rebuild", "submit"):
+            self.assertIs(agent.POLICY["release." + name], agent.ALWAYS)
 
     def test_without_cli_or_store(self):
         with patch.object(account, "cli", side_effect=ValueError("Install Arclet CLI")):

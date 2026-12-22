@@ -54,7 +54,11 @@ interleave with replies. Correlate by operation number, independent of request I
 | `project.bundle` | Write the project's sources as one `.arcb` with the SDK and return `package`, `source_digest`, `id`, `version`, `sdk`, `files` and `bytes`. The same bytes as `arclet bundle`. A console cannot install it. |
 | `account.state` | `signedIn`, `waiting` for a sign-in in progress, and `unavailable` with the reason when this system cannot keep a sign-in. |
 | `account.login`, `account.cancel`, `account.logout` | Return at once and report with `account` events: first `url` and `code` to show, then `signedIn` with the `account` nick, or `reason`. The credential is the one of `arclet login`. It stays in the system's store and is never sent over the protocol. |
-| `release.status` | Return at once, then report with one `release` event: `game`, `version`, `page` and `targets` with `target`, `status` (`queued`, `building`, `built`, `failed`), `bytes`, `sha512` and `error`. No targets means this version was not uploaded. `changed` is true when the project's sources differ from the uploaded ones. |
+| `account.projects` | Return at once, then report with one `projects` event: the `nick` and the `projects` of the account with `game`, `title`, `owned` and `review_status`, or `reason`. |
+| `release.status` | Return at once, then report with one `release` event: `game`, `version`, `page`, `nick`, `project` and `targets`. `project` is null when the account has none for this game, otherwise `title`, `owned`, `published` and the last `reviews` with `kind` (`build`, `listing`), `status` (`review`, `changes`, `approved`, `published`), `version` and `comment`. Each target has `target`, `status` (`queued`, `building`, `built`, `failed`), `bytes`, `sha512` and `error`; none means this version was not uploaded. `changed` is true when the project's sources differ from the uploaded ones. |
+| `release.create`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, send the Store page (`prefer` of `local` or `remote` resolves a conflict), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
+| `listing.read`, `listing.write` | The Store page in game.json: `name`, `description`, `genre`, `author`, `version`, `icon`, `cover`, `screenshots`, the known `genres` and what is `missing` for a review. Writing takes `values` with only the fields to change; an empty one removes the field. Pictures are paths in the project. |
+| `listing.image`, `listing.capture` | Copy a PNG or JPEG `source` into `store` for a `slot` of `icon`, `cover` or `screenshot`, or add what the running simulator `operation` shows now as a screenshot. Both return the page. |
 | `profiles.list`, `devices.list` | QEMU board profiles and detected serial port candidates. USB requires the pyserial extra. Verify board identity before selecting a port. |
 | `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |
@@ -486,7 +490,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
-with CLI 0.2.9, this Core and SDK 0.2.4 installed. The SDK still runs
+with CLI 0.2.10, this Core and SDK 0.2.4 installed. The SDK still runs
 `game_main`. The graph is validated and traced in Core only.
 
 | File | Required fields |

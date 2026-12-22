@@ -110,9 +110,20 @@ class Studio extends ChangeNotifier {
   Json features = const {};
   List<Json> catalog = const [];
 
-  /// Arclet ID sign-in and the server builds of this version, as Core reported.
+  /// Arclet ID: the sign-in, the nick once the server told it, the account's
+  /// projects for the manager and this game on the server for an editor.
   Json account = const {};
+  String? nick;
+  List<Json>? cloud;
+  String? cloudError;
+  String cloudPage = '';
   Json? release;
+
+  /// What the server is asked to do now: create, sync, upload, rebuild, submit.
+  String? sending;
+
+  /// The Store page as game.json has it.
+  Json? listing;
 
   /// Agents working in this project over MCP, and whether they may.
   List<String> agents = const [];
@@ -376,6 +387,7 @@ class Studio extends ChangeNotifier {
         }
         _state(await core!.call('core.state'));
         await _files();
+        if (part == 'listing' || part == 'file') await readListing();
       } catch (e) {
         failure(e);
       }
@@ -933,19 +945,90 @@ class Studio extends ChangeNotifier {
   Future<void> cancelSignIn() => _ask('account.cancel');
   Future<void> signOut() => _ask('account.logout');
 
-  Future<void> refreshBuilds() async {
+  /// Reads the sign-in, then what the server holds for this window.
+  Future<void> refreshAccount() async {
+    if (core == null) return;
     try {
       final Json state = await core!.call('account.state');
       // The code of a sign-in in progress came earlier with its event.
       account = {if (state['waiting'] == true) ...account, ...state};
-      notifyListeners();
-      if (state['signedIn'] == true && project != null) {
+      if (state['signedIn'] != true) {
+        nick = release = cloud = null;
+      } else if (manager) {
+        await core!.call('account.projects');
+      } else if (project != null) {
         await core!.call('release.status');
       }
+      notifyListeners();
     } catch (e) {
       if (core != null) failure(e);
     }
   }
+
+  /// Another window may have signed in or out while this one was behind.
+  Future<void> noticeAccount() async {
+    if (core == null || account['waiting'] == true) return;
+    try {
+      final Json state = await core!.call('account.state');
+      if (state['signedIn'] != account['signedIn']) await refreshAccount();
+    } catch (_) {
+      // The page itself says why, when it is open.
+    }
+  }
+
+  /// Asks the server for one step of publishing; a `release` event answers.
+  Future<void> ask(String action, [Json params = const {}]) async {
+    if (sending != null || core == null) return;
+    sending = action;
+    notifyListeners();
+    try {
+      await _paging;
+      await _saveScenes();
+      await core!.call('release.$action', params);
+    } catch (e) {
+      sending = null;
+      failure(e);
+    }
+  }
+
+  // The Store page
+
+  Future<void> readListing() async {
+    try {
+      listing = await core!.call('listing.read');
+      notifyListeners();
+    } catch (e) {
+      if (core != null) failure(e);
+    }
+  }
+
+  /// The change of the page on its way to game.json. A step on the server waits
+  /// for it: leaving a field by pressing a button saves the field.
+  Future<bool>? _paging;
+
+  Future<bool> _page(String method, Json params) =>
+      _paging = _change(method, params, _paging);
+
+  Future<bool> _change(String method, Json params, Future<bool>? last) async {
+    await last;
+    try {
+      await _saveScenes(); // game.json may be open with unsaved text
+      listing = await core!.call(method, params);
+      await refreshFiles();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      failure(e);
+      await readListing();
+      return false;
+    }
+  }
+
+  Future<bool> writeListing(Json values) =>
+      _page('listing.write', {'values': values});
+  Future<bool> addPicture(String slot, String source) =>
+      _page('listing.image', {'slot': slot, 'source': source});
+  Future<bool> capture() => _page('listing.capture', _target);
 
   // Test players and data
 
@@ -974,16 +1057,40 @@ class Studio extends ChangeNotifier {
     if (kind == 'account') {
       account = e;
       if (e['signedIn'] == true) {
-        refreshBuilds();
+        nick = e['account'] ?? nick;
+        refreshAccount();
       } else {
-        release = null;
+        nick = release = cloud = null;
       }
       notifyListeners();
       return;
     }
     if (kind == 'release') {
       if (e['path'] != path) return;
+      final String? action = e['action'];
+      if (action != null) {
+        sending = null;
+        note(
+          e['done'] == true
+              ? t('did.$action')
+              : t('didNot', ['${e['reason']}']),
+        );
+        // The website's texts may have come into game.json.
+        if (action == 'sync') readListing();
+      }
       release = e;
+      nick = e['nick'] ?? nick;
+      if (e['signedOut'] == true) account = const {'signedIn': false};
+      notifyListeners();
+      return;
+    }
+    if (kind == 'projects') {
+      cloudError = e['reason'];
+      cloudPage = e['page'];
+      if (cloudError == null) {
+        nick = e['nick'];
+        cloud = List<Json>.from(e['projects']);
+      }
       if (e['signedOut'] == true) account = const {'signedIn': false};
       notifyListeners();
       return;
@@ -1016,6 +1123,7 @@ class Studio extends ChangeNotifier {
     if (kind == 'disconnected') {
       agents = const [];
       account = const {};
+      sending = null;
       core = null;
       _release();
       for (final waiting in _waiting.values) {
@@ -1175,6 +1283,16 @@ class Studio extends ChangeNotifier {
 String projectName(String folder) => folder
     .split(RegExp(r'[/\\]'))
     .lastWhere((part) => part.isNotEmpty, orElse: () => folder);
+
+/// The Game ID in a folder of a game, null without a readable game.json.
+String? gameId(String folder) {
+  try {
+    final Json meta = jsonDecode(File('$folder/game.json').readAsStringSync());
+    return meta['id'];
+  } catch (_) {
+    return null;
+  }
+}
 
 String errorText(Object error) =>
     error is StateError ? error.message : error.toString();

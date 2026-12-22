@@ -59,7 +59,7 @@ def build_release(destination):
         # inspect and build newer, separately pinned game SDKs.
         compatibility.update(json.loads((source / "desktop/compatibility.json").read_bytes()))
         compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.4",
-                             service_checks={"sdk": "0.2.4", "cli": "0.2.9", "os": "0.2.11",
+                             service_checks={"sdk": "0.2.4", "cli": "0.2.10", "os": "0.2.11",
                                              "network_commit": "00bf3761e7e47140dab051f8ae693593e66f3d67362c6064a91c2e46c89c94ea"},
                              arclet_abi="1.0", os_source_layout=1)
         checks = ["services.py", "storage_game.cpp"] + [
