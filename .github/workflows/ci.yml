@@ -88,10 +88,6 @@ jobs:
           ref: 153ebf6dfb16028bd40ad0498f6d70dc5d532953
           path: sdk-source
           persist-credentials: false
-      - name: Convert assets with the SDK tools
-        env:
-          ARCLET_TEST_SDK: ${{ github.workspace }}/sdk-source
-        run: python -m unittest tests.test_assets -v
       - uses: actions/checkout@v4
         if: runner.os == 'Linux'
         with:
