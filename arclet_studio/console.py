@@ -1,4 +1,5 @@
 """One run of a virtual console: its screen, sound and buttons in the session's media mapping."""
+from array import array
 from collections import deque
 from contextlib import ExitStack, contextmanager
 import json
@@ -15,7 +16,8 @@ from . import air, devices
 from .run import NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
-SAMPLES = 4096
+FRAMES = 4096  # of sound in one picture
+SOUND = FRAMES * 4  # their bytes: left and right, 16 bits each
 
 
 class Media:
@@ -24,13 +26,18 @@ class Media:
         self.file = open(path, "r+b", buffering=0)
         self.map = mmap.mmap(self.file.fileno(), 0)
         self.words = memoryview(self.map).cast("I")
-        self.bytes, self.slot = pixels * 2, 8 + pixels * 2 + SAMPLES * 2
+        self.bytes, self.slot = pixels * 2, 8 + pixels * 2 + SOUND
         self.start, self.sequence = time.monotonic(), 0
 
     def publish(self, picture, sound):
+        """`sound` is what one speaker plays, so it goes to both sides."""
+        mono = array("h", sound)
+        both = array("h", bytes(len(sound) * 2))
+        both[::2] = both[1::2] = mono
+        sound = both.tobytes()
         at = 8 + ((self.sequence + 1) & 1) * self.slot
         now = int((time.monotonic() - self.start) * 1000)
-        self.map[at:at + 8] = struct.pack("=II", now, len(sound) // 2)
+        self.map[at:at + 8] = struct.pack("=II", now, len(sound) // 4)
         self.map[at + 8:at + 8 + self.bytes] = picture
         self.map[at + 8 + self.bytes:at + 8 + self.bytes + len(sound)] = sound
         self.sequence += 1
@@ -107,7 +114,7 @@ class Panel:
                 return
 
     def listen(self, link):
-        limit = SAMPLES * 2
+        limit = FRAMES * 2
         while not self.ended.is_set():
             try:
                 data = link.recv(4096)

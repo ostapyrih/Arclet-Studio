@@ -71,7 +71,7 @@ def main():
                 data = Path(info["media"]).read_bytes()
                 slot = int.from_bytes(data[:4], sys.byteorder) & 1
                 size = info["width"] * info["height"] * 2
-                off = 16 + slot * (8 + size + 8192)
+                off = 16 + slot * (8 + size + 16384)
                 return data[off:off+size]
             bonus = frame()
             assert any(bonus)

@@ -4,6 +4,8 @@ import sys
 import time
 import zlib
 
+from .console import SOUND
+
 
 def png(width, height, pixels, scale):
     """RGB rows as PNG, enlarged so small pixels stay readable."""
@@ -25,7 +27,7 @@ def rgb(pixel):
 
 def frame(path, width, height):
     """The picture the game shows now, from the shared memory of the simulator."""
-    size = 8 + width * height * 2 + 8192
+    size = 8 + width * height * 2 + SOUND
     for _ in range(200):
         with open(path, "rb") as file:
             data = file.read()

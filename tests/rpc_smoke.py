@@ -70,7 +70,7 @@ def exercise(client, project, native):
             time.sleep(.25)
             current, buttons = struct.unpack_from("=II", buf)
             assert current > seq and buttons == 16
-            offset = 8 + (current & 1) * (8 + pixels + 8192)
+            offset = 8 + (current & 1) * (8 + pixels + 16384)
             ms, count = struct.unpack_from("=II", buf, offset)
             assert ms and 0 < count <= 4096 and any(buf[offset+8:offset+8+pixels])
         if display == "mono":

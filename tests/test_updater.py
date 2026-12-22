@@ -16,7 +16,7 @@ from arclet_studio.core import Core
 
 
 def spec(protocol):
-    return dict(protocols=[protocol], methods=["core.info"], media="mmap-v1")
+    return dict(protocols=[protocol], methods=["core.info"], media="mmap-v2")
 
 
 class UpdatesTest(unittest.TestCase):
@@ -167,7 +167,7 @@ class UpdatesTest(unittest.TestCase):
     def test_wrong_version_or_protocol_rejected(self):
         self.add("studio")
         for version, protocol in [("0.9.9","1"), ("1.1.0","2")]:
-            reply = dict(version=version, protocol=protocol, methods=["core.info"], media="mmap-v1")
+            reply = dict(version=version, protocol=protocol, methods=["core.info"], media="mmap-v2")
             with patch.object(u.subprocess,"run",return_value=Mock(stdout=json.dumps(dict(result=reply)))):
                 with self.assertRaisesRegex(ValueError, "handshake"):
                     self.manager.prepare({"studio":"1.1.0"})

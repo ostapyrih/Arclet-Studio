@@ -57,7 +57,7 @@ bool writeWav(const std::string &path, const std::vector<int16_t> &pcm, int rate
   auto le16 = [&](uint16_t x) { fwrite(&x, 2, 1, f); };
   const uint32_t bytes = uint32_t(pcm.size() * 2);
   fwrite("RIFF", 1, 4, f); le32(36 + bytes); fwrite("WAVEfmt ", 1, 8, f);
-  le32(16); le16(1); le16(1); le32(uint32_t(rate)); le32(uint32_t(rate) * 2); le16(2); le16(16);
+  le32(16); le16(1); le16(2); le32(uint32_t(rate)); le32(uint32_t(rate) * 4); le16(4); le16(16);
   fwrite("data", 1, 4, f); le32(bytes);
   fwrite(pcm.data(), 2, pcm.size(), f);
   fclose(f);

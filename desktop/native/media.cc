@@ -1,4 +1,4 @@
-// Display adapter for Studio Core mmap-v1. No simulator or SDK logic here.
+// Display adapter for Studio Core mmap-v2. No simulator or SDK logic here.
 #include <atomic>
 #ifdef _WIN32
 #include <windows.h>
@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-// Sound of the console in front: 22050 Hz mono, on a thread of its own so that a slow
+// Sound of the console in front: 22050 Hz stereo, on a thread of its own so that a slow
 // device never holds the picture. A computer without a sound device just stays silent.
 class Speaker {
  public:
@@ -42,7 +42,7 @@ class Speaker {
 
  private:
   static constexpr unsigned kRate = 22050;
-  static constexpr size_t kBlock = 441, kLimit = kRate / 5;
+  static constexpr size_t kBlock = 441 * 2, kLimit = 2 * kRate / 5;  // values: two in a frame
   std::mutex lock_;
   std::condition_variable wake_;
   std::vector<int16_t> queue_;
@@ -60,7 +60,7 @@ class Speaker {
 
 #ifdef _WIN32
   void run() {
-    WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, kRate, kRate * 2, 2, 16, 0};
+    WAVEFORMATEX format{WAVE_FORMAT_PCM, 2, kRate, kRate * 4, 4, 16, 0};
     HWAVEOUT device = nullptr;
     HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     bool open = waveOutOpen(&device, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(done), 0,
@@ -93,7 +93,7 @@ class Speaker {
     void* library = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
     auto open = library ? reinterpret_cast<Open>(dlsym(library, "pa_simple_new")) : nullptr;
     auto write = library ? reinterpret_cast<Write>(dlsym(library, "pa_simple_write")) : nullptr;
-    const Format format{3 /* S16LE */, kRate, 1};
+    const Format format{3 /* S16LE */, kRate, 2};
     const Buffering buffering{~0u, kBlock * 2 * 4, ~0u, ~0u, ~0u};
     void* stream = open && write ? open(nullptr, "Arclet Studio", 1 /* playback */, nullptr, "Game",
                                         &format, nullptr, &buffering, nullptr) : nullptr;
@@ -106,6 +106,9 @@ class Speaker {
 #endif
 };
 
+// Sound of one picture: up to 4096 frames of left and right.
+constexpr size_t kFrames = 4096, kSound = kFrames * 4;
+
 struct Mapping {
   const uint32_t* words;
   size_t size;
@@ -114,7 +117,7 @@ struct Mapping {
 
 EXPORT Mapping* studio_map(const char* path, int pixels) {
   if (pixels <= 0 || pixels > 320 * 240) return nullptr;
-  const size_t size = 8 + 2 * (8 + 2 * pixels + 8192);
+  const size_t size = 8 + 2 * (8 + 2 * pixels + kSound);
 #ifdef _WIN32
   const auto file = std::filesystem::u8path(path);
   HANDLE fd = CreateFileW(file.c_str(), GENERIC_READ,
@@ -161,7 +164,7 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out, int loud) 
   const auto seq = counter->load(std::memory_order_acquire);
   if (!seq || seq == last) return 0;
   auto slot = reinterpret_cast<const uint8_t*>(m->words + 2) +
-              (seq & 1) * (8 + 2 * m->pixels + 8192);
+              (seq & 1) * (8 + 2 * m->pixels + kSound);
   auto src = reinterpret_cast<const uint16_t*>(slot + 8);
   memcpy(out, slot, 8);
   out += 8;
@@ -173,20 +176,20 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out, int loud) 
     *out++ = static_cast<uint8_t>((b << 3) | (b >> 2));
     *out++ = 255;
   }
-  static int16_t sound[2 * 4096];
+  static int16_t sound[2 * kFrames * 2];
   uint32_t samples = 0;
   if (loud) {
     // The frame before this one is still in the other slot: a reader that missed its
     // picture must not miss its sound.
     const uint8_t* slots[] = {reinterpret_cast<const uint8_t*>(m->words + 2) +
-                                  ((seq - 1) & 1) * (8 + 2 * m->pixels + 8192),
+                                  ((seq - 1) & 1) * (8 + 2 * m->pixels + kSound),
                               slot};
     for (int i = last && seq - last > 1 ? 0 : 1; i < 2; ++i) {
       uint32_t count;
       memcpy(&count, slots[i] + 4, 4);
-      count = std::min<uint32_t>(count, 4096);
-      memcpy(sound + samples, slots[i] + 8 + 2 * m->pixels, count * 2);
-      samples += count;
+      count = std::min<uint32_t>(count, kFrames);
+      memcpy(sound + samples, slots[i] + 8 + 2 * m->pixels, count * 4);
+      samples += count * 2;
     }
   }
   std::atomic_thread_fence(std::memory_order_acquire);

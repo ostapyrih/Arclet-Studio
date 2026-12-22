@@ -6,5 +6,6 @@
 
 namespace sim {
 bool writePng(const std::string &path, int w, int h, const std::vector<uint16_t> &rgb565);
+// Stereo: left and right in turn.
 bool writeWav(const std::string &path, const std::vector<int16_t> &pcm, int rate);
 }

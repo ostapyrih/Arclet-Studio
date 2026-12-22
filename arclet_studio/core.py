@@ -17,6 +17,7 @@ import threading
 import arclet_sdk as sdk
 from . import object_cache
 from . import assets, components, devices, files, git, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
+from .console import SOUND
 from .inspector import Inspector
 from .account import Account, CHIPS
 from .agent import Agents
@@ -63,7 +64,7 @@ class Job:
                     else:
                         self.dimensions = size
                     with path.open("xb") as file:
-                        file.truncate(8 + 2 * (8 + kind.width * kind.height * 2 + 8192))
+                        file.truncate(8 + 2 * (8 + kind.width * kind.height * 2 + SOUND))
                     client["media"] = str(path)
             if self.target == "host":
                 width, height = (128, 64) if params["display"] == "mono" else (320, 240)
@@ -75,7 +76,7 @@ class Job:
                         path.parent.mkdir()
                         self.screens[client["player"]] = path
                     with path.open("xb") as file:
-                        file.truncate(8 + 2 * (8 + width * height * 2 + 8192))
+                        file.truncate(8 + 2 * (8 + width * height * 2 + SOUND))
                     client["media"] = str(path)
                     with (path.parent / "play").open("xb") as file:
                         file.truncate(play.SIZE)
@@ -938,5 +939,5 @@ class Core:
 
     def info(self):
         return dict(version=version("arclet-studio-core"), protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
-                    localRuntime=True, developmentLaunch=True, developmentTargets=["usb", "qemu"], usb=projects.devices()["usb"], media="mmap-v1",
+                    localRuntime=True, developmentLaunch=True, developmentTargets=["usb", "qemu"], usb=projects.devices()["usb"], media="mmap-v2",
                     byteOrder=sys.byteorder, audioRate=22050)

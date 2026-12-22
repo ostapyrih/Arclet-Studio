@@ -15,7 +15,7 @@ Future<void> smoke() async {
     await Core.checkCompatibility(await core.call('core.info'));
     final dir = Directory.systemTemp.createTempSync('Studio тест ');
     try {
-      const slot = 8 + 2 + 8192;
+      const slot = 8 + 2 + 16384;
       final data = ByteData(8 + 2 * slot)
         ..setUint32(0, 1, Endian.little)
         ..setUint16(8 + slot + 8, 0xf800, Endian.little);

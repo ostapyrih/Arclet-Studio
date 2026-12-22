@@ -327,16 +327,17 @@ The [same cases](tests/parity/cases.json) run in Python and against the
 pinned Network HTTP handler with disposable PostgreSQL in CI. A synthetic
 launch supplies test identity. No credentials or live deployment are involved.
 
-## Host media v1
+## Host media v2
 
 Map the private file in the `running` event read-only. It lasts for this session.
 Use native byte order from `core.info`. Two 32-bit words contain the published
 sequence and input mask. Two slots follow. Each occupies
-`8 + width * height * 2 + 8192` bytes.
+`8 + width * height * 2 + 16384` bytes.
 
 1. Acquire-load sequence S. Zero means no frame yet. Select slot `S & 1`.
-2. Read a uint32 timestamp in ms, uint32 sample count, tightly packed RGB565
-   pixels in row order, then up to 4096 signed 16-bit mono samples at 22050 Hz.
+2. Read a uint32 timestamp in ms, uint32 count of sound frames, tightly packed
+   RGB565 pixels in row order, then up to 4096 frames of sound at 22050 Hz: signed 16-bit
+   left and right in turn. A console with one speaker has the same sound on both sides.
 3. Copy the data before rechecking S with a read barrier. Retry if S changed.
    Consume each sequence once. A slow reader can miss frames and audio blocks.
 

@@ -10,7 +10,7 @@ import time
 from unittest import mock
 
 from arclet_studio import console, devices, tools
-from arclet_studio.console import SAMPLES, session, studio_reply
+from arclet_studio.console import SOUND, session, studio_reply
 from arclet_studio.platform_io import trust_the_web
 
 GAME = Path(__file__).with_name("fixtures") / "beacon-step.arc"  # beacon-step of SDK 0.2.5, unsigned
@@ -22,7 +22,7 @@ def exercise(hardware, media):
     def emit(event, **data):
         lines.append(f"{time.monotonic() - start:6.1f} {data.get('text', event)}")
 
-    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SAMPLES * 2)))
+    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SOUND)))
     ident = devices.create(hardware)["id"]
     print(f"{hardware}: starting", flush=True)
     try:
@@ -73,7 +73,7 @@ def exercise(hardware, media):
 def browse(hardware, media):
     """At the home screen every press of a button is seen soon, also while the console reads the Store."""
     kind = devices.HARDWARE[hardware]
-    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SAMPLES * 2)))
+    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SOUND)))
     ident = devices.create(hardware)["id"]
     try:
         with session(dict(device=ident, media=str(media)), lambda *_, **__: None) as console:
@@ -129,7 +129,7 @@ def browse(hardware, media):
 def silent(hardware, media):
     """A console that does not start is started once more, on the same flash and with a new screen."""
     kind, log, waits = devices.HARDWARE[hardware], [], []
-    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SAMPLES * 2)))
+    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SOUND)))
     ident = devices.create(hardware)["id"]
 
     def reply(conn, proc, timeout, *args):

@@ -18,7 +18,7 @@ FIELDS = {"palette": {}, "font": {}, "song": {}, "strings": {},
           "image": {"size": list, "fit": str, "bpp": int, "mono_file": str, "mono_size": list, "mono_fit": str,
                     "mono_threshold": int, "mono_dither": bool, "mono_colors": list},
           "tilemap": {"tiles": str},
-          "sample": {"loop": bool, "max_rate": int}}
+          "sample": {"loop": bool, "stereo": bool, "max_rate": int}}
 TYPES = {".png": ("sprite", "image", "palette"), ".csv": ("tilemap",), ".bdf": ("font",), ".wav": ("sample",),
          ".song": ("song",)}
 DRAWN = ("sprite", "image")

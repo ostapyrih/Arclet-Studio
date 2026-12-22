@@ -276,6 +276,7 @@ const strings = <String, (String, String)>{
   'dither': ('Mono shading', 'Півтони на Mono'),
   'tiles': ('Tiles', 'Плитки'),
   'maxRate': ('Rate limit, Hz', 'Межа частоти, Гц'),
+  'stereo': ('Keep stereo', 'Лишити стерео'),
   'loop': ('Loop', 'Повторювати'),
   'frames': ('frames: {0}', 'кадрів: {0}'),
   'colorCount': ('colours: {0}', 'кольорів: {0}'),

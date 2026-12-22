@@ -6,7 +6,7 @@ void main() {
   // Core 0.2.9, the first release this Desktop is published with.
   const current = {
     'protocol': '1.0',
-    'media': 'mmap-v1',
+    'media': 'mmap-v2',
     'methods': [
       'core.info',
       'core.state',
@@ -112,7 +112,7 @@ void main() {
   test('rejects protocol, media and method mismatches independently', () async {
     for (final patch in [
       {'protocol': '2.0'},
-      {'media': 'mmap-v2'},
+      {'media': 'mmap-v1'},
       {
         'methods': ['core.info'],
       },

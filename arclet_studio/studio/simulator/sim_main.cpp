@@ -80,8 +80,8 @@ uint64_t g_now_us = 0;
 std::chrono::steady_clock::time_point g_start;
 std::atomic<uint64_t> g_last_frame_us{0};
 std::atomic<bool> g_watchdog_stopped{false};
-std::vector<int16_t> g_audio;
-uint64_t g_audio_done = 0;  // samples rendered (headless)
+std::vector<int16_t> g_audio;  // left and right in turn
+uint64_t g_audio_done = 0;  // frames rendered (headless)
 std::map<int, uint16_t> g_script;  // frame -> held buttons from then on
 uint16_t g_live_buttons = 0, g_rec_last = 0xFFFF;
 FILE *g_rec = nullptr;
@@ -155,8 +155,8 @@ void advance(uint64_t us) {  // headless: move virtual time, run the 1 kHz sound
     if (due > g_audio_done) {
       const size_t n = size_t(due - g_audio_done);
       const size_t at = g_audio.size();
-      g_audio.resize(at + n);
-      engine::mixer::render(g_audio.data() + at, int(n));
+      g_audio.resize(at + n * 2);
+      engine::mixer::render(g_audio.data() + at, int(n), 2);
       g_audio_done = due;
     }
   }
@@ -191,12 +191,12 @@ void pLog(const char *m) { printf("[game] %s\n", m); fflush(stdout); }
 
 // Studio owns a private mapping for the lifetime of one host session.
 // Word 0 publishes the last complete slot. Word 1 holds the button mask.
-constexpr size_t kAudioSamples = 4096;
+constexpr size_t kAudioFrames = 4096;  // left and right in each
 uint32_t *media = nullptr;
 size_t slotBytes = 0;
 
 bool mapMedia(const char *path) {
-  slotBytes = 8 + g_screen.size() * 2 + kAudioSamples * 2;
+  slotBytes = 8 + g_screen.size() * 2 + kAudioFrames * 4;
   const size_t size = 8 + 2 * slotBytes;
   media = host::mapMedia(path, size);
   return media != nullptr;
@@ -207,13 +207,13 @@ void publishFrame() {
   auto *slot = reinterpret_cast<uint8_t *>(media + 2) + (seq & 1) * slotBytes;
   const uint32_t now = pMillis();
   const uint64_t due = uint64_t(now) * engine::mixer::kRate / 1000;
-  const uint32_t samples = uint32_t(std::min<uint64_t>(kAudioSamples, due - g_audio_done));
+  const uint32_t samples = uint32_t(std::min<uint64_t>(kAudioFrames, due - g_audio_done));
   g_audio_done = due;
   memcpy(slot, &now, 4);
   memcpy(slot + 4, &samples, 4);
   memcpy(slot + 8, g_screen.data(), g_screen.size() * 2);
   if (samples)
-    engine::mixer::render(reinterpret_cast<int16_t *>(slot + 8 + g_screen.size() * 2), int(samples));
+    engine::mixer::render(reinterpret_cast<int16_t *>(slot + 8 + g_screen.size() * 2), int(samples), 2);
   __atomic_store_n(media, seq, __ATOMIC_RELEASE);
 }
 
@@ -316,6 +316,9 @@ const ArcCaps *pCaps() {
   c.ram_free = uint32_t(memory.internal.largest);
   c.psram_free = uint32_t(memory.external.available);
   c.hardware = (O.color ? ARC_HW_COLOR_DISPLAY : ARC_HW_MONO_DISPLAY) | ARC_HW_SPEAKER | ARC_HW_WIFI;
+#ifdef ARC_HW_STEREO
+  c.hardware |= ARC_HW_STEREO;
+#endif
   if (O.psram_bytes) c.hardware |= ARC_HW_PSRAM;
   return &c;
 }
@@ -594,7 +597,7 @@ void finish(int code) {
   game_memory.end();
   if (!O.wav.empty()) {
     sim::writeWav(O.wav, g_audio, engine::mixer::kRate);
-    printf("[sim] audio %.2f s -> %s\n", double(g_audio.size()) / engine::mixer::kRate, O.wav.c_str());
+    printf("[sim] audio %.2f s -> %s\n", double(g_audio.size() / 2) / engine::mixer::kRate, O.wav.c_str());
   }
   if (g_rec) fclose(g_rec);
 #ifdef ARCLET_SIM_RESOURCES
@@ -609,7 +612,7 @@ void finish(int code) {
 SDL_Window *g_win;
 SDL_Renderer *g_ren;
 SDL_Texture *g_tex;
-void audioCb(void *, Uint8 *stream, int len) { engine::mixer::render(reinterpret_cast<int16_t *>(stream), len / 2); }
+void audioCb(void *, Uint8 *stream, int len) { engine::mixer::render(reinterpret_cast<int16_t *>(stream), len / 4, 2); }
 void sdlBegin() {
   SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
   g_win = SDL_CreateWindow("Arclet simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_w * O.scale,
@@ -620,7 +623,7 @@ void sdlBegin() {
   SDL_AudioSpec want = {}, have;
   want.freq = engine::mixer::kRate;
   want.format = AUDIO_S16SYS;
-  want.channels = 1;
+  want.channels = 2;
   want.samples = 512;
   want.callback = audioCb;
   SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);

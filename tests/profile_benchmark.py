@@ -72,7 +72,7 @@ def measure(enabled):
             folder.mkdir()
             media = folder / "media"
             with media.open("wb") as file:
-                file.truncate(8+2*(8+128*64*2+8192))
+                file.truncate(8+2*(8+128*64*2+16384))
             clients.append(dict(media=str(media), saves=str(folder), player=player))
         result = worker.host(dict(root=str(sdk_root("0.2.2") / "sdk/examples/profile-demo"),
                                   profileRuntime=enabled, runtime=str(Path(work)/"data.sqlite"),

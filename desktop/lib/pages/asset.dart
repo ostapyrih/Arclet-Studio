@@ -391,6 +391,7 @@ class _AssetViewState extends State<AssetView> {
             (n) => _set('max_rate', n),
           ),
         ),
+        _row('stereo', _flag('stereo')),
         _row('loop', _flag('loop')),
       ],
     ];

@@ -45,7 +45,7 @@ def main():
                 try:
                     client = Client(process)
                     info = client.call("core.info")
-                    assert info["protocol"] == "1.0" and info["media"] == "mmap-v1"
+                    assert info["protocol"] == "1.0" and info["media"] == "mmap-v2"
                     exercise(client, project)
                     print(f"PASS {service} via {args.via} with Studio Core {info['version']}", flush=True)
                 finally:
