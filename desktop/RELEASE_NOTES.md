@@ -1,69 +1,49 @@
-Make a whole 2D game in Studio, try it on a virtual console and take it to the Store. Core 0.2.9 is inside.
+Virtual consoles work on Windows, and Studio moves to game SDK 0.2.6. Core 0.2.10 is inside.
 
-**Make the game**
-- **Levels:** paint tile layers with solid tiles, add areas, doors to other scenes, entry points and a camera.
-- **Prefabs:** make one from an object and place copies. Change a value in one copy, then reset it or apply it to the prefab.
-- **Animation, sound and menus:** clips from sprite frames, sounds on events, text in both languages, buttons and counters.
-- **Code tab:** highlighting, SDK hints and a jump from a build error to its line.
-- **Play Mode:** pause, go one frame at a time and change values while the game runs. Press **Keep** to take a value to the scene.
-- **New platformer template:** a menu, two levels, coins and a door.
+**Install this version once with the installer.** Studio 0.1.6 cannot update to it by itself; later versions update in the program again.
 
-**Run it**
-- **Devices:** create a virtual Breadboard Mono, Kodeck or H1 with the real Arclet OS, or choose a console on USB next to **Run**.
-- **Sound** of the simulator and of a virtual Kodeck plays in Studio.
-- **Tools:** Studio offers to install the emulator, the console compiler and the tools for server code when a run needs them. It shows their size, updates and removes them.
-- **Services:** what each service holds in Local, and a switch to Development, which starts the server's build on Breadboard Mono by USB.
-- **Game profiler** in Telemetry: frame rate, time per frame, memory and stack over the last minute. Some values of a console need the next Arclet OS and show “—” until then.
-- **Server profiler** in Services: every call of the server code on a timeline, the slowest ones, and a comparison of two runs.
+**Fixed**
+- **Games on a virtual console:** Windows lost some bytes of a game on its way, and the console answered “truncated image”.
+- **A console that does not start** is started once more by itself. Before, Studio kept waiting.
+- **Tools for server code** download on a Windows that does not have the needed root certificates yet. A broken download continues, and a failure says what went wrong.
+- **Keys of a game** no longer move the buttons and lists of Studio around it.
+- **Console text** can be selected and copied.
+- **Store page:** a server build shows its step and how long it runs, instead of a still “building”.
 
-**Publish it**
-- **Account:** sign in to Arclet ID once with a code in the browser.
-- **Store page** in the editor: texts, category, icon, cover and screenshots, also from the running game.
-- **Server:** create the project or link the game to one you already have, upload a version, see its build for each console and send it to review. A reviewer still approves and publishes on the website.
-- **Compare with the server** before sending: Studio shows what goes there, what comes from the website, and asks field by field when both sides changed.
+**New**
+- **Server code** in Local reads and writes Database and Files, as on Arclet Network. A server module can be up to 1 MiB and is never inside the game package.
+- **PCM stream:** games can play their own sound mix. A console needs Arclet OS 0.2.22.
 
-Local Database and Files follow the new server: rules guard players only, so `isServer` is gone, and space is limited by volume, not by the number of objects.
+**SDK 0.2.6 is the oldest one Studio works with.** For an older game, open its **Project** page and choose **Move to SDK**.
 
-Agents (MCP) can do all of this too. Deleting, sending to the server, USB and Development wait for your confirmation.
+Known: the home menu of a virtual console may stop for a few seconds while the console talks to the network after its start.
 
-Scenes need SDK 0.2.4. Studio offers to move a game with scenes from an older SDK. Games made only of your own code keep their SDK. Building a game with server code for a console still needs `clang` and `wasm-ld` of your system; the simulator does not.
-
-Updating from 0.1.5: close the open projects, then in the manager open **Settings** and choose **Update both**. New installation: `ArcletStudio-Setup-0.1.6.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.6_amd64.deb` for Ubuntu 22.04+ and Debian 12+.
+New installation: `ArcletStudio-Setup-0.1.7.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.7_amd64.deb` for Ubuntu 22.04+ and Debian 12+. Your projects, settings and virtual consoles stay.
 
 The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The `desktop-*` archives are for the updater, you do not need them.
 
 ## Українською
 
-Зроби в Studio цілу 2D-гру, перевір її на віртуальній консолі й доведи до Store. Усередині Core 0.2.9.
+Віртуальні консолі працюють на Windows, а Studio переходить на ігровий SDK 0.2.6. Усередині Core 0.2.10.
 
-**Зробити гру**
-- **Рівні:** малюй шари тайлів із твердими тайлами, додавай області, двері до інших сцен, точки входу й камеру.
-- **Префаби:** зроби префаб з обʼєкта й розстав копії. Значення можна змінити в одній копії, а потім скинути або застосувати до префаба.
-- **Анімація, звук і меню:** кліпи з кадрів спрайта, звуки на події, текст двома мовами, кнопки й лічильники.
-- **Вкладка коду:** підсвічування, підказки SDK і перехід від помилки збірки до рядка.
-- **Play Mode:** став на паузу, йди по кадру й міняй значення під час гри. «Залишити» переносить значення у сцену.
-- **Новий шаблон платформера:** меню, два рівні, монети й двері.
+**Цю версію один раз постав інсталятором.** Studio 0.1.6 не може оновитись до неї сама; наступні версії знову оновлюватимуться в програмі.
 
-**Запустити**
-- **Пристрої:** створи віртуальну Breadboard Mono, Kodeck або H1 зі справжньою Arclet OS чи вибери консоль на USB біля «Запустити».
-- **Звук** симулятора й віртуальної Kodeck грає в Studio.
-- **Інструменти:** Studio сама пропонує встановити емулятор, компілятор для консолей та інструменти серверного коду, коли вони потрібні для запуску. Показує розмір, оновлює й видаляє їх.
-- **Сервіси:** що зберігає кожен сервіс у Local, і перемикач на Development, який запускає збірку із сервера на Breadboard Mono по USB.
-- **Профайлер гри** в «Телеметрії»: FPS, час кадру, памʼять і стек за останню хвилину. Деякі значення консолі зʼявляться з наступною Arclet OS, доти там «—».
-- **Профайлер сервера** в «Сервісах»: кожен виклик серверного коду на шкалі часу, найповільніші виклики й порівняння двох запусків.
+**Виправлено**
+- **Ігри на віртуальній консолі:** Windows губила частину байтів гри дорогою, і консоль відповідала «truncated image».
+- **Консоль, яка не стартувала,** Studio сама запускає ще раз. Раніше вона просто чекала.
+- **Інструменти серверного коду** завантажуються й на Windows, де ще немає потрібних кореневих сертифікатів. Обірване завантаження продовжується, а помилка пояснює причину.
+- **Кнопки гри** більше не рухають кнопки й списки Studio навколо неї.
+- **Текст у Console** можна виділити й скопіювати.
+- **Сторінка Store:** збірка на сервері показує крок і скільки вона триває, а не просто «building».
 
-**Опублікувати**
-- **Акаунт:** увійди в Arclet ID один раз за кодом у браузері.
-- **Сторінка Store** в редакторі: тексти, категорія, іконка, обкладинка і знімки, також із запущеної гри.
-- **Сервер:** створи проєкт або привʼяжи гру до наявного, завантаж версію, дивись збірку для кожної консолі й надішли на ревʼю. Схвалює й публікує гру рецензент на сайті.
-- **Порівняння із сервером** перед надсиланням: Studio показує, що піде туди і що прийде із сайту, а де змінено з обох боків, питає про кожне поле.
+**Нове**
+- **Серверний код** у Local читає й записує базу та файли, як на Arclet Network. Серверний модуль може мати до 1 МіБ і ніколи не лежить у пакеті гри.
+- **PCM-потік:** гра може відтворювати власний звук. Консолі потрібна Arclet OS 0.2.22.
 
-База й файли в Local працюють за правилами нового сервера: вони обмежують лише гравців, тож `isServer` більше немає, а місце рахується за обсягом, а не за кількістю обʼєктів.
+**SDK 0.2.6 тепер найстаріший, з яким працює Studio.** Для старішої гри відкрий сторінку «Проєкт» і натисни «Перейти на SDK».
 
-Агенти (MCP) теж усе це вміють. Видалення, надсилання на сервер, USB і Development чекають твого підтвердження.
+Відомо: меню віртуальної консолі після старту інколи завмирає на кілька секунд, поки консоль працює з мережею.
 
-Сценам потрібен SDK 0.2.4. Гру зі сценами на старішому SDK Studio запропонує перевести. Ігри лише з власним кодом лишаються на своєму SDK. Щоб зібрати під консоль гру із серверним кодом, поки потрібні `clang` і `wasm-ld` у системі; для симулятора вони не потрібні.
-
-Оновлення з 0.1.5: закрий відкриті проєкти, потім у менеджері відкрий «Налаштування» й натисни «Оновити обидва». Нове встановлення: `ArcletStudio-Setup-0.1.6.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.6_amd64.deb` для Ubuntu 22.04+ і Debian 12+.
+Нове встановлення: `ArcletStudio-Setup-0.1.7.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.7_amd64.deb` для Ubuntu 22.04+ і Debian 12+. Проєкти, налаштування й віртуальні консолі лишаються.
 
 Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
