@@ -31,8 +31,18 @@ def number(pin):
     return tuple(map(int, sdk.version(pin).split(".")))
 
 
-def catalog():
-    """Installed and published SDKs, newest first, with the host simulator's verdict."""
+def catalog(projects=()):
+    """Installed and published SDKs, newest first, with the host simulator's verdict.
+
+    Each row names the ones of these game folders that are pinned to it."""
+    if not isinstance(projects, (list, tuple)) or not all(isinstance(p, str) for p in projects):
+        raise ValueError("Expected project folders")
+    pinned = {}
+    for path in projects:
+        try:
+            pinned.setdefault(sdk.metadata(path).get("sdk"), []).append(path)
+        except (OSError, ValueError):
+            pass  # a moved or broken project does not hide the versions
     folder = sdk.home() / "sdks"
     installed = {p.parent.name: p.parent for p in folder.glob("*/sdk.json") if p.parent.name[:1].isdigit()}
     rows = []
@@ -44,8 +54,9 @@ def catalog():
                 fits = False
         else:
             fits = number(pin) >= FIRST_COMPATIBLE
+        size = sum(f.stat().st_size for f in installed[pin].rglob("*") if f.is_file()) if pin in installed else 0
         rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits,
-                         scenes=pin in FORMATS))
+                         scenes=pin in FORMATS, bytes=size, projects=pinned.get(pin, [])))
     return rows
 
 

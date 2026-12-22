@@ -536,6 +536,10 @@ class Core:
             raise ValueError("This SDK is not in the signed Core release catalog")
         return self.start("sdk.install", pin=pin)
 
+    def remove_sdk(self, version):
+        self.idle()
+        sdk.remove(version)
+
     def select(self, version):
         self.idle()
         result = projects.select(self.project(), version)
@@ -621,7 +625,7 @@ class Core:
             "asset.reimport": lambda path: self.assets(True).reimport(path),
             "scene.layout": lambda id: files.layout(self.current().files, id), "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
-            "sdk.select": self.select, "devices.list": projects.devices,
+            "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": projects.devices,
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},
             "session.start": self.launch, "session.input": self.input, "session.stop": self.cancel,
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,

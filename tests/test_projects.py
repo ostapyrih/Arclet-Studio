@@ -31,9 +31,30 @@ class ProjectsTest(unittest.TestCase):
         self.sdk("0.2.9", major=9)
         with patch.dict(sdk.RELEASES, {"0.2.0": (), "0.1.9": ()}, clear=True):
             rows = projects.catalog()
-        self.assertEqual([tuple(r.values()) for r in rows], [
+        self.assertEqual([tuple(r.values())[:5] for r in rows], [
             ("0.2.10", True, False, True, False), ("0.2.9", True, False, False, False),
             ("0.2.0", False, True, True, False), ("0.1.9", False, True, False, False)])
+
+    def test_catalog_names_the_projects_of_each_version(self):
+        self.sdk("0.2.1")
+        for name, text in [("a", '{"sdk":"0.2.1"}'), ("b", '{"sdk":"0.2.0"}'), ("broken", "{"), ("empty", "[]")]:
+            (self.root / name).mkdir()
+            (self.root / name / "game.json").write_text(text)
+        paths = [str(self.root / n) for n in ("a", "b", "broken", "empty", "gone")]
+        rows = {r["version"]: r for r in projects.catalog(paths)}
+        self.assertEqual(rows["0.2.1"]["projects"], paths[:1])
+        self.assertEqual(rows["0.2.0"]["projects"], paths[1:2])
+        self.assertGreater(rows["0.2.1"]["bytes"], 2)
+        self.assertEqual(rows["0.2.0"]["bytes"], 0)
+        with self.assertRaises(ValueError):
+            projects.catalog("a")
+
+    def test_remove(self):
+        self.sdk("0.2.1")
+        self.core.remove_sdk("0.2.1")
+        self.assertFalse((self.root / "home/sdks/0.2.1").exists())
+        with self.assertRaisesRegex(ValueError, "not installed"):
+            self.core.remove_sdk("0.2.1")
 
     def test_create(self):
         path = self.root / "new-game"

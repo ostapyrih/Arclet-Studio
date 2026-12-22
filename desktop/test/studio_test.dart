@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/strings.dart';
@@ -149,6 +150,66 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  Json version(
+    String name, {
+    bool installed = true,
+    bool scenes = true,
+    List<String> projects = const [],
+  }) => {
+    'version': name,
+    'installed': installed,
+    'published': true,
+    'compatible': true,
+    'scenes': scenes,
+    'bytes': installed ? 3 << 20 : 0,
+    'projects': projects,
+  };
+
+  testWidgets('removing an SDK names the games that need it', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake()
+      ..catalog = [
+        version('0.2.2'),
+        version('0.2.1', projects: ['/games/jumper']),
+        version('0.2.0', installed: false),
+      ];
+    studio.prefs.page = 'sdk';
+    await tester.pumpWidget(StudioApp(studio));
+    expect(find.text('Installed  ·  3.0 MB  ·  jumper'), findsOneWidget);
+    expect(find.byTooltip('Remove SDK 0.2.0'), findsNothing);
+    await tester.tap(find.byTooltip('Remove SDK 0.2.1'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('need it again: jumper'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove SDK 0.2.2'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('need it again'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('offers only a newer SDK that this game can use', () {
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.1'}
+      ..catalog = [
+        version('0.2.3', scenes: false),
+        version('0.2.2', installed: false),
+        version('0.2.1'),
+        version('0.2.0'),
+      ];
+    expect(studio.newerSdk?['version'], '0.2.3');
+    studio.features = {'scenes': true};
+    expect(studio.newerSdk?['version'], '0.2.2');
+    studio.project = {...studio.project!, 'sdk': '0.2.3'};
+    expect(studio.newerSdk, isNull);
+    studio.project = {...studio.project!, 'sdk': '9.0.0'};
+    expect(studio.newerSdk, isNull);
   });
 
   testWidgets('inspector filters by result and shows details', (tester) async {

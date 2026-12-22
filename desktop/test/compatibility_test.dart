@@ -34,6 +34,7 @@ void main() {
       'session.stop',
       'session.input',
       'sdk.catalog',
+      'sdk.remove',
       'sdk.install',
       'sdk.select',
       'tools.check',

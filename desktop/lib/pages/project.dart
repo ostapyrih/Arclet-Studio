@@ -227,6 +227,21 @@ class _ProjectPageState extends State<ProjectPage> {
                         ? null
                         : _select,
                   ),
+                  if (studio.newerSdk case final Json row)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: studio.installing != null
+                          ? Text(context.t('installing'))
+                          : FilledButton.tonalIcon(
+                              onPressed: studio.busy
+                                  ? null
+                                  : () => _select(row['version']),
+                              icon: const Icon(Icons.upgrade, size: 19),
+                              label: Text(
+                                context.t('moveSdk', [row['version']]),
+                              ),
+                            ),
+                    ),
                   Text(context.t('sdkMore'), style: context.small),
                   const SizedBox(height: 26),
                   Text(context.t('builds'), style: context.heading),

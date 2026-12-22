@@ -527,7 +527,9 @@ class Studio extends ChangeNotifier {
   }
 
   Future<void> refreshSdk() async {
-    final rows = await core!.call('sdk.catalog');
+    final rows = await core!.call('sdk.catalog', {
+      if (manager) 'projects': prefs.recent,
+    });
     catalog = List<Json>.from(rows);
     tools = await core!.call('tools.check');
     notifyListeners();
@@ -548,7 +550,33 @@ class Studio extends ChangeNotifier {
   Future<void> installSdk(String version) => _guard(() => _install(version));
   Future<void> checkTools() => _guard(refreshSdk);
 
+  Future<void> removeSdk(String version) => _guard(() async {
+    await core!.call('sdk.remove', {'version': version});
+    await refreshSdk();
+    note(t('logRemoved', [version]), 'ready');
+  });
+
+  /// The newest SDK this game can move to, when there is one.
+  Json? get newerSdk {
+    final String? pin = project?['sdk'];
+    // The catalog is newest first and ends the search at the pinned version.
+    for (final row in catalog) {
+      if (pin == null || row['version'] == pin) return null;
+      if (row['compatible'] &&
+          (row['scenes'] || features['scenes'] != true) &&
+          catalog.any((r) => r['version'] == pin)) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /// Moves the game to [version], downloading it when it is not here yet.
   Future<void> selectSdk(String version) => _guard(() async {
+    await _saveScenes();
+    if (!catalog.any((r) => r['version'] == version && r['installed'])) {
+      await _install(version);
+    }
     await core!.call('sdk.select', {'version': version});
     await _open(path!);
     note(t('logOpened', [project!['id'], version]), 'ready');

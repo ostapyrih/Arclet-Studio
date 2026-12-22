@@ -304,9 +304,26 @@ const strings = <String, (String, String)>{
   'incompatible': ('Not for this Core', 'Не для цього Core'),
   'useSdkTitle': ('Switch to SDK {0}?', 'Перейти на SDK {0}?'),
   'useSdkText': (
-    'The version in game.json will change after a check.',
-    'Після перевірки версія в game.json зміниться.',
+    'It is downloaded if needed. The version in game.json changes after a check.',
+    'Якщо цієї версії ще немає, Studio її завантажить. Після перевірки версія в game.json зміниться.',
   ),
+  'moveSdk': ('Move to SDK {0}', 'Перейти на SDK {0}'),
+  'remove': ('Remove', 'Видалити'),
+  'removeSdk': ('Remove SDK {0}', 'Видалити SDK {0}'),
+  'removeSdkTitle': ('Remove SDK {0}?', 'Видалити SDK {0}?'),
+  'removeSdkUsed': (
+    'These games are pinned to it and will need it again: {0}.',
+    'На ній стоять ігри, яким вона знову знадобиться: {0}.',
+  ),
+  'removeSdkText': (
+    'Game files do not change. You can install this version again at any time.',
+    'Файли ігор не зміняться. Цю версію можна будь-коли встановити знову.',
+  ),
+  'removeSdkLocal': (
+    'Game files do not change. This version is not published, so Studio cannot download it again.',
+    'Файли ігор не зміняться. Цю версію не опубліковано, тож Studio не зможе завантажити її знову.',
+  ),
+  'logRemoved': ('SDK {0} removed', 'SDK {0} видалено'),
   'switchSdk': ('Switch', 'Перейти'),
   'needSdk': (
     'Install a compatible SDK first.',

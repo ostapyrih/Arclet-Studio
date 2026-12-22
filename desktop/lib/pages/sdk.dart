@@ -41,6 +41,40 @@ class SdkPage extends StatelessWidget {
       ),
     );
 
+    String names(Map<String, dynamic> row) => [
+      for (final path in row['projects'] as List? ?? const [])
+        projectName(path),
+    ].join(', ');
+
+    Future<void> remove(Map<String, dynamic> row) async {
+      final String version = row['version'];
+      if (await confirm(
+        context,
+        title: context.t('removeSdkTitle', [version]),
+        text: [
+          if (names(row).isNotEmpty) context.t('removeSdkUsed', [names(row)]),
+          context.t(row['published'] ? 'removeSdkText' : 'removeSdkLocal'),
+        ].join('\n\n'),
+        action: context.t('remove'),
+        cancel: context.t('cancel'),
+      )) {
+        await studio.removeSdk(version);
+      }
+    }
+
+    String about(Map<String, dynamic> row) => [
+      context.t(
+        !row['compatible']
+            ? 'incompatible'
+            : row['installed']
+            ? 'installed'
+            : 'available',
+      ),
+      if (row['installed'])
+        '${((row['bytes'] ?? 0) / (1 << 20)).toStringAsFixed(1)} MB',
+      if (names(row).isNotEmpty) names(row),
+    ].join('  ·  ');
+
     Widget action(Map<String, dynamic> row) {
       final String version = row['version'];
       if (studio.installing == version) return Text(context.t('installing'));
@@ -50,7 +84,11 @@ class SdkPage extends StatelessWidget {
           child: Text(context.t('install')),
         );
       }
-      return const SizedBox();
+      return IconButton(
+        tooltip: context.t('removeSdk', [version]),
+        onPressed: studio.busy ? null : () => remove(row),
+        icon: const Icon(Icons.delete_outline, size: 20),
+      );
     }
 
     return PageFrame(
@@ -75,13 +113,9 @@ class SdkPage extends StatelessWidget {
                   ListTile(
                     title: Text(row['version']),
                     subtitle: Text(
-                      context.t(
-                        !row['compatible']
-                            ? 'incompatible'
-                            : row['installed']
-                            ? 'installed'
-                            : 'available',
-                      ),
+                      about(row),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: context.small,
                     ),
                     trailing: action(row),
