@@ -107,4 +107,15 @@ jobs:
           ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
         run: python tests/host_smoke.py
       - name: Make a game through MCP alone, then beside an editor
+        env:
+          ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
         run: python tests/mcp_smoke.py
+      - name: Make a menu and two levels from an empty project and play them
+        env:
+          ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
+        run: python tests/level_smoke.py --keep level ${{ runner.os == 'Linux' && '--build' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: level-game
+          path: level/
