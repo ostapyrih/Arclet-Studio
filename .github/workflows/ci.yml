@@ -96,7 +96,7 @@ jobs:
         if: runner.os == 'Linux'
         with:
           repository: ostapyrih/Arclet-CLI
-          ref: 5566188c356cdf445c3b2443127949be9c34a318
+          ref: cda65c94faed6dcf5d08720167f5f86769606afd
           path: cli-source
           persist-credentials: false
       - run: python -m pip install --no-deps ./cli-source
