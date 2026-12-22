@@ -114,3 +114,5 @@ When a checklist item is done, mark it there with what was verified, where and o
 - **Stop only processes you started.** Work in your own clone, not in the owner's checkout.
 - **Report faithfully.** Say what was verified, where (simulator, QEMU, which board) and
   on which version, and what was not.
+- Do not push changes to `.github/workflows` while a release runs: GitHub then refuses to
+  create the release tag (403), because its workflow files differ from `main`.
