@@ -1,6 +1,15 @@
 name: Portable Studio
 on:
   workflow_call:
+    inputs:
+      os:
+        description: JSON list of runners
+        required: true
+        type: string
+      ref:
+        description: Commit or tag to build; empty for the caller's
+        type: string
+        default: ''
   workflow_dispatch:
   push:
     branches: [main]
@@ -11,10 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-latest, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.os || '["windows-2022", "ubuntu-latest", "macos-15", "macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK

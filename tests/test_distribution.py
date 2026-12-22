@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
+import subprocess
 import tempfile
+import tomllib
 import unittest
 
 from cryptography.exceptions import InvalidSignature
@@ -36,6 +38,26 @@ class DistributionTests(unittest.TestCase):
             manifest.write_bytes(manifest.read_bytes() + b" ")
             with self.assertRaises(InvalidSignature):
                 verify()
+
+    def test_macos_joins_a_published_core(self):
+        version = tomllib.loads((dist.ROOT / "pyproject.toml").read_text())["project"]["version"]
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dist.ROOT, text=True).strip()
+        key = Ed25519PrivateKey.generate()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "release.json").write_text(json.dumps(dict(
+                schema=1, component="studio", release_version=version, source_commit=commit,
+                compatibility={}, assets={})))
+            for names in (["core-x86_64-pc-windows-msvc.zip", "core-x86_64-unknown-linux-gnu.tar.gz"],
+                          ["core-aarch64-apple-darwin.tar.gz", "core-x86_64-apple-darwin.tar.gz"]):
+                before = json.loads((folder / "release.json").read_bytes())["assets"]
+                for name in names:
+                    (folder / name).write_bytes(name.encode())
+                dist.stage(folder, "studio")
+                dist.sign(folder, key)
+                after = dist.verify(folder, key.public_key(), "studio", version)["assets"]
+                self.assertEqual(after, before | {name: after[name] for name in names})
+            self.assertEqual(len(after), 4)
 
     def test_reject_unsafe_names(self):
         for name in ("../escape", "/absolute", "C:\\bad", "file:stream"):

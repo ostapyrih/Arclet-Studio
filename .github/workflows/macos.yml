@@ -1,0 +1,68 @@
+name: macOS Core
+# Adds the macOS archives to a published Core release. GitHub may have no macOS
+# machine for hours, so the release itself does not wait for them.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published Core version (without v)'
+        required: true
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/portable.yml
+    with:
+      os: '["macos-15", "macos-15-intel"]'
+      ref: refs/tags/v${{ inputs.version }}
+
+  attach:
+    needs: portable
+    runs-on: ubuntu-latest
+    # Desktop release reads the same manifest.
+    concurrency:
+      group: arclet-tool-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cryptography>=41'
+      - name: Download and verify the published release
+        env:
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+        run: |
+          gh release download "v$VERSION" --dir dist --repo "$GITHUB_REPOSITORY"
+          base64 -d <<< "$ARCLET_RELEASE_PUB" > "$RUNNER_TEMP/release.pub"
+          python source/tools/distribution.py verify dist studio "$RUNNER_TEMP/release.pub" "$VERSION"
+          test -z "$(find dist -name 'core-*-apple-darwin*')"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Core-macos-*
+          merge-multiple: true
+          path: dist
+      - name: Sign the manifest with macOS
+        env:
+          ARCLET_RELEASE_KEY: ${{ secrets.ARCLET_RELEASE_KEY }}
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+        run: |
+          test "$(find dist -name 'core-*-apple-darwin.tar.gz' | wc -l)" = 2
+          python source/tools/sign_release.py studio "$VERSION" dist
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Add the archives, then the manifest
+        run: |
+          gh release upload "v$VERSION" dist/core-*-apple-darwin.tar.gz --repo "$GITHUB_REPOSITORY"
+          gh release upload "v$VERSION" dist/release.json dist/release.json.sig dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

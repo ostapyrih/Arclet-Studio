@@ -68,6 +68,8 @@ jobs:
     if: ${{ github.event_name == 'push' || inputs.publish == true }}
     needs: build
     uses: ./.github/workflows/portable.yml
+    with:
+      os: '["windows-2022", "ubuntu-latest"]'
 
   publish:
     if: ${{ github.event_name == 'push' || inputs.publish == true }}
@@ -99,7 +101,7 @@ jobs:
           ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          test "$(find dist -name 'core-*' | wc -l)" = 4
+          test "$(find dist -name 'core-*' | wc -l)" = 2
           python source/tools/sign_release.py studio "$VERSION" dist
       - name: Verify and publish immutable version
         env:
@@ -139,3 +141,15 @@ jobs:
           test "$resolved" = "$SOURCE_SHA" || { echo "Tag points to a different commit"; exit 1; }
           gh release create "$tag" dist/* --verify-tag --generate-notes --draft --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  # macOS joins the release when GitHub has machines for it.
+  macos:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/dispatches" -f ref=main -f "inputs[version]=$VERSION"

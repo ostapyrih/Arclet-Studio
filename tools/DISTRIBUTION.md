@@ -10,8 +10,10 @@ through the updater.
 
 The repository owner completes [one-time setup](SIGNING.md) on a trusted PC.
 Run Release on main with the exact Core version and publish enabled only
-when approved. It signs the manifest containing the four portable archives
-and publishes vX.Y.Z. Run Desktop release on main with that exact signed
+when approved. It signs the manifest with the Windows and Linux archives,
+publishes vX.Y.Z and starts macOS Core. That workflow builds both macOS archives
+from the tag, adds them to the release and signs the manifest again. If GitHub
+had no macOS machine, re-run its failed jobs later; nothing else waits for it. Run Desktop release on main with that exact signed
 Core version. Test the candidate first, then enable publication to create
 desktop-vX.Y.Z. Bump desktop/pubspec.yaml before each new Desktop release.
 Rewrite desktop/RELEASE_NOTES.md too.
