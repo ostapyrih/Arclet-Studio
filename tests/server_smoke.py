@@ -18,7 +18,7 @@ def project(folder):
     (root / "studio").mkdir()
     shutil.copyfile(Path(__file__).with_name("fixtures") / "cloud_module.cpp", root / "server/server.cpp")
     (root / "game.json").write_text(json.dumps(dict(
-        sdk=os.environ.get("ARCLET_SDK_PIN", "0.2.5"), id="server-smoke", name="Server smoke", version="1.0.0", type="native",
+        sdk=os.environ.get("ARCLET_SDK_PIN", "0.2.6"), id="server-smoke", name="Server smoke", version="1.0.0", type="native",
         server="server/server.cpp", sessions=dict(max_players=2, player_create=False, relay=False, wasm=True))))
     for service, scopes in (("database", {"module-own": "private", "module-only": "shared"}), ("storage", {"module-world": "shared"})):
         (root / f"studio/{service}.json").write_text(json.dumps(

@@ -27,7 +27,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.2.5 --from ./Arclet-SDK
+arclet sdk install 0.2.6 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -35,7 +35,7 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The local simulator works without the CLI.
 The host simulator needs a C++17 compiler and zlib development headers.
 Windows builds use MSYS2 UCRT64 GCC and zlib with the UCRT64 bin directory
-on PATH. Use SDK 0.2.5 sources for Windows native builds. The standalone
+on PATH. Use SDK 0.2.6 sources for Windows native builds. The standalone
 SDL QEMU panel uses POSIX descriptors. Use headless sessions on Windows.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
 in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.0

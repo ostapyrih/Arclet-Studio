@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@d86429e1afd32d87dd80793bd148c8b22e351a07
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@a1bf028edf13220ef0020128be2661b95881e724
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
       - name: A new Windows without the root certificates of the download sites
@@ -44,5 +44,9 @@ jobs:
         if: always()
       - name: Start every console, give it a game and leave it
         if: always()
-        timeout-minutes: 8
-        run: python tests/device_smoke.py --install
+        shell: bash
+        # A console that outlives a failed check would keep the step open through its output.
+        run: |
+          code=0; python -u tests/device_smoke.py --install > devices.log 2>&1 < /dev/null || code=$?
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
+          cat devices.log; exit $code

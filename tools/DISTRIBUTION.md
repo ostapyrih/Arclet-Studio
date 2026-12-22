@@ -60,7 +60,7 @@ files listed in the verified manifest. These commands do not publish.
 
 ## Core 0.2.9 service acceptance
 
-Check the SDK 0.2.5 payload and manager, CLI 0.2.10 wheel and Core 0.2.9
+Check the SDK 0.2.6 payload and manager, CLI 0.2.10 wheel and Core 0.2.9
 wheel against the trusted candidate manifests. Install the three wheels
 in one clean environment. Extract the service check ZIP to another directory.
 Run the following outside all checkouts. Substitute the absolute paths and

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@d86429e1afd32d87dd80793bd148c8b22e351a07
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@a1bf028edf13220ef0020128be2661b95881e724
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@0a274c03c6d1335521d0e81ec9776ca4a1161ad6
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Fetch pinned Network sources (SHA-256 repository)
         run: |
-          revision=b71043c5bdc196c1b1e323fe26ddc601e0584bf572d616eff754439e0ae45fae
+          revision=50bd2b3da2a0b1d5c536fc3d674fcd2d9fed78959344abe0db09e78eb91c0d57
           git init --object-format=sha256 network
           git -C network fetch --depth=1 --no-tags https://github.com/ostapyrih/Arclet-Network.git "$revision"
           git -C network checkout --detach "$revision"
@@ -80,14 +80,14 @@ jobs:
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
-      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@d86429e1afd32d87dd80793bd148c8b22e351a07
+      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@a1bf028edf13220ef0020128be2661b95881e724
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@0a274c03c6d1335521d0e81ec9776ca4a1161ad6
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: d86429e1afd32d87dd80793bd148c8b22e351a07
+          ref: a1bf028edf13220ef0020128be2661b95881e724
           path: sdk-source
           persist-credentials: false
       - name: Convert assets with the SDK tools
