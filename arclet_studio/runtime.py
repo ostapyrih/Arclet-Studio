@@ -59,6 +59,7 @@ class Runtime(LocalTransport):
         self.tick = time.monotonic()
         self.cloud = ServerCloud(stack, params)
         self.opened = set()
+        self.explained = False
         self.db = sqlite3.connect(params["runtime"])
         stack.callback(self.db.close)
         self.db.executescript("""
@@ -120,6 +121,10 @@ class Runtime(LocalTransport):
         try:
             box, actor = Mailbox(self.engine, CALL_VM), Actor(self.cloud, self.player)
             if box.size is None:
+                if not self.explained:
+                    self.explained = True
+                    self.emit("log", source="studio", player=self.player, text="The server code cannot answer calls: "
+                              "it needs SDK 0.2.5 or newer, arclet/cloud_server.h and ARC_SERVER_CALL")
                 raise Rejected(409)
             payload, status = struct.pack("<Q28sI", self.player, method, len(data)) + data, CALL
             with self.cloud.transaction() as keep:

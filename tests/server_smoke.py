@@ -18,12 +18,31 @@ def project(folder):
     (root / "studio").mkdir()
     shutil.copyfile(Path(__file__).with_name("fixtures") / "cloud_module.cpp", root / "server/server.cpp")
     (root / "game.json").write_text(json.dumps(dict(
-        sdk=os.environ.get("ARCLET_SDK_PIN", "0.2.4"), id="server-smoke", name="Server smoke", version="1.0.0", type="native",
+        sdk=os.environ.get("ARCLET_SDK_PIN", "0.2.5"), id="server-smoke", name="Server smoke", version="1.0.0", type="native",
         server="server/server.cpp", sessions=dict(max_players=2, player_create=False, relay=False, wasm=True))))
     for service, scopes in (("database", {"module-own": "private", "module-only": "shared"}), ("storage", {"module-world": "shared"})):
         (root / f"studio/{service}.json").write_text(json.dumps(
             {"collections": {name: dict(scope=scope, rules=READ) for name, scope in scopes.items()}}))
     return root
+
+
+def without_calls():
+    """Server code of an older SDK is refused with one explanation."""
+    with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
+        root, folder, events = project(work), Path(work), []
+        (root / "server/server.cpp").write_text("#include <arclet/server.h>\nint arc_event(int, int, int) { return 0; }\n")
+        runtime = Runtime(stack, lambda name, **data: events.append((name, data)), dict(
+            root=str(root), media=str(folder / "media"), capacity=2, version="1.0.0", player=1,
+            **{name: str(folder / name) for name in ("runtime", "database", "storage")}))
+        runtime.service_used(1)
+        for nonce in (b"attempt01", b"attempt02"):
+            try:
+                runtime.rpc(nonce, b"anything", b"")
+                raise AssertionError("must refuse")
+            except Rejected as refused:
+                assert refused.args == (409,)
+        logs = [data["text"] for name, data in events if name == "log"]
+        assert len(logs) == 1 and "ARC_SERVER_CALL" in logs[0], logs
 
 
 def main():
@@ -61,6 +80,7 @@ def main():
                 assert world.request is None and runtime.instances
             # Closing the run saved the world, so the next one goes on.
             assert database("SELECT body FROM docs WHERE key='world'") == [(b'{"starts": %d}' % start,)]
+    without_calls()
     print("Verified server code on Local Database and Files: a call, a refusal, a replay and a world kept over three runs")
 
 

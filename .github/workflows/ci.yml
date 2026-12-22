@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Fetch pinned Network sources (SHA-256 repository)
         run: |
-          revision=21c932bd59d236803e647ec8ad1426d594eff1ee9e841270aa93278aab738147
+          revision=b71043c5bdc196c1b1e323fe26ddc601e0584bf572d616eff754439e0ae45fae
           git init --object-format=sha256 network
           git -C network fetch --depth=1 --no-tags https://github.com/ostapyrih/Arclet-Network.git "$revision"
           git -C network checkout --detach "$revision"
