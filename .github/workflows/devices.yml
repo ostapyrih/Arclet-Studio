@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, main-dburuw]
     paths: [arclet_studio/console.py, arclet_studio/run.py, arclet_studio/tools.py, arclet_studio/platform_io.py,
-            tests/device_smoke.py, .github/workflows/devices.yml]
+            arclet_studio/link.py, tests/device_smoke.py, tests/link_smoke.py, .github/workflows/devices.yml]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@1527e926e2ce9e8a458a1de20e848082f7037cac
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@3bc2ec77e1b49489a7855de4dce91ad4588ef215
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
       - name: Install the tools of Studio as a person does
@@ -64,3 +64,11 @@ jobs:
           code=0; timeout -k 5 420 python -u tests/device_smoke.py > devices.log 2>&1 < /dev/null || code=$?
           if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
           cat devices.log; exit $code
+      - name: Local services and a match of two consoles
+        if: always()
+        shell: bash
+        run: |
+          python -c "import arclet_sdk; arclet_sdk.install_published('0.2.8')"
+          code=0; timeout -k 5 420 python -u tests/link_smoke.py > link.log 2>&1 < /dev/null || code=$?
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
+          cat link.log; exit $code

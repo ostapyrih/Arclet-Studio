@@ -26,8 +26,8 @@ def fixture():
 
 
 def manifest(image):
-    meta = {"format": 0, "version": "0.2.7", "factory": {"studio-s3": {
-        "url": f"{factory._RELEASES}/v0.2.7/factory-studio-s3.bin",
+    meta = {"format": 0, "version": "0.2.8", "factory": {"studio-s3": {
+        "url": f"{factory._RELEASES}/v0.2.8/factory-studio-s3.bin",
         "sha512": hashlib.sha512(image).hexdigest(),
         "size": len(image), "partitions": "arclet_16mb_fs"}}}
     return json.dumps(meta).encode()
@@ -70,7 +70,7 @@ class SignedFactory(unittest.TestCase):
         with patch.object(factory, "download", side_effect=[self.meta, self.sig, b"\0" * len(self.image)]):
             with self.assertRaisesRegex(ValueError, "SHA-512"):
                 factory.official_factory(cache, self.key)
-        corrupted_meta = self.meta.replace(b"0.2.7", b"0.2.8")
+        corrupted_meta = self.meta.replace(b"0.2.8", b"0.2.9")
         with self.assertRaisesRegex(ValueError, "signature"):
             factory.verify_manifest(corrupted_meta, self.sig, self.pub)
 
