@@ -52,7 +52,8 @@ class API(BaseHTTPRequestHandler):
                 s.created = json.loads(body)
                 return self.reply(201, self.project())
             return self.reply(200, dict(nick="Dev", projects=[dict(game="demo", title="Demo", owned=True,
-                                                                   review_kind=None, review_status=None)]))
+                                                                   review_kind=None, review_status=None)],
+                                        consoles=[dict(number=7, name="Mono", online=True, allowed=False)]))
         if not s.created:
             return self.reply(404, "404 page not found")
         if path == "projects/demo":
@@ -141,7 +142,9 @@ class StoreTest(unittest.TestCase):
         state = self.ask("release.create")
         self.assertEqual((state["done"], state["nick"], state["project"]["title"]), (True, "Dev", "Demo"))
         self.assertEqual(self.server.created["name"], {"en": "Demo", "uk": "Демо"})
-        self.assertEqual(self.ask("account.projects")["projects"], [dict(game="demo", title="Demo", owned=True)])
+        event = self.ask("account.projects")
+        self.assertEqual(event["projects"], [dict(game="demo", title="Demo", owned=True)])
+        self.assertEqual(event["consoles"], [dict(number=7, name="Mono", online=True, allowed=False)])
 
         for level in (1, 2):
             file = self.root.parent / f"{level}.png"

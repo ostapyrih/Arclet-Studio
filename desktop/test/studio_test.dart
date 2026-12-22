@@ -568,11 +568,19 @@ void main() {
         },
         {'game': 'other', 'title': 'Other', 'owned': false},
       ],
+      'consoles': [
+        {'number': 7, 'name': 'Mono', 'online': true, 'allowed': false},
+      ],
     });
     await tester.pump();
     expect(find.text('Dev'), findsNWidgets(2));
     expect(find.text('In review'), findsOneWidget);
     expect(find.text('Tester'), findsOneWidget);
+    studio.prefs.page = 'devices';
+    await tester.pumpWidget(StudioApp(studio, key: UniqueKey()));
+    await tester.pump();
+    expect(find.text('Mono  #7'), findsOneWidget);
+    expect(find.text('online  ·  Development access revoked'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

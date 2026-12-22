@@ -116,6 +116,9 @@ class Studio extends ChangeNotifier {
   Json account = const {};
   String? nick;
   List<Json>? cloud;
+
+  /// The account's consoles in developer mode.
+  List<Json> cloudConsoles = const [];
   String? cloudError;
   String cloudPage = '';
   Json? release;
@@ -1245,6 +1248,7 @@ class Studio extends ChangeNotifier {
       account = {if (state['waiting'] == true) ...account, ...state};
       if (state['signedIn'] != true) {
         nick = release = cloud = null;
+        cloudConsoles = const [];
       } else if (manager) {
         await core!.call('account.projects');
       } else if (project != null) {
@@ -1495,6 +1499,7 @@ class Studio extends ChangeNotifier {
         refreshAccount();
       } else {
         nick = release = cloud = null;
+        cloudConsoles = const [];
       }
       notifyListeners();
       return;
@@ -1533,6 +1538,7 @@ class Studio extends ChangeNotifier {
       if (cloudError == null) {
         nick = e['nick'];
         cloud = List<Json>.from(e['projects']);
+        cloudConsoles = List<Json>.from(e['consoles']);
       }
       if (e['signedOut'] == true) account = const {'signedIn': false};
       notifyListeners();

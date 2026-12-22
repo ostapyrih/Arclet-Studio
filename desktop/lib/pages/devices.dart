@@ -178,6 +178,32 @@ class DevicesPage extends StatelessWidget {
                 ),
               ),
           ]),
+        if (studio.cloudConsoles.isNotEmpty) ...[
+          const SizedBox(height: 26),
+          Text(context.t('developerConsoles'), style: context.heading),
+          const SizedBox(height: 8),
+          card([
+            for (final d in studio.cloudConsoles)
+              ListTile(
+                leading: Icon(
+                  Icons.developer_mode_rounded,
+                  color: d['online'] == true ? context.c.mint : context.c.muted,
+                ),
+                title: Text('${d['name']}  #${d['number']}'),
+                subtitle: Text(
+                  [
+                    context.t(
+                      d['online'] == true ? 'consoleOnline' : 'consoleOffline',
+                    ),
+                    if (d['allowed'] != true) context.t('developmentRevoked'),
+                  ].join('  ·  '),
+                  style: context.small,
+                ),
+              ),
+          ]),
+          const SizedBox(height: 6),
+          Text(context.t('developerConsolesHint'), style: context.small),
+        ],
         const SizedBox(height: 26),
         Text(context.t('tools'), style: context.heading),
         const SizedBox(height: 8),

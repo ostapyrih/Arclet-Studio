@@ -760,6 +760,20 @@ const strings = <String, (String, String)>{
     'Підключи консоль USB-кабелем, який передає дані. Вона зʼявиться тут сама.',
   ),
   'usbConsole': ('Console on {0}', 'Консоль на {0}'),
+  'developerConsoles': (
+    'Your consoles in developer mode',
+    'Твої консолі в режимі розробника',
+  ),
+  'developerConsolesHint': (
+    'Development services answer to these consoles. Revoke access on the website, under Consoles.',
+    'Сервіси Development відповідають цим консолям. Відкликати доступ можна на сайті, у розділі «Консолі».',
+  ),
+  'consoleOnline': ('online', 'у мережі'),
+  'consoleOffline': ('offline', 'не в мережі'),
+  'developmentRevoked': (
+    'Development access revoked',
+    'доступ до Development відкликано',
+  ),
   'usbHint': (
     'Close other programs that use this port.',
     'Закрий інші програми, які використовують цей порт.',

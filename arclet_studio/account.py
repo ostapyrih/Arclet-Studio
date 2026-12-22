@@ -108,7 +108,8 @@ class Account:
             data = projects.fetch(base, self.token(store))
             result.update(nick=data["nick"], projects=[
                 {k: row[k] for k in ("game", "title", "owned", "review_kind", "review_status") if row.get(k) is not None}
-                for row in data["projects"]])
+                for row in data["projects"]], consoles=[
+                {k: row[k] for k in ("number", "name", "online", "allowed")} for row in data["consoles"]])
         except (OSError, KeyError, TypeError, ValueError) as exc:
             result.update(reason=reason(exc), signedOut=isinstance(exc, HTTPError) and exc.code == 401)
         self.notify(result)
