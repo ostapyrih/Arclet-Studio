@@ -330,9 +330,6 @@ def main():
         if isinstance(exc, FileNotFoundError) and params.get("target") == "host":
             emit("failed", reason="C++ compiler not found. Install one with zlib and add it to PATH.")
             return
-        if params.get("method") == "tools.install" and isinstance(exc, (URLError, ConnectionError, TimeoutError)):
-            emit("failed", reason="Could not download. Check the connection and try again")
-            return
         # What a tool or a virtual console says about itself has nothing private in it.
         local = params.get("method") == "tools.install" or params.get("target") == "qemu"
         message = str(exc) if isinstance(exc, ValueError) and (local or str(exc).startswith(

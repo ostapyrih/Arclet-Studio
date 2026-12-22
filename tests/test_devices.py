@@ -1,11 +1,14 @@
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import os
 from pathlib import Path
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
+from urllib.error import URLError
 
 from arclet_studio import devices, tools
 from arclet_studio.core import Core
@@ -130,6 +133,34 @@ class ToolsTest(Home):
             self.install(self.pack())
         self.assertIsNone(tools.installed("emulator"))
         self.assertEqual([p.name for p in tools.base().iterdir()], ["lock"])
+
+    def test_download_goes_on_after_a_break_and_names_the_cause(self):
+        data, asked = bytes(range(256)) * 40, []
+
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self):
+                start = int(self.headers["Range"][6:-1])
+                asked.append(start)
+                self.send_response(206)
+                self.send_header("Content-Length", str(len(data) - start))
+                self.end_headers()
+                self.wfile.write(data[start:start + 4000])  # and hangs up
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        source = tools.Archive(f"http://127.0.0.1:{server.server_port}/tool", "", len(data))
+        with patch.object(tools.time, "sleep"):
+            self.assertEqual(b"".join(tools._download(source, self.home / "tool")), data)
+            self.assertEqual((self.home / "tool").read_bytes(), data)
+            self.assertEqual(asked, [0, 4000, 8000])
+            with self.assertRaisesRegex(ValueError, "from 127.0.0.1: .*(refused|10061)"):
+                with patch.object(tools, "urlopen", side_effect=URLError(ConnectionRefusedError("refused"))):
+                    list(tools._download(source, self.home / "tool"))
 
     def test_one_change_at_a_time(self):
         with tools.alone(), self.assertRaisesRegex(ValueError, "Another window"):

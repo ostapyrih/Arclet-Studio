@@ -4,20 +4,25 @@ They are not part of the installer: most people need none or one of them, and to
 more than a gigabyte. Nothing outside the Arclet folder changes. What the person already has is used first."""
 import contextlib
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import tarfile
 import tempfile
+import time
 from typing import NamedTuple
-from urllib.request import urlopen
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 import zipfile
 
 import arclet_sdk as sdk
+import certifi
 
 from .platform_io import EXE, lock_flash
 
@@ -179,6 +184,34 @@ def alone():
         yield
 
 
+def _download(source, path):
+    """Yields the bytes as they arrive; a broken connection goes on from where it stopped."""
+    # A new Windows does not have every root certificate yet, and only its own programs fetch them.
+    trust = ssl.create_default_context()
+    trust.load_verify_locations(certifi.where())
+    done, failures = 0, 0
+    with path.open("wb") as out:
+        while done < source.size:
+            try:
+                with urlopen(Request(source.url, headers={"Range": f"bytes={done}-"}), timeout=60, context=trust) as reply:
+                    if done and reply.status != 206:
+                        raise OSError("the server cannot continue a download")
+                    while block := reply.read(1 << 18):
+                        out.write(block)
+                        done += len(block)
+                        yield block
+                if done < source.size:
+                    raise OSError("the connection was closed early")
+            except (OSError, HTTPException) as exc:
+                if shutil.disk_usage(path.parent).free < 1 << 20:
+                    raise
+                failures += 1
+                cause = getattr(exc, "reason", None) or exc
+                if failures > 3 or isinstance(cause, ssl.SSLCertVerificationError):
+                    raise ValueError(f"Could not download from {urlsplit(source.url).hostname}: {cause}") from None
+                time.sleep(failures)
+
+
 def _unpack(path, target, keep):
     wanted = re.compile(keep)
     if path.suffix in (".zip", ".whl"):
@@ -223,14 +256,12 @@ def install(name, progress=lambda done, total: None):
             unpacked.mkdir()
             for source, part in zip(sources, tool.parts):
                 saved, digest = Path(work) / source.url.rsplit("/", 1)[1], hashlib.sha256()
-                with urlopen(source.url, timeout=60) as reply, saved.open("wb") as out:
-                    while block := reply.read(1 << 18):
-                        out.write(block)
-                        digest.update(block)
-                        done += len(block)
-                        if (now := min(done * 100 // total, 100)) != told:
-                            told = now
-                            progress(min(done, total), total)
+                for block in _download(source, saved):
+                    digest.update(block)
+                    done += len(block)
+                    if (now := min(done * 100 // total, 100)) != told:
+                        told = now
+                        progress(min(done, total), total)
                 if digest.hexdigest() != source.sha256:
                     raise ValueError("The downloaded file does not match its checksum. Nothing was installed")
                 _unpack(saved, unpacked, part.keep)

@@ -8,7 +8,7 @@ version = "0.2.9"
 description = "Arclet simulator, QEMU, and USB developer sessions"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["arclet-sdk-manager>=0.2.4,<0.3", "cryptography>=41"]
+dependencies = ["arclet-sdk-manager>=0.2.4,<0.3", "cryptography>=41", "certifi"]
 
 [tool.setuptools]
 packages = ["arclet_studio"]
