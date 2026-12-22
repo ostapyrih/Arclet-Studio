@@ -23,7 +23,8 @@ jobs:
         with:
           persist-credentials: false
       - id: version
-        run: sed -nE 's/^version: ([0-9.]+)\+.*/version=\1/p' desktop/pubspec.yaml >> "$GITHUB_OUTPUT"
+        run: |
+          sed -nE 's/^version: ([0-9.]+)\+.*/version=\1/p' desktop/pubspec.yaml >> "$GITHUB_OUTPUT"
 
   platform:
     needs: version
