@@ -39,7 +39,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `project.open` | `path` to a game directory. Reads the ID and pin even if the SDK is missing. `features` lists declared `services`, `achievements`, `runtime`, `scenes` and `pair` (two players). |
 | `project.create` | Make a game in a new absolute `path`, whose last part is the game ID, and open it. Optional `title`, `sdk`, `template` and `display`. `template` is `2d` (one scene), `platformer` (two levels) or `code` (default: the SDK's own C++ template). The first two need an SDK whose catalog row has `scenes`. `display` lists `color`, `mono` or both (default). Without `sdk` use the newest installed compatible version. A failure leaves no folder. |
 | `project.files` | `entries` of the game sources, folders first, each with a `path` and a `kind`: `folder`, `scene`, `prefab`, `script`, `image`, `sound`, `text` or `file`. Scenes and prefabs also have an `id`. `scenes` tells whether the game uses them, `start` is the start scene, `problem` says why the scenes cannot be read. `changed` marks an imported file whose original is newer. Build output, hidden files and links are left out. |
-| `project.add` | Create an entry of a `kind` in an existing `folder` (empty for the project itself) and return its `path`. `folder` and `scene` take a `name`. `script` also registers its type when the game has scenes. `asset` copies the absolute `source`; a PNG, tile map, font, sound, song or text table also becomes an asset of the game, and a file that does not convert is refused. The path of the original is kept on this computer only. In a game with scenes, scenes live under `scenes` and scripts under `scripts`. The scene changes are saved at once, so unsaved editor changes are refused. |
+| `project.add` | Create an entry of a `kind` in an existing `folder` (empty for the project itself) and return its `path`. `folder` and `scene` take a `name`. `script` also registers its type when the game has scenes; with `object` it is attached to that object of the draft. `asset` copies the absolute `source`; a PNG, tile map, font, sound, song or text table also becomes an asset of the game, and a file that does not convert is refused. The path of the original is kept on this computer only. In a game with scenes, scenes live under `scenes` and scripts under `scripts`. The scene changes are saved at once, so unsaved editor changes are refused. |
 | `file.read`, `file.write` | One source file by `path`: `text`, or base64 `data` when it is not UTF-8, up to 4 MiB. Writing replaces the whole file in an existing folder. `game.json` is validated first. Scenes, `studio.json` and `assets.json` change only through `editor.*` and `asset.*`. Build output, hidden files and keys are refused. |
 | `sdk.docs` | The guides of the SDK the game uses; with `name`, the `text` of one. |
 | `agent.listen`, `agent.answer`, `agent.connect` | For the window of an open project, see [Agents](#agents-mcp). |
@@ -56,7 +56,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `account.login`, `account.cancel`, `account.logout` | Return at once and report with `account` events: first `url` and `code` to show, then `signedIn` with the `account` nick, or `reason`. The credential is the one of `arclet login`. It stays in the system's store and is never sent over the protocol. |
 | `release.status` | Return at once, then report with one `release` event: `game`, `version`, `page` and `targets` with `target`, `status` (`queued`, `building`, `built`, `failed`), `bytes`, `sha512` and `error`. No targets means this version was not uploaded. `changed` is true when the project's sources differ from the uploaded ones. |
 | `profiles.list`, `devices.list` | QEMU board profiles and detected serial port candidates. USB requires the pyserial extra. Verify board identity before selecting a port. |
-| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
+| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
 | `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
@@ -120,7 +120,7 @@ linked profile. Network needs migration 070 and the game Cloud Data routes.
 Use the same Network origin as the firmware for login, upload and grants.
 Install the USB extra for Core and close other serial monitors.
 
-1. Copy SDK 0.2.3 `database-demo` to an owned developer project. Set the
+1. Copy SDK 0.2.4 `database-demo` to an owned developer project. Set the
    project ID and send it with `arclet upload .`. When both targets are built,
    download the ESP32 build from Builds and run that exact file. Enable Database in Development and
    create a private `diagnostics` collection with owner
@@ -333,7 +333,7 @@ developer image to exercise build, native launch and HOME.
 
 ## Local matchmaking
 
-Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.3 installed.
+Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.4 installed.
 The [queue demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/queue-demo) uses `arc::Matchmaking`, `arc::match` and
 `arc::Sessions::leave`. Core builds once and runs two game processes with
 separate screens, inputs and temporary saves. Each pair gets a private UDP
@@ -374,7 +374,7 @@ process closes both clients and discards the queue.
 ## Local Runtime
 
 Run `python tests/runtime_smoke.py` from the Studio checkout with Core,
-SDK 0.2.3, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
+SDK 0.2.4, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
 The [demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/runtime-demo) runs automatically. The C++ client verifies
 both servers' replies and exits with code zero on success.
 
@@ -486,7 +486,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 pairs an authoring graph with a hand-written game. Run `python tests/scene_smoke.py`
-with CLI 0.2.8, this Core and SDK 0.2.3 installed. The SDK still runs
+with CLI 0.2.9, this Core and SDK 0.2.4 installed. The SDK still runs
 `game_main`. The graph is validated and traced in Core only.
 
 | File | Required fields |
@@ -496,6 +496,9 @@ with CLI 0.2.8, this Core and SDK 0.2.3 installed. The SDK still runs
 | Object | `id`, `name` (string), `components` (array). Optional `parent` points inside the same document. Optional `prefab` points to a prefab ID. |
 | Component | `id`, `type` plus exactly the fields for that type |
 
+- `scene.components` returns every component type with its fields, the allowed
+  values and the value of a new one. See [Scene games](https://github.com/ostapyrih/Arclet-SDK/blob/main/sdk/docs/en/scenes.md)
+  for what each does in the game.
 - `Position2D` has integer `x` and `y`. `Sprite` has an `asset` ID.
 - `Transition` belongs to a scene object. Its `target` is a scene ID. Each
   scene accepts at most one transition per `button` (a, b, up, down, left, right).
@@ -503,7 +506,7 @@ with CLI 0.2.8, this Core and SDK 0.2.3 installed. The SDK still runs
   Keep them when moving files or renaming labels. Update the SDK manifest
   when moving an asset file. Keep its ID and update its binding if renaming
   the SDK symbol. Parent and prefab graphs must be acyclic.
-- The current Core accepts v1 for the SDK 0.2.1 to 0.2.3 pins. Unknown fields and
+- Scenes need SDK 0.2.4 or newer. Unknown fields and
   duplicate JSON keys in scene documents are rejected. Keep UI preferences
   and caches outside the graph. The SDK owns game.json and assets.json.
 
@@ -528,7 +531,7 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `editor.apply` | Pass a nonempty `changes` array. The entire group is validated before commit. Check `applied` before using the ordered `ids`. Validation failures can return a `diagnostic` with file, field, reason and the enclosing scene and object IDs when available. |
 | `editor.undo`, `editor.redo` | Move a group through the in-memory history (up to 50). A new edit clears redo. |
 | `editor.references`, `editor.trace` | Like `scene.references` and `scene.trace`, using draft contents. |
-| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, absolute `x` and `y`, `visible` (also false under a hidden parent), `prefab`, `scripts` and `sprites` (`asset`, absolute `x` and `y`, also from prefabs). Uses the draft when there is one. |
+| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, absolute `x` and `y`, `visible` (also false under a hidden parent), `prefab`, `scripts`, the `anchor` of a Screen, and what it draws, also from prefabs: `sprites`, `tiles`, `texts` in both languages, `boxes` and `marks` such as a camera or an exit. Uses the draft when there is one. |
 | `asset.inspect` | Pass the `path` of a game file. Returns `assets` made from it, each with its `entry` of `assets.json`, scene `id` and `result` or `error`; the `types` it can be; the `size` of a PNG; the names of all `sprites`; and `original`: the imported file's `source` and whether it is `missing` or `changed`, or the game's copy was `edited`. |
 | `asset.propose` | Usual settings for a file `path`, or null when it is not an asset or a map needs a choice of tiles. |
 | `asset.preview` | Convert an `entry` that is not saved. Pass the current `name` when it replaces an asset. Returns the same `result` as `asset.inspect`. |
@@ -536,7 +539,7 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `asset.remove` | Remove the asset `name`. Its file stays. Refused while a scene, map or song uses it. |
 | `asset.reimport` | Copy the changed original over the file at `path`. A file that does not convert is refused and the old one stays. |
 | `editor.preview` | Pass the asset `id`. Returns converted sprite variants, dimensions, bit depth, frame count, transparency index, base64 packed SDK pixels and a custom RGB565 palette or null for the SDK default. |
-| `editor.run` | Pass `scene`, optional `display` and `frames` as for host sessions. Wait for running and use the standard media, session.input and session.stop methods. |
+| `editor.run` | Pass `scene`, optional `display`, `language` and `frames` as for host sessions. Wait for running and use the standard media, session.input and session.stop methods. |
 | `editor.save`, `editor.compare` | Save writes only dirty authoring files. External JSON changes block saving and return unified diffs. Compare requests the diffs without writing. |
 | `editor.recover`, `editor.reload` | Recover autosaved files before editing, or reload the project with `discard: true` to explicitly discard a draft. Preserve any edits you want to reapply before discarding. |
 
@@ -557,7 +560,7 @@ from its parent. Both allocate fresh IDs, retain asset and prefab links, and
 make links among the copies follow them. `move` puts an object with its
 children under `parent` (none without it), `before` or `after` another object
 in drawing order, or last under that parent. The object keeps its place on the
-screen: its own position is recalculated. From SDK 0.2.2 an object can have
+screen: its own position is recalculated. An object can have
 `visible`; a hidden one still runs its script. Use `import` with a new binding ID and an
 SDK sprite or image entry in `asset`. Place PNG sources inside the project
 first. Conversions use the pinned SDK and cache results by source, settings,
@@ -573,6 +576,16 @@ The editor stages the draft in a temporary project and selects the requested
 start scene there. The SDK compiles the project's C++ sources, including
 `scripts/*.cpp`. Do not define another game_main in this mode.
 
+These operations edit levels and prefabs:
+
+| `op` | Fields |
+| --- | --- |
+| `paint` | `id` of a Tiles component and `cells`: `[column, row, tile]` each, -1 erases. The layer grows as needed. |
+| `prefab` | `id` of an object, the new `prefab` ID and `name`. The object with its children becomes a prefab and an instance of it. |
+| `override` | `id` of an instance, `component` of its prefab, `field` and `value`: changes this instance only. |
+| `reset` | `id` of an instance, optional `component` and `field`: drops its changes. |
+| `promote` | The same fields: moves the changes into the prefab. |
+
 Each accepted group updates the recovery journal under
 `ARCLET_HOME/studio/editor`. Saves replace individual files atomically. If a
 process stops mid-save, recover before continuing. Undo history is local to
@@ -583,8 +596,8 @@ the current process. The journal and conversion cache stay outside the game.
 
 Use [Scene Run](https://github.com/ostapyrih/Arclet-SDK/tree/4fc994e/sdk/examples/scene-run).
 The project opts in with `studio.json.runtime`. Each entry in `runtime.scripts`
-maps a source path to a C++ type and a map of field names to `int`, `bool` or
-`object`. A Script component's `values` must match that declaration.
+maps a source path to a C++ type and a map of field names to `int`, `bool`,
+`object`, `sprite`, `sound`, `music` or `scene`. A Script component's `values` must match that declaration.
 `project.validate` returns the declarations under `scenes.scripts` for the
 Inspector. Use these changes in `editor.apply` to register a new type in a
 runtime-enabled project or change a value in Scene Run, respectively.
@@ -603,6 +616,24 @@ and Core pair, run `python tests/scene_game_smoke.py` from the checkout.
 Add `--qemu h1` for a developer emulator configured with ARCLET_QEMU and
 ARCLET_STUDIO_FIRMWARE. The test replays A, A, B, A, B and checks the
 score, fresh level, memory counter recovery and HOME exit.
+
+`script.hints` returns the names a script can use: `sdk` rows from the headers of the
+pinned SDK with their comments, `game` words and the `fields` of each script.
+
+## Play Mode
+
+A running simulator session of a game with scenes can be paused, inspected and changed.
+The scene draft does not change until `play.keep`. Pass `player` in a paired session.
+
+| Method | Parameters and result |
+| --- | --- |
+| `play.control` | `operation` and `action`: `pause`, `step` (one frame) or `resume`. Pauses both players together. Works for games without scenes too. |
+| `play.state` | `operation`. Returns `paused`, the `scene` ID and its `objects` with slot, place, state, clip and script values. |
+| `play.change` | `operation`, `slot`, `field` (`x`, `y`, `state`, `visible` or a script value) and `value`. Works from the next frame. |
+| `play.changes` | What was changed since the start. Stays after the session until the next one. |
+| `play.keep` | Puts the changes, or only the places in `changes`, into the draft as one undo group. Copies made by the game and `state` cannot be kept. |
+
+The event `play` reports each `action`, also when an agent made it.
 
 ## Agents (MCP)
 

@@ -1,0 +1,185 @@
+"""An agent makes a small 2D game from an empty project, then plays it to the end on both screens.
+
+A menu, two levels with tiles, an animated hero, coins from a prefab, a counter and doors. On the way an asset
+is renamed and the project is reopened. `--build` also builds the .arc with the CLI, `--keep DIR` copies the game.
+"""
+import argparse
+import base64
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+from arclet_studio import projects
+from mcp_smoke import Agent, scene_sdk
+
+ART = Path(projects.__file__).with_name("templates") / "platformer"
+HERO = (ART / "scripts/player.cpp").read_text()
+COIN = (ART / "scripts/coin.cpp").read_text()
+
+
+def part(kind, **fields):
+    return dict(type=kind, **fields)
+
+
+def thing(ident, *components, **more):
+    return dict(id=ident, name=ident.capitalize(), components=list(components), **more)
+
+
+def at(x, y):
+    return part("Position2D", x=x, y=y)
+
+
+class Maker:
+    def __init__(self, root):
+        self.root, self.agent = root, Agent(root)
+
+    def edit(self, *changes):
+        return self.agent.tool("scene_edit", changes=list(changes))
+
+    def add(self, scene, *things):
+        self.edit(*(dict(op="add", id=scene, value=t) for t in things))
+
+    def asset(self, file, **settings):
+        self.agent.tool("file_write", path="assets/" + file, data=base64.b64encode((ART / "assets" / file).read_bytes()).decode())
+        name = Path(file).stem
+        kind = dict(png="sprite", wav="sample", song="song", json="strings")[file.split(".")[-1]]
+        entry = dict(type=kind, name=name, file="assets/" + file, **settings)
+        self.agent.tool("asset_add", path="assets/" + file, entry=entry)
+        return next(i for i, n in self.agent.tool("scene_read")["assets"].items() if n == name)
+
+    def level(self, ident, target, entry):
+        """Ground with a gap, a coin before it and a door behind."""
+        self.edit(dict(op="create", id=ident, name=ident.capitalize()))
+        self.add(ident,
+                 thing(ident + "_ground", part("Tiles", id=ident + "_tiles", asset=self.tiles, solid=[0, 1])),
+                 thing(ident + "_door", at(150, 40), part("Sprite", asset=self.door), part("Box", width=8, height=16)),
+                 thing(ident + "_hero", at(8, 40), part("Animation", clips=[
+                     dict(name="still", asset=self.hero, frames=[0], ms=100, loop=True, when="still", next=None, sound=None),
+                     dict(name="run", asset=self.hero, frames=[1, 2], ms=100, loop=True, when="moving", next=None, sound=None)]),
+                     part("Box", width=10, height=12),
+                     part("Script", source="scripts/hero.cpp", values=dict(speed=2, jump=7, jump_sound=self.jump))),
+                 thing(ident + "_start", at(8, 40), part("Entry", object=ident + "_hero")),
+                 thing(ident + "_camera", part("Camera", object=ident + "_hero")),
+                 thing(ident + "_counter", at(2, 2), part("Screen", anchor="top-left"),
+                       part("Text", text="{}", object=ident + "_hero")))
+        self.edit(dict(op="paint", id=ident + "_tiles", cells=[
+            [x, y, y - 7] for x in range(22) for y in (7, 8) if x not in (9, 10)]))
+
+    def make(self):
+        self.hero = self.asset("hero.png", frame=[10, 12], bpp=4)
+        self.tiles = self.asset("tiles.png", frame=[8, 8], bpp=4)
+        self.coin = self.asset("coin.png", frame=[8, 8], bpp=4)
+        self.door = self.asset("door.png", bpp=4)
+        self.jump = self.asset("jump.wav")
+        self.agent.tool("script_add", name="coin", fields=dict(worth="int"), code=COIN)
+        self.agent.tool("script_add", name="hero", fields=dict(speed="int", jump="int", jump_sound="sound"),
+                        code=HERO.replace("game_scripts::Player", "game_scripts::Hero"))
+        self.level("level1", "level2", "level2_start")
+        self.level("level2", None, None)
+
+        # One coin becomes a prefab; the coin of the second level is worth more.
+        self.add("level1", thing("coin1", at(40, 46), part("Animation", clips=[
+            dict(name="spin", asset=self.coin, frames=[0, 1, 2, 3], ms=120, loop=True, when=None, next=None, sound=None)]),
+            part("Box", width=8, height=8), part("Script", id="coin_script", source="scripts/coin.cpp", values=dict(worth=1))))
+        self.edit(dict(op="prefab", id="coin1", prefab="coin", name="Coin"))
+        self.add("level2", dict(thing("coin2", at(40, 46)), prefab="coin"))
+        inside = self.agent.tool("scene_read", id="coin")["objects"][0]["components"]
+        script = next(c["id"] for c in inside if c["type"] == "Script")
+        self.edit(dict(op="override", id="coin2", component=script, field="worth", value=4))
+
+        menu = self.agent.tool("scene_read")["start"]
+        self.add(menu, thing("screen", part("Screen", anchor="center")),
+                 thing("title", at(0, -20), part("Text", text="TWO DOORS", color=10, align="center"), parent="screen"),
+                 thing("go", at(-30, 6), part("Box", width=60, height=13), part("Text", text="PLAY", align="center"),
+                       part("Button", target="level1", first=True), parent="screen"))
+        self.edit(dict(op="add", id="level1_door", value=part("Exit", target="level2", entry="level2_start",
+                                                              object="level1_hero", button="up")),
+                  dict(op="add", id="level2_door", value=part("Exit", target=menu, object="level2_hero", button="up")))
+        self.menu = menu
+        self.agent.tool("scene_save")
+
+        # A new name for the hero's picture: scenes keep their links.
+        entry = next(a for a in json.loads((self.root / "assets.json").read_text()) if a["name"] == "hero")
+        self.agent.tool("asset_add", path="assets/hero.png", entry=dict(entry, name="runner"))
+        assert self.agent.tool("scene_read")["assets"][self.hero] == "runner"
+        self.agent.close()
+        self.agent = Agent(self.root)
+        info = self.agent.tool("scene_read")
+        assert not info["unsaved"] and {s["id"] for s in info["scenes"]} == {menu, "level1", "level2"}, info
+
+    def state(self):
+        return self.agent.tool("play", action="state")
+
+    def until(self, what, test, seconds=8):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            state = self.state()
+            if test(state):
+                return state
+            time.sleep(.05)
+        raise AssertionError((what, state))
+
+    def player(self, level):
+        return next(o for o in self.state()["objects"] if o["id"] == level + "_hero")
+
+    def walk(self, level, coins):
+        """To the door with the buttons alone: over the coin, a jump over the gap."""
+        press = lambda *steps: self.agent.tool("press", steps=list(steps))
+        self.until(level, lambda s: s["scene"] == level)
+        first = self.player(level)["x"]
+        while (hero := self.player(level))["x"] < 50:
+            press(dict(buttons=["RIGHT"], ms=60))
+        assert hero["x"] > first and hero["state"] == coins, (first, hero)
+        for _ in range(60):
+            hero = self.player(level)
+            if hero["x"] >= 146:
+                break
+            press(*([dict(buttons=["RIGHT", "A"], ms=500)] if 54 <= hero["x"] < 74 else [dict(buttons=["RIGHT"], ms=50)]))
+        assert 140 < hero["x"] < 158 and hero["state"] == coins, hero
+        self.agent.tool("screenshot")
+        picture = self.agent.pictures[0]
+        press(dict(buttons=["UP"], ms=80))
+        return picture
+
+    def play(self, display):
+        self.agent.tool("run", display=display)
+        pictures = [self.agent.pictures[0]]
+        self.until("menu", lambda s: s["scene"] == self.menu)
+        self.agent.tool("press", steps=[dict(buttons=["A"], ms=80)])
+        pictures.append(self.walk("level1", 1))
+        pictures.append(self.walk("level2", 5))
+        self.until("the menu again", lambda s: s["scene"] == self.menu)
+        self.agent.tool("stop")
+        return pictures
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", action="store_true")
+    parser.add_argument("--keep", type=Path)
+    args = parser.parse_args()
+    pin = scene_sdk()
+    with tempfile.TemporaryDirectory() as work:
+        root = projects.create(str(Path(work).resolve() / "two-doors"), "Two doors", pin, "2d")
+        maker = Maker(root)
+        maker.make()
+        for display in "color", "mono":
+            for number, picture in enumerate(maker.play(display)):
+                if args.keep:
+                    args.keep.mkdir(parents=True, exist_ok=True)
+                    (args.keep / f"{display}-{number}.png").write_bytes(picture)
+            print(display, "played to the end", flush=True)
+        maker.agent.close()
+        if args.build:
+            subprocess.run(["arclet", "build", root], cwd=work, check=True, timeout=300)
+            print("package", (root / "build/two-doors.arc").stat().st_size, "bytes")
+        if args.keep:
+            shutil.copytree(root, args.keep / "two-doors", dirs_exist_ok=True)
+    print("level smoke passed")
+
+
+if __name__ == "__main__":
+    main()

@@ -96,12 +96,23 @@ def play(agent, display):
     return before, after
 
 
-def main():
+def scene_sdk():
+    """The newest SDK with scenes: from ARCLET_SDK_SOURCE, installed, or published."""
+    if source := os.environ.get("ARCLET_SDK_SOURCE"):
+        pin = json.loads((Path(source) / "sdk.json").read_bytes())["version"]
+        if not (sdk.home() / "sdks" / pin).exists():
+            sdk.install(pin, source=Path(source))
+        return pin
     ready = [r["version"] for r in projects.catalog() if r["compatible"] and r["scenes"] and
              (r["installed"] or r["published"])]
     pin = ready[0]
     if not next(r for r in projects.catalog() if r["version"] == pin)["installed"]:
         sdk.install_published(pin)
+    return pin
+
+
+def main():
+    pin = scene_sdk()
     keep = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     with tempfile.TemporaryDirectory() as work:
         root = projects.create(str(Path(work).resolve() / "agent-game"), "Agent game", pin, "2d")

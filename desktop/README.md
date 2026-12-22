@@ -18,8 +18,8 @@ is common to this computer. Each project opens in an **editor** window of its ow
 
 | Editor | What it does |
 | --- | --- |
-| Scene | the scene with its hierarchy and Inspector: drag pictures from Assets, pick and move objects, change parents, drawing order, components and script values; grid and snap, undo, save |
-| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts; files dropped from disk become assets with their settings, Color and Mono look, size and warnings |
+| Scene | the scene with its hierarchy and Inspector: drag pictures from Assets, pick and move objects, change parents, drawing order, components and script values; paint tile layers, make prefabs and change their instances, compose animation clips, text, buttons, exits; grid and snap, undo, save |
+| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts; files dropped from disk become assets with their settings, Color and Mono look, size and warnings; a code tab with highlighting, SDK hints and compile errors by line |
 | Game | run on a Color or Mono display, one or two players, input and frame telemetry |
 | Services | requests of the Local environment with filters and details, test players, reset |
 | Project | the folder and SDK version of this game, Arclet ID sign-in and the server builds of this version for each console |
@@ -68,7 +68,7 @@ Python virtual environment, run
 
 ```sh
 python -m pip install ../../Arclet-SDK ../../Arclet-CLI ..
-arclet sdk install 0.2.3 --from ../../Arclet-SDK
+arclet sdk install 0.2.4 --from ../../Arclet-SDK
 flutter pub get
 flutter analyze
 flutter test
