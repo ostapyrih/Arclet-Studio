@@ -17,6 +17,24 @@ class NativeTransportTest(TestCase):
         session.stop()
         self.assertEqual(conn.write.call_count, 1)
 
+    def test_reset_closes_the_game(self):
+        conn, log = Mock(), []
+        conn.readline.side_effect = [b"[game] rst:0x1 (POWERON_RESET)\n", b"rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n"]
+        session = Session(conn, None, b"")
+        session.on_log = log.append
+        session.poll()
+        self.assertIsNone(session.exit_code)
+        session.poll()
+        self.assertEqual((session.exit_code, len(log)), (0, 1))
+        session.stop()
+        conn.write.assert_not_called()
+
+    def test_restart_by_itself_is_a_failure(self):
+        conn = Mock()
+        conn.readline.return_value = b"rst:0xf (RTCWDT_BROWN_OUT_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\n"
+        with self.assertRaisesRegex(ValueError, "BROWN"):
+            Session(conn, None, b"").poll()
+
     def test_refuse_wrong_board(self):
         conn = Mock()
         conn.readline.return_value = b"[studio] ready incorrect\n"
@@ -100,3 +118,14 @@ class NativeTransportTest(TestCase):
             self.assertEqual(conn.write.call_args_list[0].args[0], b"Ibeacon\n")
             self.assertEqual(conn.write.call_args_list[-1].args[0], b"q")
             self.assertEqual(log[0], "[boot] done")
+
+
+class PairedInputTest(TestCase):
+    def test_home_needs_no_player(self):
+        from arclet_studio.core import Job
+        job = object.__new__(Job)
+        job.screens, job.running, job.target, job.proc = {1: "a", 2: "b"}, True, "qemu", Mock()
+        job.input(key="Q")
+        job.proc.stdin.write.assert_called_once_with(b"Q")
+        with self.assertRaisesRegex(ValueError, "Select a player"):
+            job.input(buttons=1)

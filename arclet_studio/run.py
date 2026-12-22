@@ -422,6 +422,13 @@ class Session:
         line = self.conn.readline().decode(errors="replace").strip()
         if line.startswith("[studio] exit "):
             self.exit_code = int(line.split()[-1])
+        elif reset := re.match(r"rst:0x[0-9a-f]+ \((\w+)\)", line):
+            # The console started again, so the game is gone and nobody will report its exit.
+            if re.search("WDT|BROWN|PANIC|GLITCH", reset[1]):
+                raise ValueError(f"The console restarted by itself: {reset[1]}")
+            if self.on_log:
+                self.on_log("The console was reset. The game is closed")
+            self.exit_code = 0
         if "Guru Meditation Error" in line or line.startswith("assert failed:"):
             crashed(self.conn, self.on_log)
             raise ValueError(line)

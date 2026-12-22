@@ -136,7 +136,7 @@ class Job:
         return play.Live(self.screens.get(player, self.media).parent / "play")
 
     def input(self, buttons=None, key=None, player=None):
-        if self.screens or player is not None:
+        if player is not None or self.screens and key != "Q":  # HOME ends the game for both
             if type(player) is not int or player not in self.screens:
                 raise ValueError("Select a player in this paired session")
         if not self.running:

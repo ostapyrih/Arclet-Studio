@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 from http.client import HTTPException
 import os
 from pathlib import Path
+import queue
 import re
 from .platform_io import pipe_read, trust_the_web
 from .database_bridge import bridge
@@ -168,6 +169,7 @@ def consoles(params, emit):
     """Two virtual consoles with one game, side by side. The first to leave the game ends both."""
     ready, ended = threading.Barrier(len(params["clients"])), threading.Event()
     results = []
+    keys = {client["player"]: queue.SimpleQueue() for client in params["clients"]}
 
     def one(client):
         def notify(event, **data):
@@ -181,7 +183,7 @@ def consoles(params, emit):
             else:
                 emit(event, **dict(data, player=client["player"]))
         try:
-            results.append(native({**params, **client}, notify, ended))
+            results.append(native({**params, **client}, notify, ended, keys[client["player"]]))
         except threading.BrokenBarrierError:
             pass  # the other console did not start and says why
         except BaseException as exc:
@@ -194,8 +196,12 @@ def consoles(params, emit):
         thread.start()
     try:
         while any(thread.is_alive() for thread in threads):
-            if pipe_read(sys.stdin, 1, .1) == b"":
+            key = pipe_read(sys.stdin, 1, .1)
+            if key == b"":
                 ended.set()
+            elif key:  # HOME: the game ends on both
+                for waiting in keys.values():
+                    waiting.put(key)
     finally:
         ended.set()
     if isinstance(results[0], BaseException):
@@ -203,7 +209,7 @@ def consoles(params, emit):
     return results[0]
 
 
-def native(params, emit, ended=None):
+def native(params, emit, ended=None, keys=None):
     dev = params.get("development")
     service = params.get("service")
     limit = (8 << 20) if service == "storage" else 4096
@@ -219,13 +225,15 @@ def native(params, emit, ended=None):
     with launch as game:
         emit("running", compatibility=game.compatibility, **({"player": game.player} if service else {}),
              **({"media": params["media"], "device": params["device"]} if virtual else {}))
-        if virtual:
-            game.on_log = lambda text: emit("log", source="console", text=text[:400])
+        game.on_log = lambda text: emit("log", source="console", text=text[:400])
         own = {}
         while game.exit_code is None:
             if ended and ended.is_set():
                 break
-            key = None if ended else pipe_read(sys.stdin, 1, 0)
+            if keys is None:
+                key = pipe_read(sys.stdin, 1, 0)
+            else:
+                key = None if keys.empty() else keys.get()
             if key is not None:
                 if not key:
                     break
