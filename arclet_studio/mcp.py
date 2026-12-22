@@ -18,7 +18,7 @@ import time
 from uuid import uuid4
 import zlib
 
-from . import agent
+from . import agent, platform_io
 from .core import Core
 from .rpc import handle
 
@@ -897,5 +897,5 @@ def main(argv):
             output.write(json.dumps(message, ensure_ascii=False, allow_nan=False).encode() + b"\n")
             output.flush()
 
-    serve(Session(root), sys.stdin.buffer, send)
+    serve(Session(root), platform_io.private_input(), send)
     return 0

@@ -126,3 +126,15 @@ def stop_worker(proc):
         else:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
+
+
+def private_input():
+    """The protocol stream of a server, out of reach of the processes it starts.
+
+    On Windows a child that inherits the pipe hangs at its start while a thread of
+    the server waits for the next line of it."""
+    stream = os.fdopen(os.dup(0), "rb")
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    return stream

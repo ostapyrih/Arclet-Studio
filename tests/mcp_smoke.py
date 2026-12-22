@@ -109,7 +109,7 @@ def main():
         names = [t["name"] for t in agent.request("tools/list")["tools"]]
         assert "scene_edit" in names and agent.request("ping") == {}
         info = agent.tool("project_info")
-        assert info["window"] is False and info["check"]["sdk"] == pin, info
+        assert info["window"] is False and info.get("check", {}).get("sdk") == pin, info
         assert "Script component" in agent.tool("sdk_docs", guide="scenes")
 
         agent.tool("folder_add", name="art")
@@ -150,7 +150,8 @@ def main():
         # The person opens the game: the agent moves to the Core of that window.
         window = Editor(root)
         agent.tool("scene_edit", changes=[dict(op="set", id=made["ids"][0], field="name", value="Crate")])
-        assert agent.tool("project_info")["window"] is True
+        info = agent.tool("project_info")
+        assert info["window"] is True and "check" in info, info
         assert window.events("agent")[-1]["agents"] == ["smoke"]
         assert any(e["method"] == "editor.apply" for e in window.events("changed"))
         window.call("editor.undo")

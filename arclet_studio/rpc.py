@@ -5,9 +5,9 @@ import json
 import math
 import signal
 import subprocess
-import sys
 import threading
 
+from . import platform_io
 from .core import Core, Busy
 
 
@@ -84,12 +84,13 @@ def serve(argv):
         send(dict(jsonrpc="2.0", method="studio.event", params=data))
         core.agents.event(data)
 
+    source = platform_io.private_input()
     core = Core(notify)
     # A desktop launcher may terminate the entire foreground process group.
     # Run the same cleanup as EOF before exiting the server.
     previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        for line in sys.stdin.buffer:
+        for line in source:
             with core.gate:
                 reply = handle(core.methods(), line)
             if reply is not None:
