@@ -27,7 +27,8 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         game = shutil.copytree(Path(__file__).resolve().parents[1] / "examples/orbit", Path(work) / "orbit")
         (game / "scripts").mkdir(exist_ok=True)
-        (game / "scripts/control.cpp").write_text("// source binding")
+        (game / "scripts/control.cpp").write_text(
+            '#include "scene_data.h"\nconst arc::scene::Behaviour game_scripts::Control = {};\n')
         shutil.copy(game / "assets/badge.png", game / "assets/star.png")
         with session(game) as client:
             call = client.call
