@@ -23,8 +23,8 @@ class Screen {
   Screen(this.player, this.video);
 
   /// Decodes a new frame, if any, and reports when it reaches the screen.
-  bool tick(int now, VoidCallback shown) {
-    if (_closed || _decoding || !video.update()) return false;
+  bool tick(int now, VoidCallback shown, {bool loud = false}) {
+    if (_closed || _decoding || !video.update(loud: loud)) return false;
     if (seq != 0) {
       intervals.add(video.time - lastMs);
       if (intervals.length > 100) intervals.removeAt(0);
@@ -187,6 +187,7 @@ class Studio extends ChangeNotifier {
 
   /// Set by the window: asks before a download.
   Future<bool> Function(String pin)? confirmSdk;
+  Future<bool> Function(String name)? confirmTool;
 
   /// Set by the benchmark to observe each new and each displayed frame.
   void Function(Screen screen, int now)? onFrame;
@@ -270,6 +271,7 @@ class Studio extends ChangeNotifier {
       requests.clear();
       note(t('logConnected', [version]), 'ready');
       await refreshSdk();
+      await refreshDevices();
     } catch (_) {
       ++_generation;
       await c.close();
@@ -730,6 +732,134 @@ class Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Devices and the tools they need
+
+  Json devices = const {};
+  double progress = 0;
+  bool _asking = false;
+
+  List<Json> get consoles => List<Json>.from(devices['consoles'] ?? const []);
+  List<String> get ports => List<String>.from(devices['ports'] ?? const []);
+
+  /// Where the next run goes: '' is the simulator, also when the chosen
+  /// console is gone.
+  String get target {
+    final chosen = prefs.target;
+    return consoles.any((d) => 'device:${d['id']}' == chosen) ||
+            ports.any((p) => 'usb:$p' == chosen)
+        ? chosen
+        : '';
+  }
+
+  /// The simulator can pause and show the scene; a console only runs.
+  bool get simulated => ran?['device'] == null && !remote;
+
+  /// The game runs on a console by USB: its picture is there.
+  bool get remote => ran != null && screens.isEmpty;
+  Json? ran;
+
+  /// Chooses where the Run button runs the game.
+  void aim(String next) {
+    if (busy) return;
+    prefs.change(() {
+      if (next == 'color' || next == 'mono') {
+        prefs.target = '';
+        prefs.display = next;
+      } else {
+        prefs.target = next;
+        // The editor shows the scene as this console will.
+        for (final d in consoles) {
+          if ('device:${d['id']}' == next) prefs.display = d['display'];
+        }
+      }
+    });
+    notifyListeners();
+    refreshFiles();
+  }
+
+  Future<void> refreshDevices() async {
+    if (_asking || core == null || closed) return;
+    _asking = true;
+    try {
+      final Json next = await core!.call('devices.list');
+      if (jsonEncode(next) != jsonEncode(devices)) {
+        devices = next;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Core has stopped; its own event says so.
+    } finally {
+      _asking = false;
+    }
+  }
+
+  Future<bool> changeDevice(String method, Json params) async {
+    lastError = null;
+    try {
+      final result = await core!.call('devices.$method', params);
+      if (method == 'create') {
+        prefs.change(() => prefs.target = 'device:${result['id']}');
+      }
+      await refreshDevices();
+      return true;
+    } catch (e) {
+      failure(e);
+      return false;
+    }
+  }
+
+  bool hasTool(String name) => List<Json>.from(
+    tools?['packages'] ?? const [],
+  ).any((r) => r['name'] == name && r['ready'] == true);
+
+  Future<void> _installTool(String name) async {
+    installing = name;
+    progress = 0;
+    note(t('logInstallingTool', [t('tool.$name')]), 'preparing');
+    try {
+      await _job('tools.install', {'name': name});
+      tools = await core!.call('tools.check');
+      note(t('logInstalledTool', [t('tool.$name')]), 'ready');
+    } finally {
+      installing = null;
+    }
+  }
+
+  Future<void> installTool(String name) => _guard(() => _installTool(name));
+
+  /// Asks for what a console run needs and is not on this computer yet.
+  Future<void> _need(String name) async {
+    tools ??= await core!.call('tools.check');
+    if (hasTool(name)) return;
+    if (await confirmTool?.call(name) != true) {
+      throw StateError(t('toolRequired', [t('tool.$name')]));
+    }
+    await _installTool(name);
+  }
+
+  /// Turns a virtual console on without a game, at its home screen.
+  Future<void> boot(String id) => _guard(() async {
+    await _need('emulator');
+    note(t('logBooting'), 'preparing');
+    final result = await core!.call('session.start', {
+      'target': 'qemu',
+      'device': id,
+      'home': true,
+    });
+    final int number = result['operation'];
+    if (_ended.remove(number) == null) operation = number;
+  });
+
+  /// HOME of the console: leaves the game.
+  void home() {
+    if (operation == null || simulated) return;
+    core!
+        .call('session.input', {'operation': operation, 'key': 'Q'})
+        .catchError((Object e) {
+          if (ran != null) failure(e);
+        });
+  }
+
   Future<void> _install(String version) async {
     installing = version;
     note(t('logInstalling', [version]), 'preparing');
@@ -793,10 +923,30 @@ class Studio extends ChangeNotifier {
       await _install(pin);
     }
     await core!.call('project.validate');
-    note(t('logBuilding', [prefs.display]), 'compiling');
+    final place = target;
+    note(
+      t('logBuilding', [place.isEmpty ? prefs.display : t('consoleBuild')]),
+      'compiling',
+    );
     problems = const [];
     changes = const [];
     outdated = false;
+    if (place.isNotEmpty) {
+      if (place.startsWith('device:')) await _need('emulator');
+      await _need('device');
+      await _build();
+      note(t('logBooting'), 'preparing');
+      final result = await core!.call('session.start', {
+        'target': place.startsWith('usb:') ? 'usb' : 'qemu',
+        if (place.startsWith('usb:'))
+          'port': place.substring(4)
+        else
+          'device': place.substring(7),
+      });
+      final int id = result['operation'];
+      if (_ended.remove(id) == null) operation = id;
+      return;
+    }
     final one = prefs.oneScene && features['scenes'] == true && editor.isScene;
     final result = await core!.call(one ? 'editor.run' : 'session.start', {
       'display': prefs.display,
@@ -807,6 +957,31 @@ class Studio extends ChangeNotifier {
     final int id = result['operation'];
     if (_ended.remove(id) == null) operation = id;
   });
+
+  /// The package for a console, from the sources as they are now.
+  Future<void> _build() async {
+    final int id = (await core!.call('project.build'))['operation'];
+    final result =
+        _ended.remove(id) ?? await (_waiting[id] = Completer<Json>()).future;
+    if (result['event'] != 'finished') {
+      _failed(result);
+      throw StateError(result['reason'] ?? t('stopping'));
+    }
+  }
+
+  /// Shows what the compiler said about each file.
+  void _failed(Json e) {
+    problems = [
+      for (final Json p in e['problems'] ?? const [])
+        if (p['project'] == true) p,
+    ];
+    for (final line in e['output'] as List? ?? const []) {
+      note(line);
+    }
+    for (final p in problems) {
+      note('${p['file']}:${p['line']}: ${p['message']}', null, p);
+    }
+  }
 
   Json _company() => {
     if (features['runtime'] == true) 'service': 'runtime',
@@ -834,7 +1009,9 @@ class Studio extends ChangeNotifier {
 
   /// Reads the running scene. A game without scenes can still be paused.
   Future<void> readPlay() async {
-    if (_reading || !live || operation == null || core == null) return;
+    if (_reading || !live || !simulated || operation == null || core == null) {
+      return;
+    }
     _reading = true;
     try {
       final Json state = await core!.call('play.state', _target);
@@ -850,7 +1027,7 @@ class Studio extends ChangeNotifier {
   }
 
   Future<void> control(String action) async {
-    if (!live) return;
+    if (!live || !simulated) return;
     try {
       await core!.call('play.control', {
         'operation': operation,
@@ -1095,6 +1272,15 @@ class Studio extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (kind == 'devices') {
+      refreshDevices();
+      return;
+    }
+    if (kind == 'progress') {
+      progress = e['done'] / e['total'];
+      notifyListeners();
+      return;
+    }
     if (kind == 'agent') {
       _agents(e);
       return;
@@ -1149,20 +1335,12 @@ class Studio extends ChangeNotifier {
     }
     if (kind == 'running') {
       operation = id;
+      ran = e;
       _run(e);
     } else if (terminal) {
       _release();
       if (kind == 'failed') {
-        problems = [
-          for (final Json p in e['problems'] ?? const [])
-            if (p['project'] == true) p,
-        ];
-        for (final line in e['output'] as List? ?? const []) {
-          note(line);
-        }
-        for (final p in problems) {
-          note('${p['file']}:${p['line']}: ${p['message']}', null, p);
-        }
+        _failed(e);
         failure(e['reason'] ?? 'Session failed');
       } else {
         note(t('logClosed'), 'ready');
@@ -1171,6 +1349,10 @@ class Studio extends ChangeNotifier {
   }
 
   void _run(Json e) {
+    if (e['media'] == null && e['clients'] == null) {
+      note(t('logRemote'), 'running');
+      return;
+    }
     try {
       final List clients =
           e['clients'] ??
@@ -1192,7 +1374,11 @@ class Studio extends ChangeNotifier {
       _ticker = Timer.periodic(const Duration(milliseconds: 5), (_) {
         final now = time.elapsedMilliseconds - _started;
         for (final item in screens) {
-          if (item.tick(now, () => onShown?.call(item))) {
+          if (item.tick(
+            now,
+            () => onShown?.call(item),
+            loud: prefs.sound && item == screen,
+          )) {
             onFrame?.call(item, now);
           }
         }
@@ -1208,6 +1394,7 @@ class Studio extends ChangeNotifier {
     _ticker?.cancel();
     final old = screens;
     screens = const [];
+    ran = null;
     operation = null;
     play = null;
     outdated = false;

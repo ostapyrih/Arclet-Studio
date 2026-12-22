@@ -19,6 +19,10 @@ class Prefs extends ChangeNotifier {
 
   String display = 'color';
 
+  /// Where the game runs: '' is the simulator, or 'device:ID' or 'usb:PORT'.
+  String target = '';
+  bool sound = true;
+
   /// How games run here: their language, and the open scene or all of the game.
   String gameLanguage = 'en';
   bool oneScene = false;
@@ -36,6 +40,8 @@ class Prefs extends ChangeNotifier {
     T read<T>(String key, T fallback) =>
         data[key] is T ? data[key] as T : fallback;
     display = read('display', display) == 'mono' ? 'mono' : 'color';
+    target = read('target', target);
+    sound = read('sound', sound);
     gameLanguage = read('gameLanguage', gameLanguage) == 'uk' ? 'uk' : 'en';
     oneScene = read('oneScene', oneScene);
     telemetryLeft = read('telemetryLeft', telemetryLeft);
@@ -107,6 +113,8 @@ class Prefs extends ChangeNotifier {
 
   String _encodeLayout() => jsonEncode({
     'display': display,
+    'target': target,
+    'sound': sound,
     'gameLanguage': gameLanguage,
     'oneScene': oneScene,
     'telemetryLeft': telemetryLeft,

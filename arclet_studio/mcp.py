@@ -277,7 +277,7 @@ class Session:
             raise Failure(f"The game ended: {event.get('reason') or 'exit code ' + str(event.get('exitCode', 0))}\n"
                           + self.lines(number=event["operation"]))
         if "width" not in self.running:
-            raise Failure("Only the simulator gives a picture")
+            raise Failure("A console on USB gives no picture. Read the console")
         clients = {c["player"]: c["media"] for c in self.running.get("clients", [])} or \
             {self.running.get("player"): self.running["media"]}
         if player is not None and player not in clients:
@@ -606,7 +606,7 @@ def asset_remove(s, name):
 
 # The running game
 
-@tool("editor.open editor.recover editor.save core.info session.start editor.run session.stop devices.list",
+@tool("editor.open editor.recover editor.save core.info session.start editor.run session.stop devices.list project.build",
       display=choice("Color 320x240 or Mono 128x64", "color", "mono"),
       scene=text("Start from this scene of the draft instead of the start scene"),
       players=dict(type="array", items=dict(type="integer"), minItems=2, maxItems=2,
@@ -614,21 +614,37 @@ def asset_remove(s, name):
       language=choice("The console's language, en by default", "en", "uk"),
       runtime=flag("Run the game's server code too"),
       wait_ms=number("How long to let it run before the picture, 700 by default", minimum=0, maximum=30000),
-      target=choice("host: the simulator. usb: the connected console, the person confirms. qemu: the emulated console; "
-                    "both run the package from build and give no picture", "host", "usb", "qemu"))
-def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en"):
+      target=choice("host: the simulator. device: a virtual console with the real system and memory limits. "
+                    "usb: the connected console, the person confirms, and there is no picture", "host", "usb", "device"),
+      device=text("The virtual console's id from devices; without it, the only one"))
+def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en", device=None):
     """Save, compile and start the game, replacing one that runs, and show its screen. Compiler errors come back by file and line. The game keeps running in real time between calls."""
     stop(s)
     s.save()
     if target != "host":
-        params = dict(target=target)
-        if target == "usb":
-            ports = s.call("devices.list")["ports"]
+        found = s.call("devices.list")
+        if target == "device":
+            known = {c["id"]: c for c in found["consoles"]}
+            if device is None and len(known) == 1:
+                device = next(iter(known))
+            if device not in known:
+                raise Failure("Choose a virtual console, or make one with devices: " +
+                              (", ".join(f"{c['id']} {c['name']}" for c in known.values()) or "none yet"))
+            params = dict(target="qemu", device=device)
+        else:
+            params = dict(target="usb")
+            ports = found["ports"]
             if len(ports) != 1:
                 raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
             params["port"] = ports[0]
+        s.operation("project.build")  # never an older game than the sources
         s.running = s.operation("session.start", **params)
-        return dict(running=True, target=target)
+        if s.running["event"] != "running":
+            raise Failure("The game ended at once\n" + s.lines(s.running["operation"]))
+        if target == "usb":
+            return dict(running=True, target=target)
+        s.link.wait(lambda e: e.get("operation") == s.running["operation"] and e["event"] in END, wait_ms / 1000)
+        return [s.look(), s.lines(s.running["operation"]) or "Running"]
     if scene is not None:
         s.running = s.operation("editor.run", scene=scene, display=display, language=language)
     else:
@@ -724,10 +740,29 @@ def console(s, lines=100):
         for e in ends)])
 
 
-@tool("devices.list profiles.list")
-def devices(s):
-    """Consoles connected by USB and the emulated ones that run can start."""
-    return dict(s.call("devices.list"), emulated=sorted(s.call("profiles.list")))
+@tool("devices.list devices.create devices.rename devices.reset devices.remove",
+      action=choice("list by default. create: a new virtual console; reset: erase its games and saves, the person confirms; "
+                    "remove: delete it, the person confirms", "list", "create", "rename", "reset", "remove"),
+      hardware=choice("create: which console", "breadboard-mono", "kodeck-v05", "h1"),
+      name=text("create, rename: its name"), id=text("rename, reset, remove: which virtual console"))
+def devices(s, action="list", hardware=None, name=None, id=None):
+    """Consoles that run can start: the ones connected by USB and virtual ones with the real Arclet OS."""
+    if action == "create":
+        return s.call("devices.create", hardware=hardware, name=name)
+    if action == "rename":
+        s.call("devices.rename", id=id, name=name)
+    elif action != "list":
+        s.call("devices." + action, id=id)
+    return s.call("devices.list")
+
+
+@tool("tools.install tools.check", name=choice("emulator: for virtual consoles. device: the compiler for virtual and real consoles",
+                                               "emulator", "device"))
+def install_tool(s, name=None):
+    """What builds and virtual consoles need on this computer. With a name, download and install it; the person confirms."""
+    if name:
+        s.operation("tools.install", timeout=3600, name=name)
+    return s.call("tools.check")
 
 
 # Services and test players

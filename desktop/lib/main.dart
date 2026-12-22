@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'benchmark.dart';
 import 'agent.dart';
 import 'pages/account.dart';
+import 'pages/devices.dart';
 import 'pages/files.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
@@ -111,6 +112,7 @@ class StudioApp extends StatelessWidget {
 const managerPages = {
   'projects': Icons.folder_copy_outlined,
   'sdk': Icons.inventory_2_outlined,
+  'devices': Icons.devices_other_outlined,
   'account': Icons.account_circle_outlined,
   'settings': Icons.settings_outlined,
 };
@@ -118,6 +120,7 @@ const editorPages = {
   'scene': Icons.dashboard_customize_outlined,
   'files': Icons.folder_outlined,
   'game': Icons.videogame_asset_outlined,
+  'devices': Icons.devices_other_outlined,
   'services': Icons.cloud_queue_rounded,
   'store': Icons.storefront_outlined,
   'project': Icons.tune_rounded,
@@ -133,7 +136,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Studio get studio => widget.studio;
   Prefs get prefs => studio.prefs;
-  Timer? _updates, _editors;
+  Timer? _updates, _editors, _devices;
   Map<String, IconData> get pages => studio.manager
       ? managerPages
       : {
@@ -163,6 +166,26 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           action: studio.t('installSdk'),
           cancel: studio.t('cancel'),
         );
+    studio.confirmTool = (name) async {
+      if (!mounted) return false;
+      final row = List<Map<String, dynamic>>.from(
+        studio.tools?['packages'] ?? const [],
+      ).firstWhere((r) => r['name'] == name);
+      return confirm(
+        context,
+        title: studio.t('toolTitle', [studio.t('tool.$name')]),
+        text: studio.t('toolText', [
+          studio.t('toolAbout.$name'),
+          megabytes(row['download']),
+        ]),
+        action: studio.t('install'),
+        cancel: studio.t('cancel'),
+      );
+    };
+    // A cable can come and go at any time.
+    _devices = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (page == 'devices' || !studio.busy) studio.refreshDevices();
+    });
     studio.confirmAgent = (question) async {
       if (!mounted) return false;
       if (studio.windows != null) showWindow();
@@ -193,6 +216,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     HardwareKeyboard.instance.removeHandler(_key);
     _updates?.cancel();
     _editors?.cancel();
+    _devices?.cancel();
     studio.shutdown();
     super.dispose();
   }
@@ -215,7 +239,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   void go(String page) {
-    if (page != 'game') studio.send(0);
+    if (page != 'game' && page != 'devices') studio.send(0);
     setState(() => prefs.page = page);
   }
 
@@ -233,7 +257,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void run() {
     if (studio.manager || studio.loading || studio.switching) return;
     go('game');
-    studio.live ? studio.restart() : studio.start();
+    studio.operation != null ? studio.restart() : studio.start();
   }
 
   static final _buttons = {
@@ -297,9 +321,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         FocusManager.instance.primaryFocus?.context
             ?.findAncestorStateOfType<EditableTextState>() !=
         null;
-    if (bit == null || command || typing || !studio.live || page != 'game') {
-      return false;
+    final playing =
+        studio.live && (page == 'game' || studio.manager && page == 'devices');
+    if (command || typing || !playing) return false;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.home &&
+        !studio.simulated) {
+      studio.home();
+      return true;
     }
+    if (bit == null) return false;
     studio.press(bit, true);
     return true;
   }
@@ -418,18 +449,42 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             SizedBox(width: gap),
             DropdownButtonHideUnderline(
               child: DropdownButton<String>(
-                value: prefs.display,
+                value: studio.target.isEmpty ? prefs.display : studio.target,
                 style: TextStyle(fontSize: 13, color: c.text),
-                items: const [
-                  DropdownMenuItem(value: 'color', child: Text('320 × 240')),
-                  DropdownMenuItem(value: 'mono', child: Text('Mono 128 × 64')),
+                items: [
+                  for (final (value, icon, text) in [
+                    ('color', Icons.computer, '320 × 240'),
+                    ('mono', Icons.computer, 'Mono 128 × 64'),
+                    for (final d in studio.consoles)
+                      (
+                        'device:${d['id']}',
+                        Icons.videogame_asset_outlined,
+                        '${d['name']}',
+                      ),
+                    for (final port in studio.ports)
+                      ('usb:$port', Icons.usb_rounded, port),
+                    ('', Icons.tune_rounded, context.t('manageDevices')),
+                  ])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Row(
+                        children: [
+                          Icon(icon, size: 16, color: c.muted),
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: width > 1100 ? 170 : 110,
+                            ),
+                            child: Text(text, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
                 onChanged: studio.busy
                     ? null
-                    : (value) {
-                        prefs.change(() => prefs.display = value!);
-                        studio.refreshFiles();
-                      },
+                    : (value) =>
+                          value == '' ? go('devices') : studio.aim(value!),
               ),
             ),
             SizedBox(width: gap),
@@ -556,6 +611,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         'game' => _game(size.width - 104),
         'scene' => ScenePage(studio, openFile: _file),
         'files' => FilesPage(studio, editScene: () => go('scene')),
+        'devices' => DevicesPage(
+          studio,
+          shown: studio.manager ? null : () => go('game'),
+        ),
         'services' => ServicesPage(studio),
         'project' => ProjectPage(studio),
         'store' => StorePage(studio),
@@ -610,7 +669,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   Icon(
                     Icons.circle,
                     size: 8,
-                    color: studio.live
+                    color: studio.ran != null
                         ? c.mint
                         : const {'error', 'offline'}.contains(studio.status)
                         ? c.rose

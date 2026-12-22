@@ -13,14 +13,13 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import assets, components, files, hints, listing, picture, play, projects, platform_io, scenes
+from . import assets, components, devices, files, hints, listing, picture, play, projects, platform_io, scenes, tools
 from .inspector import Inspector
 from .account import Account
 from .agent import Agents
 from .profiler import Profiler
 from .achievements import Achievements, declarations
 from .database import configuration, Database, LIMIT, FILE_LIMIT
-from .run import PROFILES, DEFAULT_PROFILE
 
 
 class Busy(ValueError):
@@ -47,6 +46,12 @@ class Job:
                 prepare(editor, folder, selected)
                 params["root"] = str(folder)
                 params["saves"] = self.work.name
+            if self.target == "qemu":
+                kind = devices.HARDWARE[devices.read(params["device"])["hardware"]]
+                self.dimensions = dict(width=kind.width, height=kind.height)
+                with self.media.open("xb") as file:
+                    file.truncate(8 + 2 * (8 + kind.width * kind.height * 2 + 8192))
+                params["media"] = str(self.media)
             if self.target == "host":
                 width, height = (128, 64) if params["display"] == "mono" else (320, 240)
                 self.dimensions = dict(width=width, height=height)
@@ -123,7 +128,7 @@ class Job:
                 raise ValueError("Select a player in this paired session")
         if not self.running:
             raise Busy("Wait for running")
-        if self.target == "host":
+        if self.target == "host" or self.target == "qemu" and key is None:
             if type(buttons) is not int or not 0 <= buttons <= 65535 or key is not None:
                 raise ValueError("Expected a 16-bit buttons mask")
             with self.screens.get(player, self.media).open("r+b", buffering=0) as file:
@@ -140,6 +145,7 @@ class Core:
     def __init__(self, notify):
         self.notify = notify
         self.root = self.job = self.editor = self.session = None
+        tools.environment()
         self.number = 0
         self.environment = "Local"
         self.players = [1]
@@ -365,7 +371,8 @@ class Core:
 
     def start(self, method, **params):
         self.idle()
-        root = Path.cwd() if method == "sdk.install" and not self.root else self.project()
+        free = method in ("sdk.install", "tools.install") or params.get("target") == "qemu" and not params["package"]
+        root = Path.cwd() if free and not self.root else self.project()
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
         if method == "session.start":
@@ -448,6 +455,8 @@ class Core:
                 fallback = {"finished": "success" if method == "project.sync" else "cancelled",
                             "failed": "disconnected", "cancelled": "cancelled"}
                 self.inspector.finish(request, data.pop("outcome", fallback[data["event"]]))
+            if method == "tools.install" and data["event"] == "finished":
+                tools.environment()  # builds and consoles of this Studio find it at once
             message = dict(tags, **data)
             if data["event"] == "running":
                 self.session = message
@@ -492,12 +501,12 @@ class Core:
         """What the running game shows now, as a screenshot of the Store page."""
         job = self.active(operation)
         if job.dimensions is None:
-            raise ValueError("Only the simulator gives a picture")
+            raise ValueError("A console on USB gives no picture")
         width, height = job.dimensions["width"], job.dimensions["height"]
         pixels = picture.frame(job.screens.get(player, job.media), width, height)
         return listing.add(self.project(), "screenshot", picture.png(width, height, pixels, 5 if width < 200 else 2))
 
-    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None, players=None, language="en"):
+    def launch(self, target="host", display="mono", frames=0, device=None, port=None, service=None, players=None, language="en", home=False):
         development = self.environment == "Development"
         if players is not None:
             self.local()
@@ -522,11 +531,16 @@ class Core:
             raise ValueError("Service selection requires Development")
         if development and target != "usb":
             raise ValueError("Development requires Breadboard Mono over USB")
+        if home:
+            if target != "qemu" or players or service or port or frames:
+                raise ValueError("Only a virtual console starts without a game")
+            self.emulated(device)
+            return self.start("session.start", target=target, device=device, package=None)
         root = self.project()
         project = sdk.Project.open(root)
         if target == "host":
             if (display not in ("mono", "color") or language not in ("en", "uk") or type(frames) is not int
-                    or not 0 <= frames <= 2147483647 or port or profile):
+                    or not 0 <= frames <= 2147483647 or port or device):
                 raise ValueError("Invalid host options")
             def saves_for(player):
                 path = Path(self.data.name) / str(player) / project.id
@@ -560,19 +574,49 @@ class Core:
                     raise ValueError("Select one declared Development service (database or storage)")
             elif enabled:
                 raise ValueError("Choose Development for USB Cloud Data")
-            if profile is not None or port not in projects.devices()["ports"]:
+            if device is not None or port not in projects.devices()["ports"]:
                 raise ValueError("Choose a detected USB port")
         elif target == "qemu":
-            profile = profile or DEFAULT_PROFILE
-            if port is not None or profile not in PROFILES:
-                raise ValueError("Choose a QEMU profile")
+            if port is not None:
+                raise ValueError("Choose a virtual console or a USB port, not both")
+            self.emulated(device)
         else:
             raise ValueError("Unknown target")
         package = root / "build" / (project.id + ".arc")
         if not package.is_file():
             raise ValueError("Run project.build first")
-        return self.start("session.start", target=target, profile=profile, port=port, package=str(package),
+        return self.start("session.start", target=target, device=device, port=port, package=str(package),
                           development=project.id if development else None, service=service, version=sdk.metadata(root).get("version"))
+
+    def emulated(self, device):
+        devices.read(device)
+        if not tools.ready("emulator"):
+            raise ValueError("Install the emulator first")
+
+    def device_list(self):
+        return dict(projects.devices(), consoles=devices.listed(), hardware=devices.kinds())
+
+    def created(self, hardware, name=None):
+        row = devices.create(hardware, name)
+        self.notify(dict(event="devices"))
+        return row
+
+    def renamed(self, id, name):
+        devices.rename(id, name)
+        self.notify(dict(event="devices"))
+
+    def device_reset(self, id):
+        devices.reset(id)
+        self.notify(dict(event="devices"))
+
+    def device_removed(self, id):
+        devices.remove(id)
+        self.notify(dict(event="devices"))
+
+    def install_tool(self, name):
+        if name not in tools.TOOLS:
+            raise ValueError("Unknown tool")
+        return self.start("tools.install", name=name)
 
     def active(self, operation):
         if type(operation) is not int or not self.job or operation != self.job.number:
@@ -728,9 +772,11 @@ class Core:
             "asset.remove": lambda name: self.assets(True).remove(name),
             "asset.reimport": lambda path: self.assets(True).reimport(path),
             "scene.layout": lambda id: files.layout(self.current().files, id, self.project()), "tools.check": projects.tools,
+            "tools.install": self.install_tool,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
-            "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": projects.devices,
-            "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},
+            "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": self.device_list,
+            "devices.create": self.created, "devices.rename": self.renamed,
+            "devices.reset": self.device_reset, "devices.remove": self.device_removed,
             "session.start": self.launch, "session.input": self.input, "session.stop": self.cancel,
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,
             "inspector.subscribe": self.inspector.subscribe, "inspector.list": self.inspector.records,

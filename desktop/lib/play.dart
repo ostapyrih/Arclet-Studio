@@ -39,7 +39,7 @@ class PlayBar extends StatelessWidget {
           onPressed: on ? () => studio.control(action) : null,
           icon: Icon(icon, size: 19),
         );
-    final live = studio.live, paused = studio.paused;
+    final live = studio.live && studio.simulated, paused = studio.paused;
     return Container(
       color: c.panel,
       height: 40,
@@ -65,6 +65,17 @@ class PlayBar extends StatelessWidget {
                 ? press(Icons.play_arrow_rounded, 'resume', 'resume', live)
                 : press(Icons.pause_rounded, 'pause', 'pause', live),
             press(Icons.skip_next_rounded, 'stepFrame', 'step', live && paused),
+            IconButton(
+              tooltip: context.t(prefs.sound ? 'soundOn' : 'soundOff'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => prefs.change(() => prefs.sound = !prefs.sound),
+              icon: Icon(
+                prefs.sound
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_off_rounded,
+                size: 19,
+              ),
+            ),
             const SizedBox(width: 8),
             if (paused) Text(context.t('paused'), style: context.small),
             if (studio.outdated)

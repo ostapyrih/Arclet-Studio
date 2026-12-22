@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
+import 'devices.dart';
 import '../studio.dart';
 import '../theme.dart';
 
@@ -145,6 +146,7 @@ class SdkPage extends StatelessWidget {
                   style: context.small,
                 ),
               ),
+            ToolRows(studio),
             check(
               missing.isEmpty,
               false,

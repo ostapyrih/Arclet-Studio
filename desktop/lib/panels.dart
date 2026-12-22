@@ -88,7 +88,30 @@ class Stage extends StatelessWidget {
                     : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (studio.busy)
+                          if (studio.remote) ...[
+                            Icon(
+                              Icons.usb_rounded,
+                              size: 40,
+                              color: context.c.mint,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(context.t('remoteHint'), style: context.small),
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              onPressed: studio.home,
+                              child: Text(context.t('homeButton')),
+                            ),
+                          ] else if (studio.installing != null)
+                            SizedBox(
+                              width: 220,
+                              child: LinearProgressIndicator(
+                                value:
+                                    studio.progress > 0 && studio.progress < 1
+                                    ? studio.progress
+                                    : null,
+                              ),
+                            )
+                          else if (studio.busy)
                             const CircularProgressIndicator(strokeWidth: 2)
                           else if (studio.project != null)
                             FilledButton.icon(
@@ -109,7 +132,12 @@ class Stage extends StatelessWidget {
       ),
       SizedBox(
         height: 36,
-        child: Center(child: Text(context.t('controls'), style: context.mono)),
+        child: Center(
+          child: Text(
+            context.t(studio.simulated ? 'controls' : 'controlsDevice'),
+            style: context.mono,
+          ),
+        ),
       ),
     ],
   );

@@ -2,10 +2,12 @@
 #include <atomic>
 #ifdef _WIN32
 #include <windows.h>
+#include <mmsystem.h>
 #include <filesystem>
 #include <cwchar>
 #define EXPORT extern "C" __declspec(dllexport)
 #else
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <gtk/gtk.h>
 #include <sys/mman.h>
@@ -13,8 +15,96 @@
 #include <unistd.h>
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+// Sound of the console in front: 22050 Hz mono, on a thread of its own so that a slow
+// device never holds the picture. A computer without a sound device just stays silent.
+class Speaker {
+ public:
+  void play(const int16_t* data, size_t count) {
+    std::lock_guard<std::mutex> hold(lock_);
+    if (!started_) {
+      started_ = true;
+      std::thread([this] { run(); }).detach();
+    }
+    // Sound that waits longer than this would lag behind the picture.
+    if (queue_.size() > kLimit) queue_.clear();
+    queue_.insert(queue_.end(), data, data + count);
+    wake_.notify_one();
+  }
+
+ private:
+  static constexpr unsigned kRate = 22050;
+  static constexpr size_t kBlock = 441, kLimit = kRate / 5;
+  std::mutex lock_;
+  std::condition_variable wake_;
+  std::vector<int16_t> queue_;
+  bool started_ = false;
+
+  // One block to play. After silence a little is collected first, against gaps.
+  void take(std::vector<int16_t>& out) {
+    std::unique_lock<std::mutex> hold(lock_);
+    if (queue_.size() < kBlock) {
+      wake_.wait(hold, [this] { return queue_.size() >= 3 * kBlock; });
+    }
+    out.assign(queue_.begin(), queue_.begin() + kBlock);
+    queue_.erase(queue_.begin(), queue_.begin() + kBlock);
+  }
+
+#ifdef _WIN32
+  void run() {
+    WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, kRate, kRate * 2, 2, 16, 0};
+    HWAVEOUT device = nullptr;
+    HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    bool open = waveOutOpen(&device, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(done), 0,
+                            CALLBACK_EVENT) == MMSYSERR_NOERROR;
+    constexpr int kBuffers = 6;
+    std::vector<int16_t> data[kBuffers];
+    WAVEHDR headers[kBuffers]{};
+    for (int i = 0;; i = (i + 1) % kBuffers) {
+      WAVEHDR& header = headers[i];
+      while (open && (header.dwFlags & WHDR_INQUEUE)) WaitForSingleObject(done, 100);
+      if (open && (header.dwFlags & WHDR_PREPARED)) waveOutUnprepareHeader(device, &header, sizeof header);
+      take(data[i]);
+      if (!open) continue;
+      header = {};
+      header.lpData = reinterpret_cast<char*>(data[i].data());
+      header.dwBufferLength = static_cast<DWORD>(data[i].size() * 2);
+      if (waveOutPrepareHeader(device, &header, sizeof header) != MMSYSERR_NOERROR ||
+          waveOutWrite(device, &header, sizeof header) != MMSYSERR_NOERROR)
+        header.dwFlags = 0;
+    }
+  }
+#else
+  // PulseAudio, or PipeWire in its place, is there on every desktop; without it nothing plays.
+  void run() {
+    struct Format { int format; uint32_t rate; uint8_t channels; };
+    struct Buffering { uint32_t max, target, prebuffer, minimum, fragment; };
+    using Open = void* (*)(const char*, const char*, int, const char*, const char*, const Format*,
+                           const void*, const Buffering*, int*);
+    using Write = int (*)(void*, const void*, size_t, int*);
+    void* library = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+    auto open = library ? reinterpret_cast<Open>(dlsym(library, "pa_simple_new")) : nullptr;
+    auto write = library ? reinterpret_cast<Write>(dlsym(library, "pa_simple_write")) : nullptr;
+    const Format format{3 /* S16LE */, kRate, 1};
+    const Buffering buffering{~0u, kBlock * 2 * 4, ~0u, ~0u, ~0u};
+    void* stream = open && write ? open(nullptr, "Arclet Studio", 1 /* playback */, nullptr, "Game",
+                                        &format, nullptr, &buffering, nullptr) : nullptr;
+    std::vector<int16_t> block;
+    for (;;) {
+      take(block);
+      if (stream && write(stream, block.data(), block.size() * 2, nullptr) < 0) stream = nullptr;
+    }
+  }
+#endif
+};
 
 struct Mapping {
   const uint32_t* words;
@@ -65,7 +155,7 @@ EXPORT void studio_unmap(Mapping* m) {
 }
 
 // The destination belongs to Dart. Never retain a pointer into a live slot.
-EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out) {
+EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out, int loud) {
   static_assert(std::atomic<uint32_t>::is_always_lock_free);
   const auto* counter = reinterpret_cast<const std::atomic<uint32_t>*>(m->words);
   const auto seq = counter->load(std::memory_order_acquire);
@@ -83,8 +173,21 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out) {
     *out++ = static_cast<uint8_t>((b << 3) | (b >> 2));
     *out++ = 255;
   }
+  static int16_t sound[4096];
+  uint32_t samples = 0;
+  if (loud) {
+    memcpy(&samples, slot + 4, 4);
+    samples = std::min<uint32_t>(samples, 4096);
+    memcpy(sound, slot + 8 + 2 * m->pixels, samples * 2);
+  }
   std::atomic_thread_fence(std::memory_order_acquire);
-  return seq == counter->load(std::memory_order_relaxed) ? seq : 0;
+  if (seq != counter->load(std::memory_order_relaxed)) return 0;
+  if (samples) {
+    // Never destroyed: its thread plays until the process ends.
+    static auto* speaker = new Speaker;
+    speaker->play(sound, samples);
+  }
+  return seq;
 }
 
 // Brings this process's window forward. Called from the Dart thread.

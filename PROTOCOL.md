@@ -45,7 +45,8 @@ interleave with replies. Correlate by operation number, independent of request I
 | `agent.listen`, `agent.answer`, `agent.connect` | For the window of an open project, see [Agents](#agents-mcp). |
 | `sdk.catalog` | Installed and published SDKs, newest first, with `installed`, `published`, `compatible` and `scenes` flags and the installed size in `bytes`. With `projects`, a list of game folders, each row names those pinned to it. No network access. |
 | `sdk.remove` | Delete one installed `version`. Projects are not changed: a game pinned to it needs `sdk.install` again. |
-| `tools.check` | Whether the host C++ compiler and Local Runtime tools are on PATH. |
+| `tools.check` | Whether the host C++ compiler and Local Runtime tools are on PATH, and `packages`: tools Studio can install, with `name`, `version`, `ready`, `available` for this computer and the `download` size in bytes. |
+| `tools.install` | Async. Download the pinned archive of a tool `name`, `emulator` (virtual consoles) or `device` (the compiler for consoles), check its digest, start it once and keep it in the Arclet folder. Reports `progress` events with `done` and `total` bytes. What is already on PATH or named by `ARCLET_QEMU` and `ARCLET_TOOLCHAIN` is used first. |
 | `sdk.list`, `sdk.select` | List installed versions. Select an exact `version` after validating the proposed manifest, then replace game.json atomically. |
 | `sdk.install` | Start an operation for the exact published SDK pinned by the open project, or for an explicit catalog `version`, which needs no project. Reject unknown versions. Wait for the operation to finish before validating. Leaves game.json unchanged. |
 | `project.validate` | Check the pinned SDK, host ABI and SDK manifest rules. A build also checks sources and assets. |
@@ -59,9 +60,10 @@ interleave with replies. Correlate by operation number, independent of request I
 | `release.create`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, send the Store page (`prefer` of `local` or `remote` resolves a conflict), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
 | `listing.read`, `listing.write` | The Store page in game.json: `name`, `description`, `genre`, `author`, `version`, `icon`, `cover`, `screenshots`, the known `genres` and what is `missing` for a review. Writing takes `values` with only the fields to change; an empty one removes the field. Pictures are paths in the project. |
 | `listing.image`, `listing.capture` | Copy a PNG or JPEG `source` into `store` for a `slot` of `icon`, `cover` or `screenshot`, or add what the running simulator `operation` shows now as a screenshot. Both return the page. |
-| `profiles.list`, `devices.list` | QEMU board profiles and detected serial port candidates. USB requires the pyserial extra. Verify board identity before selecting a port. |
-| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a `profile`, for `usb` a detected `port`. These use the last built project package. Only isolated QEMU strips the signing envelope. |
-| `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. Native sessions accept a single `key` from U D L R A B Q. Q requests HOME. |
+| `devices.list` | `ports`: detected serial port candidates; USB requires the pyserial extra, verify board identity before selecting a port. `consoles`: virtual consoles with `id`, `name`, `hardware`, `title`, `display`, `width`, `height`, `audio`, `running` (in any window) and the `system` version last seen. `hardware`: the kinds that can be created. |
+| `devices.create`, `devices.rename`, `devices.reset`, `devices.remove` | A virtual console of a `hardware` with an optional `name` keeps its own Arclet OS, games and saves. Reset makes it new again, remove deletes it; both are refused while it runs. Every change sends a `devices` event. |
+| `session.start` | Async. Default `target` is `host`. Optional `display` is `mono` or `color`, optional `language` is `en` or `uk`, optional `frames` defaults to 0 for unlimited. For `qemu` pass a virtual `device`, for `usb` a detected `port`. These use the last built project package. With `home` a virtual console starts at its home screen, which needs no project. |
+| `session.input` | `operation` and host `buttons` as a held 16-bit SDK mask, 0 releases all. A virtual console takes `buttons` too. It and a console on USB accept a single `key` from U D L R A B Q. Q requests HOME. |
 | `session.stop`, `operation.cancel` | `operation` to interrupt and join before replying. Cancellation cannot undo remote writes or an already published local package. |
 | `environment.set` | `name` is `Local` or `Development`. Switches stop existing work and clear the log. Development supports Cloud Database and Cloud Storage on Breadboard Mono via USB. |
 | `player.add`, `player.select`, `data.reset` | Local only, while idle. Select by integer `player`. Reset clears temporary host saves for all test players and the event log. Player 1 exists by default. Opening another project or closing Core discards temporary data. Physical console profiles and saves remain independent. |
@@ -325,8 +327,9 @@ sequence and input mask. Two slots follow. Each occupies
 3. Copy the data before rechecking S with a read barrier. Retry if S changed.
    Consume each sequence once. A slow reader can miss frames and audio blocks.
 
-The producer never waits for a renderer. QEMU and USB currently expose controls
-and numeric telemetry through this API. Their panel streams remain separate.
+The producer never waits for a renderer. A virtual console publishes
+its real screen and sound the same way, and `running` names its `device`. A console on
+USB has controls and numeric telemetry only: its picture is on its own screen.
 
 ## Reproduce
 

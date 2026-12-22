@@ -12,13 +12,14 @@ import re
 from .platform_io import pipe_read
 from .database_bridge import bridge
 from .achievements import bridge as award_bridge
+from .console import session as console_session
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
-from . import build_info, native_session, NativeRequest, simulation
+from . import build_info, native_session, NativeRequest, simulation, tools
 from .projects import provider, validate
 from .run import DevelopmentError
 
@@ -158,11 +159,16 @@ def native(params, emit):
     if dev and params["target"] != "usb":
         raise ValueError("Invalid Development target")
     pending = None
-    request = NativeRequest(Path(params["package"]), profile=params.get("profile"),
-                            port=params.get("port"), development=(dev, params["version"], service) if dev else None,
-                            isolated=params["target"] == "qemu")
-    with native_session(request) as game:
-        emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}))
+    virtual = params["target"] == "qemu"
+    if virtual:
+        launch = console_session(params, emit)
+    else:
+        launch = native_session(NativeRequest(
+            Path(params["package"]), port=params["port"],
+            development=(dev, params["version"], service) if dev else None))
+    with launch as game:
+        emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}),
+             **({"media": params["media"], "device": params["device"]} if virtual else {}))
         while game.exit_code is None:
             key = pipe_read(sys.stdin, 1, 0)
             if key is not None:
@@ -170,6 +176,12 @@ def native(params, emit):
                     break
                 game.send_input(key)
             line = game.poll()
+            if virtual and game.panel.failure:
+                raise ValueError("The emulator stopped showing its screen: " + game.panel.failure)
+            if line.startswith("[game] "):
+                emit("log", source="game", text=line[7:407])
+            elif virtual and line and not line.startswith("[profile] "):
+                emit("log", source="console", text=line[:400])
             if dev and line.startswith(prefix):
                 line = line[len(prefix):]
                 begin = re.fullmatch(r"begin ([123]) ([0-9]{1,7})", line)
@@ -211,6 +223,9 @@ def perform(params, emit):
             options["on_exchange"] = exchange
         flags = sync(root, **options)
         return dict(services=flags, outcome=status, **validate(root))
+    if params["method"] == "tools.install":
+        tools.install(params["name"], lambda done, total: emit("progress", done=done, total=total))
+        return dict(tool=params["name"])
     if params["method"] == "sdk.install":
         import arclet_sdk
         arclet_sdk.install_published(params["pin"])

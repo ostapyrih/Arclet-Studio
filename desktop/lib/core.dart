@@ -131,8 +131,8 @@ final _map = nativeLibrary
     >('studio_map');
 final _read = nativeLibrary
     .lookupFunction<
-      Uint32 Function(Pointer<Void>, Uint32, Pointer<Uint8>),
-      int Function(Pointer<Void>, int, Pointer<Uint8>)
+      Uint32 Function(Pointer<Void>, Uint32, Pointer<Uint8>, Int32),
+      int Function(Pointer<Void>, int, Pointer<Uint8>, int)
     >('studio_frame');
 final _unmap = nativeLibrary
     .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
@@ -154,8 +154,10 @@ class Video {
     data = malloc<Uint8>(width * height * 4 + 8);
     pixels = (data + 8).asTypedList(width * height * 4);
   }
-  bool update() {
-    final n = _read(handle, sequence, data);
+
+  /// Takes the next frame, and plays its sound when this console is [loud].
+  bool update({bool loud = false}) {
+    final n = _read(handle, sequence, data, loud ? 1 : 0);
     if (n == 0) return false;
     sequence = n;
     return true;

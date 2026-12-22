@@ -62,7 +62,7 @@ def console(port):
 def emulator_binary(profile, *, official=False):
     binary = shutil.which(os.environ.get("ARCLET_QEMU", "qemu-system-xtensa"))
     if not binary:
-        raise ValueError("Install Espressif QEMU for Xtensa and set ARCLET_QEMU to qemu-system-xtensa.")
+        raise ValueError("Install the emulator in Studio, or set ARCLET_QEMU to Espressif's qemu-system-xtensa.")
     if not official:
         factory = profile.build_dir / "firmware.factory.bin"
         if not factory.is_file():
@@ -96,7 +96,9 @@ class QemuConsole:
 
 @contextmanager
 def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, filesystem=None, icount=False,
-             sd_card=None, battery=None, audio=None, official=False):
+             sd_card=None, battery=None, audio=None, official=False, flash=None, ports=None):
+    """`flash` is the image of a virtual console. `ports` are the loopback listeners QEMU calls for
+    its monitor and its sound: they work on every system, unlike inherited file descriptors."""
     if filesystem is not None and not isolated:
         raise ValueError("A seeded filesystem requires isolated emulator flash.")
     from arclet_sdk import home
@@ -107,7 +109,7 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
         if isolated:
             folder = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="arclet-test-")))
         suffix = "" if official or isolated else "-local"
-        flash = folder / f"{name}{suffix}.bin"
+        flash = flash or folder / f"{name}{suffix}.bin"
         lock = stack.enter_context(flash.with_suffix(".lock").open("a"))
         try:
             platform_io.lock_flash(lock)
@@ -167,6 +169,9 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
         if headless:
             args += ["-display", "none"]
         fds = []
+        if ports:
+            args += ["-chardev", f"socket,id=studio,host=127.0.0.1,port={ports['qmp']},server=off",
+                     "-mon", "chardev=studio,mode=control"]
         if monitor:
             args += ["-chardev", f"socket,id=studio,fd={monitor.fileno()}", "-mon", "chardev=studio,mode=control"]
             fds.append(monitor.fileno())
@@ -183,6 +188,10 @@ def emulator(binary, headless, name, profile, monitor=None, isolated=False, *, f
                 config |= 1 << 8
                 filename = str(sd_card.resolve()).replace(",", ",,")
                 args += ["-drive", f"file={filename},if=sd,format=raw"]
+            if ports and "pcm" in ports:
+                config |= 1 << 10
+                args += ["-chardev", f"socket,id=pcm,host=127.0.0.1,port={ports['pcm']},server=off",
+                         "-serial", "chardev:pcm"]
             if audio is not None:
                 config |= 1 << 10
                 args += ["-chardev", f"socket,id=pcm,fd={audio.fileno()}", "-serial", "chardev:pcm"]
@@ -214,7 +223,9 @@ def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):
             raise ValueError("QEMU exited before launch.")
         line = conn.readline()
         if b"[studio] " in line and (not strict or line.startswith(b"[studio] ")):
-            return line.split(b"[studio] ", 1)[1].strip()
+            reply = line.split(b"[studio] ", 1)[1].strip()
+            if not reply.startswith(b"memory:"):  # the sizes a virtual console reports before it is ready
+                return reply
         if b"Guru Meditation Error" in line or b"assert failed:" in line:
             raise ValueError(line.decode(errors="replace").strip())
         if on_log and line and not line.startswith(b"[profile]"):
@@ -253,6 +264,18 @@ def development_header(package, project, version, service="database"):
     return header, proof
 
 
+def signer(package):
+    """The developer key of a local build: a release console runs it once when it comes with its key."""
+    from arclet_sdk import home
+    try:
+        key = (home() / "keys/dev.pub").read_text("ascii").strip()
+    except OSError:
+        return b""
+    tail = package[-72:]
+    known = re.fullmatch("[a-f0-9]{64}", key) and tail[:4] == b"ARSG" and tail[4:8].hex() == key[:8]
+    return b" " + key.encode() if known else b""
+
+
 def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None):
     supported = False
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
@@ -277,7 +300,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
     elif installed:
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
-        conn.write(prefix + b"T%d\n" % len(package))
+        conn.write(prefix + b"T%d%s\n" % (len(package), signer(package)))
     offset = 0
     while offset < len(package):
         reply = studio_reply(conn, proc, on_log=on_log)

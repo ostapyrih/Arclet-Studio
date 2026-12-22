@@ -10,7 +10,7 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, game_abi
-from . import scenes
+from . import scenes, tools as packages
 
 FIRST_COMPATIBLE = (0, 2, 0)  # the first published SDK with ENGINE_ABI
 
@@ -113,7 +113,8 @@ def tools():
     windows = os.name == "nt"
     compiler = os.environ.get("CXX") or ("g++" if windows else "c++")
     return dict(compiler=bool(shutil.which(compiler)), compilerName=compiler,
-                runtime={name: bool(shutil.which(name)) for name in ("clang++", "wasm-ld", "node")})
+                runtime={name: bool(shutil.which(name)) for name in ("clang++", "wasm-ld", "node")},
+                packages=packages.state())
 
 
 def describe(root):

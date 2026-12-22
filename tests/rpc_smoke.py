@@ -25,7 +25,7 @@ class Client:
         msg = json.loads(first + self.process.stdout.readline())
         if "method" in msg:
             self.events.append(msg["params"])
-            if msg["params"]["event"] not in ("profile", "log"):
+            if msg["params"]["event"] not in ("profile", "log", "devices"):
                 print(msg["params"]["operation"], msg["params"]["event"], flush=True)
         return msg
 
@@ -40,7 +40,7 @@ class Client:
     def wait(self, operation, event):
         while True:
             for msg in self.events:
-                if msg["operation"] == operation and msg["event"] not in ("profile", "log"):
+                if msg.get("operation") == operation and msg["event"] not in ("profile", "log"):
                     assert msg["event"] == event, msg
                     self.events.remove(msg)
                     return msg
@@ -55,7 +55,7 @@ def exercise(client, project, native):
     call("sdk.select", version=pin)
     assert call("project.validate")["abi"] == [1, 0]
     print(call("devices.list"), flush=True)
-    assert "h1" in call("profiles.list")
+    console = call("devices.create", hardware="h1")["id"]
     job = call("session.start")["operation"]
     call("operation.cancel", operation=job)
     client.wait(job, "cancelled")
@@ -85,11 +85,12 @@ def exercise(client, project, native):
         job = call("project.build")["operation"]
         assert Path(client.wait(job, "finished")["package"]).exists()
     if native:
-        job = call("session.start", target="qemu", profile="h1")["operation"]
+        job = call("session.start", target="qemu", device=console)["operation"]
         client.wait(job, "running")
         time.sleep(1)
         call("session.input", operation=job, key="Q")
         assert client.wait(job, "finished")["exitCode"] == 0
+    call("devices.remove", id=console)
 
 
 def main():
