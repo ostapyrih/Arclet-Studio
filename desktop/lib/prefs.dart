@@ -18,6 +18,10 @@ class Prefs extends ChangeNotifier {
   String page = '';
 
   String display = 'color';
+
+  /// How games run here: their language, and the open scene or all of the game.
+  String gameLanguage = 'en';
+  bool oneScene = false;
   bool telemetryLeft = false, console = true, telemetry = true;
   double panelWidth = 312, logHeight = 152;
 
@@ -32,6 +36,8 @@ class Prefs extends ChangeNotifier {
     T read<T>(String key, T fallback) =>
         data[key] is T ? data[key] as T : fallback;
     display = read('display', display) == 'mono' ? 'mono' : 'color';
+    gameLanguage = read('gameLanguage', gameLanguage) == 'uk' ? 'uk' : 'en';
+    oneScene = read('oneScene', oneScene);
     telemetryLeft = read('telemetryLeft', telemetryLeft);
     console = read('console', console);
     telemetry = read('telemetry', telemetry);
@@ -101,6 +107,8 @@ class Prefs extends ChangeNotifier {
 
   String _encodeLayout() => jsonEncode({
     'display': display,
+    'gameLanguage': gameLanguage,
+    'oneScene': oneScene,
     'telemetryLeft': telemetryLeft,
     'console': console,
     'telemetry': telemetry,

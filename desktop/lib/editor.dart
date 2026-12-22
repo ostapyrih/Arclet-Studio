@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'core.dart';
-import 'scene.dart';
+import 'sheet.dart';
 import 'studio.dart';
+
+enum Brush { draw, area, erase }
 
 /// The open scene, its unsaved changes and what is selected in it. Core owns
 /// the documents and the history; this keeps the last state it reported.
@@ -18,8 +19,19 @@ class SceneEditor extends ChangeNotifier {
   String? id, object;
   Json? layout;
 
-  /// First frames of every graphic of the game, by asset ID.
-  Map<String, ui.Image> art = const {};
+  /// Every graphic of the game with all its frames, by asset ID.
+  Map<String, Sheet> art = const {};
+
+  /// The game's colours, by their numbers.
+  List<int> palette = defaultPalette;
+
+  /// What components and script fields hold, as Core describes them.
+  Json catalog = const {};
+  Letters? letters;
+
+  /// The brush of the open tile layer: null to move objects as usual.
+  Brush? brush;
+  int tile = 0;
   String? error;
 
   /// Files changed outside while there were edits here: one side has to go.
@@ -33,6 +45,20 @@ class SceneEditor extends ChangeNotifier {
   Map<String, dynamic> get scripts =>
       files['studio.json']?['runtime']?['scripts'] ?? {};
   String? get start => files['studio.json']?['start'];
+
+  /// Assets of the given types: ID to name.
+  Map<String, String> bound(List<dynamic> types) {
+    final kinds = {
+      for (final Json e in files['assets.json'] ?? const [])
+        e['name']: e['type'],
+    };
+    return {
+      for (final e in bindings.entries)
+        if (types.contains(kinds[e.value])) e.key: e.value,
+    };
+  }
+
+  static const graphic = ['sprite', 'image'];
 
   List<Json> _docs(String kind) => [
     for (final e in files.entries)
@@ -49,6 +75,35 @@ class SceneEditor extends ChangeNotifier {
   Json? placed(String? id) => List<Json>.from(
     layout?['objects'] ?? const [],
   ).where((o) => o['id'] == id).firstOrNull;
+
+  Json? component(Json? object, String type) => List<Json>.from(
+    object?['components'] ?? const [],
+  ).where((c) => c['type'] == type).firstOrNull;
+
+  /// The tile layer of the selected object.
+  Json? get layer => component(selected, 'Tiles');
+
+  /// The document a component of a prefab belongs to, for its instances.
+  Json? prefab(String? id) => prefabs.where((d) => d['id'] == id).firstOrNull;
+
+  /// Objects of [scene] that Exit can lead to.
+  Map<String, String> entries(String? scene) => {
+    for (final Json o
+        in scenes.where((d) => d['id'] == scene).firstOrNull?['objects'] ??
+            const [])
+      if (component(o, 'Entry') != null) o['id']: o['name'],
+  };
+
+  void use(Brush? next) {
+    brush = next;
+    notifyListeners();
+  }
+
+  void pick(int number) {
+    tile = number;
+    if (brush == null || brush == Brush.erase) brush = Brush.draw;
+    notifyListeners();
+  }
 
   List<Json> children(String? parent) => [
     for (final o in objects)
@@ -115,6 +170,11 @@ class SceneEditor extends ChangeNotifier {
       object = null;
     }
     if (selected == null) object = null;
+    if (layer == null) brush = null;
+    if (catalog.isEmpty) {
+      catalog = await _call('scene.components');
+      letters = await Letters.of(catalog['font']);
+    }
     layout = id == null ? null : await _call('scene.layout', {'id': id});
     await _pictures();
   }
@@ -124,18 +184,19 @@ class SceneEditor extends ChangeNotifier {
     final mono = studio.prefs.display == 'mono';
     final key = '$mono ${files['assets.json']} $bindings ${studio.artRevision}';
     if (key == _artFor) return;
-    final next = <String, ui.Image>{};
-    for (final asset in bindings.keys) {
+    final next = <String, Sheet>{};
+    for (final asset in bound(graphic).keys) {
       try {
         final art = await _call('editor.preview', {'id': asset});
         final Json variants = art['variants'];
-        next[asset] = await decodeSprite(
+        next[asset] = await Sheet.sprite(
           (mono ? variants['art_mono'] : null) ??
               variants['art'] ??
               variants.values.first,
           art['palette'],
-          mono: mono,
+          mono,
         );
+        palette = List<int>.from(art['palette'] ?? defaultPalette);
       } catch (e) {
         error = errorText(e); // The others still show.
       }
@@ -144,8 +205,8 @@ class SceneEditor extends ChangeNotifier {
     art = next;
     _artFor = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final image in previous) {
-        image.dispose();
+      for (final sheet in previous) {
+        sheet.image.dispose();
       }
     });
   }
@@ -162,6 +223,7 @@ class SceneEditor extends ChangeNotifier {
   void select(String? next) {
     if (next == object) return;
     object = next;
+    brush = layer == null ? null : brush;
     notifyListeners();
   }
 
@@ -219,6 +281,63 @@ class SceneEditor extends ChangeNotifier {
 
   // Edits
 
+  /// Puts tiles in the layer: (column, row) to tile, -1 to erase.
+  Future<bool> paint(String component, Map<(int, int), int> cells) => apply([
+    {
+      'op': 'paint',
+      'id': component,
+      'cells': [
+        for (final e in cells.entries) [e.key.$1, e.key.$2, e.value],
+      ],
+    },
+  ]);
+
+  /// Makes the object with its children a prefab.
+  Future<bool> extract(Json object) {
+    final base = '${object['name']}'
+        .replaceAll(RegExp('[^A-Za-z0-9_]+'), '_')
+        .replaceAll(RegExp(r'^[0-9_]+|_+$'), '')
+        .toLowerCase();
+    final taken = {
+      for (final d in [...scenes, ...prefabs]) d['id'],
+      ...bindings.keys,
+      for (final d in [...scenes, ...prefabs])
+        for (final o in d['objects']) o['id'],
+    };
+    final stem = base.isEmpty ? 'prefab' : base;
+    var name = stem;
+    for (var n = 2; taken.contains(name); n++) {
+      name = '${stem}_$n';
+    }
+    return apply([
+      {
+        'op': 'prefab',
+        'id': object['id'],
+        'prefab': name,
+        'name': object['name'],
+      },
+    ]);
+  }
+
+  /// A new object with these components, in front of the others.
+  Future<bool> make(
+    String name,
+    List<Json> components, {
+    int x = 0,
+    int y = 0,
+    String? prefab,
+  }) {
+    final made = {
+      ..._object(name, x, y, [
+        for (final c in components) {'id': fresh(), ...c},
+      ]),
+      'prefab': ?prefab,
+    };
+    return apply([
+      {'op': 'add', 'id': id, 'value': made},
+    ], then: made['id']);
+  }
+
   Json _object(String name, int? x, int? y, List<Json> more) => {
     'id': fresh(),
     'name': name,
@@ -227,20 +346,6 @@ class SceneEditor extends ChangeNotifier {
       ...more,
     ],
   };
-
-  Future<bool> addObject({String? asset, int? x, int? y}) {
-    final made = _object(
-      asset == null ? studio.t('newObject') : bindings[asset],
-      x,
-      y,
-      [
-        if (asset != null) {'id': fresh(), 'type': 'Sprite', 'asset': asset},
-      ],
-    );
-    return apply([
-      {'op': 'add', 'id': id, 'value': made},
-    ], then: made['id']);
-  }
 
   Future<bool> remove(String id) => apply([
     {'op': 'remove', 'id': id},
@@ -286,9 +391,10 @@ class SceneEditor extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    for (final image in art.values) {
-      image.dispose();
+    for (final sheet in art.values) {
+      sheet.image.dispose();
     }
+    letters?.sheet.image.dispose();
     super.dispose();
   }
 }

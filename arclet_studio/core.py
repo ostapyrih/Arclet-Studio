@@ -474,7 +474,7 @@ class Core:
             raise ValueError("Specify the Development server explicitly")
         return self.start("project.sync", prefer=prefer, network=network)
 
-    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None, players=None):
+    def launch(self, target="host", display="mono", frames=0, profile=None, port=None, service=None, players=None, language="en"):
         development = self.environment == "Development"
         if players is not None:
             self.local()
@@ -502,7 +502,8 @@ class Core:
         root = self.project()
         project = sdk.Project.open(root)
         if target == "host":
-            if display not in ("mono", "color") or type(frames) is not int or not 0 <= frames <= 2147483647 or port or profile:
+            if (display not in ("mono", "color") or language not in ("en", "uk") or type(frames) is not int
+                    or not 0 <= frames <= 2147483647 or port or profile):
                 raise ValueError("Invalid host options")
             def saves_for(player):
                 path = Path(self.data.name) / str(player) / project.id
@@ -524,7 +525,7 @@ class Core:
                                version=sdk.metadata(root).get("version"))
             else:
                 options.update(saves=saves_for(self.player))
-            return self.start("session.start", target=target, display=display, frames=frames, **options)
+            return self.start("session.start", target=target, display=display, frames=frames, language=language, **options)
         if frames or display != "mono":
             raise ValueError("frames and display apply only to the host simulator")
         if target == "usb":
@@ -637,11 +638,12 @@ class Core:
         editor = self.editing()
         return editor.validate(editor.files)
 
-    def preview_scene(self, scene, display="mono", frames=0):
+    def preview_scene(self, scene, display="mono", frames=0, language="en"):
         self.local()
-        if display not in ("mono", "color") or type(frames) is not int or not 0 <= frames <= 2147483647:
+        if (display not in ("mono", "color") or language not in ("en", "uk")
+                or type(frames) is not int or not 0 <= frames <= 2147483647):
             raise ValueError("Invalid host options")
-        return self.start("session.start", target="host", display=display, frames=frames,
+        return self.start("session.start", target="host", display=display, frames=frames, language=language,
                           preview=(self.editing(True), scene))
 
     def initialize_scenes(self, confirm=None):

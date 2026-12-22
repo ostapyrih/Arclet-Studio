@@ -1,0 +1,386 @@
+{
+ "components": {
+  "Position2D": {
+   "fields": {
+    "x": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "y": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Sprite": {
+   "fields": {
+    "asset": {
+     "kind": "asset",
+     "types": [
+      "sprite",
+      "image"
+     ],
+     "optional": false,
+     "new": null
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Animation": {
+   "fields": {
+    "clips": {
+     "kind": "clips",
+     "new": []
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Tiles": {
+   "fields": {
+    "asset": {
+     "kind": "asset",
+     "types": [
+      "sprite"
+     ],
+     "optional": false,
+     "new": null
+    },
+    "rows": {
+     "kind": "rows",
+     "new": [
+      "-1"
+     ]
+    },
+    "solid": {
+     "kind": "tiles",
+     "new": []
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Box": {
+   "fields": {
+    "width": {
+     "kind": "int",
+     "min": 1,
+     "max": 32767,
+     "new": 8
+    },
+    "height": {
+     "kind": "int",
+     "min": 1,
+     "max": 32767,
+     "new": 8
+    },
+    "solid": {
+     "kind": "bool",
+     "new": false
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Script": {
+   "fields": {
+    "source": {
+     "kind": "script",
+     "new": null
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Sound": {
+   "fields": {
+    "event": {
+     "kind": "choice",
+     "values": [
+      "start",
+      "touch",
+      "remove",
+      "press"
+     ],
+     "optional": false,
+     "new": "start"
+    },
+    "asset": {
+     "kind": "asset",
+     "types": [
+      "sample",
+      "song"
+     ],
+     "optional": false,
+     "new": null
+    }
+   },
+   "scene": false,
+   "several": true
+  },
+  "Camera": {
+   "fields": {
+    "object": {
+     "kind": "object",
+     "optional": false,
+     "new": null
+    }
+   },
+   "scene": true,
+   "several": false
+  },
+  "Exit": {
+   "fields": {
+    "target": {
+     "kind": "scene",
+     "optional": false,
+     "new": null
+    },
+    "entry": {
+     "kind": "entry",
+     "optional": true,
+     "new": null
+    },
+    "object": {
+     "kind": "object",
+     "optional": false,
+     "new": null
+    },
+    "button": {
+     "kind": "choice",
+     "values": [
+      "a",
+      "b",
+      "left",
+      "right",
+      "up",
+      "down"
+     ],
+     "optional": true,
+     "new": null
+    }
+   },
+   "scene": true,
+   "several": false
+  },
+  "Entry": {
+   "fields": {
+    "object": {
+     "kind": "object",
+     "optional": false,
+     "new": null
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Transition": {
+   "fields": {
+    "button": {
+     "kind": "choice",
+     "values": [
+      "a",
+      "b",
+      "left",
+      "right",
+      "up",
+      "down"
+     ],
+     "optional": false,
+     "new": "a"
+    },
+    "target": {
+     "kind": "scene",
+     "optional": false,
+     "new": null
+    }
+   },
+   "scene": true,
+   "several": true
+  },
+  "Screen": {
+   "fields": {
+    "anchor": {
+     "kind": "choice",
+     "values": [
+      "top-left",
+      "top",
+      "top-right",
+      "left",
+      "center",
+      "right",
+      "bottom-left",
+      "bottom",
+      "bottom-right"
+     ],
+     "optional": false,
+     "new": "top-left"
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Text": {
+   "fields": {
+    "text": {
+     "kind": "text",
+     "new": "Text"
+    },
+    "strings": {
+     "kind": "asset",
+     "types": [
+      "strings"
+     ],
+     "optional": true,
+     "new": null
+    },
+    "color": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 7
+    },
+    "align": {
+     "kind": "choice",
+     "values": [
+      "left",
+      "center",
+      "right"
+     ],
+     "optional": false,
+     "new": "left"
+    },
+    "object": {
+     "kind": "object",
+     "optional": true,
+     "new": null
+    }
+   },
+   "scene": false,
+   "several": false
+  },
+  "Button": {
+   "fields": {
+    "target": {
+     "kind": "scene",
+     "optional": true,
+     "new": null
+    },
+    "first": {
+     "kind": "bool",
+     "new": false
+    }
+   },
+   "scene": false,
+   "several": false
+  }
+ },
+ "clip": {
+  "name": {
+   "kind": "name"
+  },
+  "asset": {
+   "kind": "asset",
+   "types": [
+    "sprite",
+    "image"
+   ],
+   "optional": false,
+   "new": null
+  },
+  "frames": {
+   "kind": "frames",
+   "new": [
+    0
+   ]
+  },
+  "ms": {
+   "kind": "int",
+   "min": 1,
+   "max": 60000,
+   "new": 100
+  },
+  "loop": {
+   "kind": "bool",
+   "new": true
+  },
+  "when": {
+   "kind": "choice",
+   "values": [
+    "still",
+    "moving",
+    "rising",
+    "falling"
+   ],
+   "optional": true,
+   "new": null
+  },
+  "next": {
+   "kind": "clip",
+   "optional": true,
+   "new": null
+  },
+  "sound": {
+   "kind": "asset",
+   "types": [
+    "sample"
+   ],
+   "optional": true,
+   "new": null
+  }
+ },
+ "script": {
+  "int": {
+   "kind": "int",
+   "min": -2147483648,
+   "max": 2147483647,
+   "new": 0
+  },
+  "bool": {
+   "kind": "bool",
+   "new": false
+  },
+  "object": {
+   "kind": "object",
+   "optional": true,
+   "new": null
+  },
+  "sprite": {
+   "kind": "asset",
+   "types": [
+    "sprite",
+    "image"
+   ],
+   "optional": true,
+   "new": null
+  },
+  "sound": {
+   "kind": "asset",
+   "types": [
+    "sample"
+   ],
+   "optional": true,
+   "new": null
+  },
+  "music": {
+   "kind": "asset",
+   "types": [
+    "song"
+   ],
+   "optional": true,
+   "new": null
+  },
+  "scene": {
+   "kind": "scene",
+   "optional": true,
+   "new": null
+  }
+ }
+}

@@ -1,4 +1,6 @@
 """What a component of a scene object holds: one table for checks, links, the Inspector and agents."""
+import base64
+from pathlib import Path
 import re
 
 BUTTONS = ("a", "b", "left", "right", "up", "down")
@@ -60,9 +62,18 @@ FIELDS = {"int": dict(kind="int", min=-2147483648, max=2147483647, new=0), "bool
           "sound": asset("sample", optional=True), "music": asset("song", optional=True), "scene": link("scene", True)}
 
 
+def font():
+    """The built-in font that Text draws with, for a preview in the editor."""
+    source = (Path(__file__).parent / "engine/font_data.cpp").read_text(encoding="utf-8")
+    codes, bits = ([int(n) for n in re.search(rf"kFontMain_{part}\[\] = \{{([\d,]+)\}}", source)[1].split(",")]
+                   for part in ("cp", "bits"))
+    width, height, spacing = map(int, re.search(r"kFontMain = \{(\d+), (\d+), (\d+)", source).groups())
+    return dict(width=width, height=height, spacing=spacing, codes=codes, bits=base64.b64encode(bytes(bits)).decode("ascii"))
+
+
 def catalog():
-    """For clients: every component with its fields, and the types of script fields."""
-    return dict(components={n: dict(fields=f, scene=n in SCENE_ONLY, several=n in SEVERAL) for n, f in COMPONENTS.items()},
+    """For clients: every component with its fields, the types of script fields and the font of texts."""
+    return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, several=n in SEVERAL) for n, f in COMPONENTS.items()},
                 clip=CLIP, script=FIELDS)
 
 

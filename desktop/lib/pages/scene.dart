@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../canvas.dart';
 import '../core.dart';
 import '../editor.dart';
+import '../inspector.dart';
+import '../sheet.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -31,8 +33,6 @@ class _ScenePageState extends State<ScenePage> {
     _focus.dispose();
     super.dispose();
   }
-
-  bool get _canHide => studio.project?['sdk'] != '0.2.1';
 
   /// Shortcuts of the scene. A text field keeps its own.
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -124,6 +124,63 @@ class _ScenePageState extends State<ScenePage> {
     ),
   );
 
+  static const _sceneOnly = {'Camera', 'Exit'};
+  static const _presets = {
+    'emptyObject': <String>[],
+    'newLayer': ['Tiles'],
+    'newText': ['Text'],
+    'newButton': ['Button', 'Text'],
+    'newArea': ['Box'],
+    'newExit': ['Exit'],
+    'newEntry': ['Entry'],
+    'newCamera': ['Camera'],
+  };
+
+  /// The components of a new object, or null when the game lacks something.
+  List<Json>? _parts(String kind) {
+    final parts = <Json>[];
+    for (final type in _presets[kind]!) {
+      final made = Inspector.made(editor, type);
+      if (made == null) return null;
+      parts.addAll(made);
+    }
+    if (kind == 'newButton') {
+      parts.insert(0, {
+        'type': 'Box',
+        'width': 60,
+        'height': 13,
+        'solid': false,
+      });
+      parts.last['align'] = 'center';
+    }
+    if (kind == 'newButton' || kind == 'newText') {
+      parts.insert(0, {'type': 'Screen', 'anchor': 'top-left'});
+    }
+    return parts;
+  }
+
+  Future<void> _create(String kind) async {
+    final name = context.t(kind == 'emptyObject' ? 'newObject' : kind);
+    final parts = _parts(kind);
+    if (parts == null) return;
+    final layer = kind == 'newLayer';
+    if (await editor.make(name, parts, x: layer ? 0 : 8, y: layer ? 0 : 8) &&
+        layer) {
+      editor.use(Brush.draw);
+    }
+  }
+
+  void _dropped(Carried what, int x, int y) => what.kind == 'prefab'
+      ? editor.make(what.name, const [], x: x, y: y, prefab: what.id)
+      : editor.make(
+          what.name,
+          [
+            {'type': 'Sprite', 'asset': what.id},
+          ],
+          x: x,
+          y: y,
+        );
+
   /// The tree as it is drawn: each object, then what hangs under it.
   List<(Json, int)> _tree() {
     final rows = <(Json, int)>[];
@@ -157,10 +214,22 @@ class _ScenePageState extends State<ScenePage> {
                 style: context.heading,
               ),
             ),
-            _icon(
-              Icons.add,
-              'addObject',
-              editor.doc == null ? null : editor.addObject,
+            PopupMenuButton<String>(
+              tooltip: context.t('addObject'),
+              enabled: editor.doc != null && editor.catalog.isNotEmpty,
+              icon: const Icon(Icons.add, size: 18),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              onSelected: _create,
+              itemBuilder: (_) => [
+                for (final kind in _presets.entries)
+                  if (editor.isScene || !kind.value.any(_sceneOnly.contains))
+                    PopupMenuItem(
+                      value: kind.key,
+                      height: 38,
+                      enabled: _parts(kind.key) != null,
+                      child: Text(translate(studio.prefs.code, kind.key)),
+                    ),
+              ],
             ),
             _icon(
               Icons.copy_outlined,
@@ -187,7 +256,9 @@ class _ScenePageState extends State<ScenePage> {
                     itemExtent: 28,
                     itemCount: rows.length + 1,
                     itemBuilder: (_, i) => i == rows.length
-                        ? DragTarget<_Moving>(
+                        ? DragTarget<Carried>(
+                            onWillAcceptWithDetails: (d) =>
+                                d.data.kind == 'object',
                             onAcceptWithDetails: (d) => editor.apply([
                               {'op': 'move', 'id': d.data.id},
                             ]),
@@ -202,7 +273,6 @@ class _ScenePageState extends State<ScenePage> {
                             rows[i].$1,
                             depth: rows[i].$2,
                             folded: _folded.contains(rows[i].$1['id']),
-                            canHide: _canHide,
                             onFold: () => setState(() {
                               final String id = rows[i].$1['id'];
                               _folded.remove(id) || _folded.add(id);
@@ -300,7 +370,7 @@ class _ScenePageState extends State<ScenePage> {
           Tooltip(
             message: 'Ctrl+S',
             child: TextButton.icon(
-              onPressed: editor.dirty.isEmpty ? null : editor.save,
+              onPressed: editor.dirty.isEmpty ? null : studio.save,
               icon: const Icon(Icons.save_outlined, size: 17),
               label: Text(context.t(editor.dirty.isEmpty ? 'saved' : 'save')),
             ),
@@ -310,11 +380,37 @@ class _ScenePageState extends State<ScenePage> {
     );
   }
 
+  /// Why the scenes cannot be opened, and the way out when it is the SDK.
+  Widget _problem(String text) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(text, textAlign: TextAlign.center),
+          if (studio.newerSdk case final Json next) ...[
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: studio.busy
+                  ? null
+                  : () => studio.selectSdk(next['version']),
+              child: Text(context.t('moveSdk', [next['version']])),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: editor,
     builder: (context, _) {
       final prefs = studio.prefs;
+      if (studio.files?['problem'] case final String text
+          when editor.doc == null) {
+        return _problem(text);
+      }
       return Focus(
         focusNode: _focus,
         autofocus: true,
@@ -344,6 +440,8 @@ class _ScenePageState extends State<ScenePage> {
                         grid: prefs.showGrid,
                         snap: prefs.snap,
                         step: prefs.grid,
+                        language: prefs.gameLanguage,
+                        drop: _dropped,
                       ),
                     ),
                   ),
@@ -352,14 +450,10 @@ class _ScenePageState extends State<ScenePage> {
             ),
             const VerticalDivider(),
             SizedBox(
-              width: 264,
+              width: 290,
               child: Material(
                 color: context.c.panel,
-                child: Inspector(
-                  editor,
-                  canHide: _canHide,
-                  openFile: widget.openFile,
-                ),
+                child: Inspector(studio, openFile: widget.openFile),
               ),
             ),
           ],
@@ -369,26 +463,19 @@ class _ScenePageState extends State<ScenePage> {
   );
 }
 
-/// An object on its way to another place in the tree.
-class _Moving {
-  final String id;
-  const _Moving(this.id);
-}
-
 enum _Edge { above, inside, below }
 
 class _Row extends StatefulWidget {
   final SceneEditor editor;
   final Json object;
   final int depth;
-  final bool folded, canHide;
+  final bool folded;
   final VoidCallback onFold;
   const _Row(
     this.editor,
     this.object, {
     required this.depth,
     required this.folded,
-    required this.canHide,
     required this.onFold,
   });
   @override
@@ -410,7 +497,7 @@ class _RowState extends State<_Row> {
         : _Edge.inside;
   }
 
-  void _drop(_Moving moving) {
+  void _drop(Carried moving) {
     final edge = _edge ?? _Edge.inside;
     final String? parent = widget.object['parent'];
     editor.apply([
@@ -468,13 +555,15 @@ class _RowState extends State<_Row> {
                 fontSize: 13,
                 color: on
                     ? c.mint
+                    : shown && widget.object['prefab'] != null
+                    ? c.blue
                     : shown
                     ? c.text
                     : c.muted,
               ),
             ),
           ),
-          if (widget.canHide && (on || !shown))
+          if (on || !shown)
             InkWell(
               onTap: () =>
                   editor.set(id, 'visible', widget.object['visible'] == false),
@@ -492,16 +581,17 @@ class _RowState extends State<_Row> {
         ],
       ),
     );
-    return DragTarget<_Moving>(
-      onWillAcceptWithDetails: (d) => !editor.family(d.data.id).contains(id),
+    return DragTarget<Carried>(
+      onWillAcceptWithDetails: (d) =>
+          d.data.kind == 'object' && !editor.family(d.data.id).contains(id),
       onMove: (d) {
         final edge = _at(d.offset);
         if (edge != _edge) setState(() => _edge = edge);
       },
       onLeave: (_) => setState(() => _edge = null),
       onAcceptWithDetails: (d) => _drop(d.data),
-      builder: (context, _, _) => Draggable<_Moving>(
-        data: _Moving(id),
+      builder: (context, _, _) => Draggable<Carried>(
+        data: Carried('object', id, widget.object['name']),
         dragAnchorStrategy: pointerDragAnchorStrategy,
         feedback: Material(
           color: c.raised,
@@ -524,462 +614,8 @@ class _RowState extends State<_Row> {
   }
 }
 
-/// The selected object, or the scene itself when nothing is selected.
-class Inspector extends StatelessWidget {
-  final SceneEditor editor;
-  final bool canHide;
-  final ValueChanged<String> openFile;
-  const Inspector(
-    this.editor, {
-    super.key,
-    required this.canHide,
-    required this.openFile,
-  });
-
-  Widget _pair(BuildContext context, String label, Widget field) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 88,
-          child: Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.small,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(child: field),
-      ],
-    ),
-  );
-
-  Widget _choice(
-    BuildContext context,
-    String? value,
-    Map<String?, String> options,
-    ValueChanged<String?> set,
-  ) => DropdownButtonHideUnderline(
-    child: DropdownButton<String?>(
-      isDense: true,
-      isExpanded: true,
-      value: options.containsKey(value) ? value : null,
-      style: TextStyle(fontSize: 13, color: context.c.text),
-      items: [
-        for (final e in options.entries)
-          DropdownMenuItem(
-            value: e.key,
-            child: Text(e.value, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: (next) => next == value ? null : set(next),
-    ),
-  );
-
-  Widget _number(String owner, String key, int value, {bool script = false}) =>
-      ValueField(
-        value: '$value',
-        number: true,
-        commit: (text) => editor.apply([
-          {
-            'op': script ? 'field' : 'set',
-            'id': owner,
-            'field': key,
-            'value': int.parse(text),
-          },
-        ]),
-      );
-
-  List<Widget> _fields(BuildContext context, Json c) {
-    final String id = c['id'];
-    switch (c['type']) {
-      case 'Position2D':
-        return [
-          Row(
-            children: [
-              for (final key in ['x', 'y']) ...[
-                Text(key.toUpperCase(), style: context.small),
-                const SizedBox(width: 8),
-                Expanded(child: _number(id, key, c[key])),
-                if (key == 'x') const SizedBox(width: 14),
-              ],
-            ],
-          ),
-        ];
-      case 'Sprite':
-        return [
-          _pair(
-            context,
-            context.t('picture'),
-            _choice(
-              context,
-              c['asset'],
-              editor.bindings.cast(),
-              (next) => editor.set(id, 'asset', next),
-            ),
-          ),
-        ];
-      case 'Transition':
-        return [
-          _pair(
-            context,
-            context.t('button'),
-            _choice(context, c['button'], {
-              for (final b in buttons) b: b.toUpperCase(),
-            }, (next) => editor.set(id, 'button', next)),
-          ),
-          _pair(
-            context,
-            context.t('target'),
-            _choice(context, c['target'], {
-              for (final doc in editor.scenes) doc['id']: doc['name'],
-            }, (next) => editor.set(id, 'target', next)),
-          ),
-        ];
-      default:
-        final String source = c['source'];
-        final Map<String, dynamic> kinds =
-            editor.scripts[source]?['fields'] ?? {};
-        final Map<String, dynamic> values = c['values'] ?? {};
-        return [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => openFile(source),
-              child: Text(source.split('/').last),
-            ),
-          ),
-          for (final field in kinds.entries)
-            _pair(context, field.key, switch (field.value) {
-              'bool' => Align(
-                alignment: Alignment.centerLeft,
-                child: Checkbox(
-                  value: values[field.key] == true,
-                  onChanged: (next) => editor.apply([
-                    {
-                      'op': 'field',
-                      'id': id,
-                      'field': field.key,
-                      'value': next,
-                    },
-                  ]),
-                ),
-              ),
-              'object' => _choice(
-                context,
-                values[field.key],
-                {for (final o in editor.objects) o['id']: o['name']},
-                (next) => editor.apply([
-                  {'op': 'field', 'id': id, 'field': field.key, 'value': next},
-                ]),
-              ),
-              _ => _number(id, field.key, values[field.key], script: true),
-            }),
-        ];
-    }
-  }
-
-  static const buttons = ['a', 'b', 'up', 'down', 'left', 'right'];
-
-  /// Components this object can still take, by what the menu calls them.
-  Map<String, Json> _possible(BuildContext context, Json object) {
-    final has = {for (final Json c in object['components']) c['type']};
-    final other = editor.scenes.where((s) => s['id'] != editor.id).firstOrNull;
-    final used = {
-      for (final o in editor.objects)
-        for (final Json c in o['components'])
-          if (c['type'] == 'Transition') c['button'],
-    };
-    final free = buttons.where((b) => !used.contains(b)).firstOrNull;
-    return {
-      if (!has.contains('Position2D'))
-        context.t('c_Position2D'): {'type': 'Position2D', 'x': 0, 'y': 0},
-      if (!has.contains('Sprite') && editor.bindings.isNotEmpty)
-        context.t('c_Sprite'): {
-          'type': 'Sprite',
-          'asset': editor.bindings.keys.first,
-        },
-      if (!has.contains('Script'))
-        for (final s in editor.scripts.entries)
-          '${context.t('c_Script')}: ${s.value['type']}': {
-            'type': 'Script',
-            'source': s.key,
-            'values': {
-              for (final f in (s.value['fields'] as Map).entries)
-                f.key: switch (f.value) {
-                  'bool' => false,
-                  'object' => object['id'],
-                  _ => 0,
-                },
-            },
-          },
-      if (editor.isScene && free != null)
-        context.t('c_Transition'): {
-          'type': 'Transition',
-          'button': free,
-          'target': (other ?? editor.doc!)['id'],
-        },
-    };
-  }
-
-  Widget _object(BuildContext context, Json object) {
-    final c = context.c;
-    final String id = object['id'];
-    final under = editor.family(id);
-    final possible = _possible(context, object);
-    return ListView(
-      key: ValueKey(id),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
-      children: [
-        ValueField(
-          value: object['name'],
-          style: context.heading,
-          commit: (name) => editor.set(id, 'name', name),
-        ),
-        const SizedBox(height: 10),
-        _pair(
-          context,
-          context.t('visible'),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Tooltip(
-              message: canHide ? '' : context.t('visibleSdk'),
-              child: Checkbox(
-                value: object['visible'] != false,
-                onChanged: canHide
-                    ? (next) => editor.set(id, 'visible', next)
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        _pair(
-          context,
-          context.t('parent'),
-          _choice(
-            context,
-            object['parent'],
-            {
-              null: context.t('noParent'),
-              for (final o in editor.objects)
-                if (!under.contains(o['id'])) o['id']: o['name'],
-            },
-            (next) => editor.apply([
-              {'op': 'move', 'id': id, 'parent': next},
-            ]),
-          ),
-        ),
-        _pair(
-          context,
-          context.t('order'),
-          Wrap(
-            children: [
-              for (final front in [false, true])
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                  onPressed: () => _reorder(object, front),
-                  child: Text(context.t(front ? 'toFront' : 'toBack')),
-                ),
-            ],
-          ),
-        ),
-        if (object['prefab'] case final String prefab)
-          _pair(
-            context,
-            context.t('prefab'),
-            TextButton(
-              onPressed: () => editor.show(prefab),
-              child: Text(prefab, overflow: TextOverflow.ellipsis),
-            ),
-          ),
-        for (final component in List<Json>.from(object['components'])) ...[
-          const Divider(height: 17),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.t('c_${component['type']}'),
-                  style: context.heading,
-                ),
-              ),
-              IconButton(
-                tooltip: context.t('removeComponent'),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => editor.remove(component['id']),
-                icon: Icon(Icons.close, size: 16, color: c.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ..._fields(context, component),
-        ],
-        const Divider(height: 25),
-        PopupMenuButton<Json>(
-          tooltip: '',
-          enabled: possible.isNotEmpty,
-          onSelected: (made) => editor.apply([
-            {
-              'op': 'add',
-              'id': id,
-              'value': {'id': SceneEditor.fresh(), ...made},
-            },
-          ]),
-          itemBuilder: (_) => [
-            for (final e in possible.entries)
-              PopupMenuItem(value: e.value, child: Text(e.key)),
-          ],
-          child: IgnorePointer(
-            child: OutlinedButton.icon(
-              onPressed: possible.isEmpty ? null : () {},
-              icon: const Icon(Icons.add, size: 17),
-              label: Text(context.t('addComponent')),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// First or last among the objects with the same parent.
-  void _reorder(Json object, bool front) {
-    final near = editor
-        .children(object['parent'])
-        .where((o) => o['id'] != object['id']);
-    if (near.isEmpty) return;
-    editor.apply([
-      {
-        'op': 'move',
-        'id': object['id'],
-        'parent': object['parent'],
-        if (front) 'after': near.last['id'] else 'before': near.first['id'],
-      },
-    ]);
-  }
-
-  Widget _document(BuildContext context, Json doc) => ListView(
-    key: ValueKey(doc['id']),
-    padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
-    children: [
-      ValueField(
-        value: doc['name'],
-        style: context.heading,
-        commit: (name) => editor.set(doc['id'], 'name', name),
-      ),
-      const SizedBox(height: 12),
-      if (editor.isScene)
-        doc['id'] == editor.start
-            ? Text(context.t('isStart'), style: context.small)
-            : Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton(
-                  onPressed: () => editor.apply([
-                    {'op': 'start', 'id': doc['id']},
-                  ]),
-                  child: Text(context.t('makeStart')),
-                ),
-              ),
-      const SizedBox(height: 14),
-      Text(context.t('sceneHint'), style: context.small),
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    if (editor.selected case final Json object) return _object(context, object);
-    if (editor.doc case final Json doc) return _document(context, doc);
-    return Center(child: Text(context.t('loading'), style: context.small));
-  }
-}
-
-/// A value typed by hand. It is taken on Enter or when the field is left, and
-/// Escape brings the old one back.
-class ValueField extends StatefulWidget {
-  final String value;
-  final bool number;
-  final TextStyle? style;
-  final ValueChanged<String> commit;
-  const ValueField({
-    super.key,
-    required this.value,
-    required this.commit,
-    this.number = false,
-    this.style,
-  });
-  @override
-  State<ValueField> createState() => _ValueFieldState();
-}
-
-class _ValueFieldState extends State<ValueField> {
-  late final _text = TextEditingController(text: widget.value);
-  late final _focus = FocusNode()..addListener(_left);
-
-  void _left() {
-    if (!_focus.hasFocus) _commit();
-  }
-
-  String? _sent; // on its way to the scene
-
-  void _commit() {
-    final text = _text.text.trim();
-    if (text == (_sent ?? widget.value)) return;
-    if (text.isEmpty || widget.number && int.tryParse(text) == null) {
-      _text.text = widget.value;
-    } else {
-      _sent = text;
-      widget.commit(widget.number ? '${int.parse(text)}' : text);
-    }
-  }
-
-  @override
-  void didUpdateWidget(ValueField old) {
-    super.didUpdateWidget(old);
-    _sent = null;
-    // Also after a refused edit: the field shows what the scene holds.
-    if (!_focus.hasFocus || old.value != widget.value) {
-      _text.text = widget.value;
-    }
-  }
-
-  @override
-  void dispose() {
-    // Selecting another object ends the editing of this one.
-    _focus.removeListener(_left);
-    _commit();
-    _focus.dispose();
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.escape): () {
-        _text.text = widget.value;
-        _focus.unfocus();
-      },
-    },
-    child: TextField(
-      controller: _text,
-      focusNode: _focus,
-      onSubmitted: (_) => _commit(),
-      style: widget.style ?? TextStyle(fontSize: 13, color: context.c.text),
-      inputFormatters: [
-        if (widget.number)
-          FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,10}')),
-      ],
-      decoration: const InputDecoration(
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(vertical: 6),
-      ),
-    ),
-  );
-}
-
-/// The pictures of the game, ready to be dragged onto the scene.
+/// The pictures, sounds and prefabs of the game, ready to be dragged onto the
+/// scene or into a field of the Inspector.
 class AssetStrip extends StatefulWidget {
   final Studio studio;
   final ValueChanged<String> openFile;
@@ -990,28 +626,26 @@ class AssetStrip extends StatefulWidget {
 
 class _AssetStripState extends State<AssetStrip> {
   bool _over = false;
+  SceneEditor get editor => widget.studio.editor;
 
-  Widget _tile(BuildContext context, String id, String name, String? file) {
-    final c = context.c, image = widget.studio.editor.art[id];
+  Widget _tile(Carried what, Sheet? sheet, IconData icon, VoidCallback? open) {
+    final c = context.c;
     final picture = Container(
       width: 56,
       height: 56,
       padding: const EdgeInsets.all(5),
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.black,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: c.line),
+        border: Border.all(color: what.kind == 'prefab' ? c.blue : c.line),
       ),
-      child: image == null
-          ? Icon(Icons.broken_image_outlined, size: 18, color: c.muted)
-          : RawImage(
-              image: image,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.none,
-            ),
+      child: sheet == null
+          ? Icon(icon, size: 20, color: Palette.dark.muted)
+          : SizedBox.expand(child: FittedBox(child: CellView(sheet, 0))),
     );
-    return Draggable<String>(
-      data: id,
+    return Draggable<Carried>(
+      data: what,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: FractionalTranslation(
         translation: const Offset(-.5, -.5),
@@ -1019,7 +653,7 @@ class _AssetStripState extends State<AssetStrip> {
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: file == null ? null : () => widget.openFile(file),
+        onDoubleTap: open,
         child: SizedBox(
           width: 72,
           child: Column(
@@ -1027,7 +661,7 @@ class _AssetStripState extends State<AssetStrip> {
               picture,
               const SizedBox(height: 4),
               Text(
-                name,
+                what.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.small,
@@ -1039,14 +673,26 @@ class _AssetStripState extends State<AssetStrip> {
     );
   }
 
+  /// The first picture a prefab shows.
+  Sheet? _face(Json prefab) {
+    for (final Json object in prefab['objects']) {
+      for (final Json c in object['components']) {
+        final asset = c['type'] == 'Animation'
+            ? (c['clips'] as List).first['asset']
+            : c['asset'];
+        if (editor.art[asset] case final Sheet sheet) return sheet;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.studio.editor,
+    listenable: editor,
     builder: (context, _) {
-      final editor = widget.studio.editor;
-      final files = {
+      final entries = {
         for (final Json e in editor.files['assets.json'] ?? const [])
-          e['name']: e['file'],
+          e['name']: e,
       };
       return DropTarget(
         onDragEntered: (_) => setState(() => _over = true),
@@ -1065,7 +711,7 @@ class _AssetStripState extends State<AssetStrip> {
             ),
           ),
           alignment: Alignment.topLeft,
-          child: editor.bindings.isEmpty
+          child: editor.bindings.isEmpty && editor.prefabs.isEmpty
               ? Center(child: Text(context.t('noAssets'), style: context.small))
               : SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -1073,8 +719,35 @@ class _AssetStripState extends State<AssetStrip> {
                     spacing: 6,
                     runSpacing: 8,
                     children: [
+                      for (final prefab in editor.prefabs)
+                        _tile(
+                          Carried('prefab', prefab['id'], prefab['name']),
+                          _face(prefab),
+                          Icons.widgets_outlined,
+                          () => editor.show(prefab['id']),
+                        ),
                       for (final e in editor.bindings.entries)
-                        _tile(context, e.key, e.value, files[e.value]),
+                        _tile(
+                          Carried(
+                            SceneEditor.graphic.contains(
+                                  entries[e.value]?['type'],
+                                )
+                                ? 'art'
+                                : 'asset',
+                            e.key,
+                            e.value,
+                          ),
+                          editor.art[e.key],
+                          switch (entries[e.value]?['type']) {
+                            'sample' || 'song' => Icons.music_note_outlined,
+                            'strings' => Icons.translate,
+                            _ => Icons.broken_image_outlined,
+                          },
+                          entries[e.value]?['file'] == null
+                              ? null
+                              : () =>
+                                    widget.openFile(entries[e.value]!['file']),
+                        ),
                     ],
                   ),
                 ),

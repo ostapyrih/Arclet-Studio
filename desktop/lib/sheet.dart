@@ -6,7 +6,22 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'core.dart';
-import 'scene.dart';
+
+int _rgb(int r, int g, int b) => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+
+/// The palette of a game without its own, as in the engine: 16 colours, a
+/// 6 × 6 × 6 cube and a grey ramp.
+final List<int> defaultPalette = [
+  for (final c in const [
+    0x000000, 0x1d2b53, 0x7e2553, 0x008751, 0xab5236, 0x5f574f, 0xc2c3c7, //
+    0xfff1e8, 0xff004d, 0xffa300, 0xffec27, 0x00e436, 0x29adff, 0x83769c,
+    0xff77a8, 0xffccaa,
+  ])
+    _rgb(c >> 16, c >> 8 & 255, c & 255),
+  for (var n = 0; n < 216; n++) _rgb(n ~/ 36 * 51, n ~/ 6 % 6 * 51, n % 6 * 51),
+  for (var i = 0; i < 24; i++)
+    _rgb(i * 255 ~/ 23, i * 255 ~/ 23, i * 255 ~/ 23),
+];
 
 const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -105,6 +120,55 @@ class Sheet {
     );
   }
 }
+
+/// The font of the engine, as texts of a scene show it.
+class Letters {
+  final Sheet sheet;
+  final int spacing;
+  final Map<int, int> places;
+  const Letters(this.sheet, this.spacing, this.places);
+
+  static Future<Letters> of(Json font) async => Letters(
+    await Sheet.font(font, 0xffff),
+    font['spacing'],
+    {for (final (i, code) in (font['codes'] as List).indexed) code as int: i},
+  );
+
+  double width(String text) =>
+      text.runes.length * (sheet.width + spacing) - spacing.toDouble();
+
+  /// Draws [text] in game pixels.
+  void paint(Canvas canvas, String text, Offset at, Color color) {
+    final paint = Paint()
+      ..filterQuality = FilterQuality.none
+      ..colorFilter = ColorFilter.mode(color, BlendMode.srcIn);
+    var x = at.dx;
+    for (final code in text.runes) {
+      if (places[code] ?? places[0x3f] case final int place) {
+        canvas.drawImageRect(
+          sheet.image,
+          sheet.cell(place),
+          Rect.fromLTWH(
+            x,
+            at.dy,
+            sheet.width.toDouble(),
+            sheet.height.toDouble(),
+          ),
+          paint,
+        );
+      }
+      x += sheet.width + spacing;
+    }
+  }
+}
+
+/// RGB565 as a colour of the window.
+Color shade(int pixel) => Color.fromARGB(
+  255,
+  (pixel >> 11) * 255 ~/ 31,
+  (pixel >> 5 & 63) * 255 ~/ 63,
+  (pixel & 31) * 255 ~/ 31,
+);
 
 /// The scale that fits, in whole pixels when the picture is small enough.
 double fitScale(Size box, Size picture, [double most = 8]) {

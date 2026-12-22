@@ -1,9 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:arclet_studio_ui/canvas.dart';
+import 'package:arclet_studio_ui/code.dart';
 import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/editor.dart';
+import 'package:arclet_studio_ui/inspector.dart';
 import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/pages/scene.dart';
 import 'package:arclet_studio_ui/prefs.dart';
+import 'package:arclet_studio_ui/sheet.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
 import 'package:flutter/gestures.dart';
@@ -22,6 +27,7 @@ Json spot(String id, int x, int y) => {
 class _Editor extends SceneEditor {
   final asked = <Json>[];
   _Editor(super.studio) {
+    catalog = jsonDecode(File('test/catalog.json').readAsStringSync());
     files = {
       'studio.json': {
         'start': 'main',
@@ -195,6 +201,191 @@ void main() {
     await tester.tap(find.text('Transition'));
     await tester.pumpAndSettle();
     expect(editor.asked.single['value'], containsPair('button', 'a'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
+  testWidgets('tiles are painted in one stroke', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Studio(), editor = studio.editor as _Editor;
+    editor.files['studio.json']['assets'] = {'ground': 'ground'};
+    editor.files['assets.json'] = [
+      {'name': 'ground', 'type': 'sprite'},
+    ];
+    (editor.files['scenes/main.scene.json']['objects'] as List).add({
+      'id': 'level',
+      'name': 'Level',
+      'components': [
+        {
+          'id': 'level_tiles',
+          'type': 'Tiles',
+          'asset': 'ground',
+          'rows': ['-1,2'],
+          'solid': <int>[],
+        },
+      ],
+    });
+    (editor.layout!['objects'] as List).insert(0, {
+      'id': 'level',
+      'x': 0,
+      'y': 0,
+      'visible': true,
+      'tiles': [
+        {
+          'asset': 'ground',
+          'x': 0,
+          'y': 0,
+          'rows': [
+            [-1, 2],
+          ],
+          'solid': <int>[],
+        },
+      ],
+    });
+    editor.art = {
+      'ground': (await tester.runAsync(
+        () => Sheet.make(8, 8, 4, false, (cell, x, y) => cell * 99),
+      ))!,
+    };
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pump();
+    editor.select('level');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Draw tiles'));
+    await tester.pump();
+    expect(editor.brush, Brush.draw);
+
+    final box = tester.getRect(find.byType(SceneCanvas));
+    final SceneCanvasState state = tester.state(find.byType(SceneCanvas));
+    final scale = state.scale;
+    final origin =
+        box.topLeft +
+        Offset(
+          ((box.width - 160 * scale) / 2).roundToDouble(),
+          ((box.height - 120 * scale) / 2).roundToDouble(),
+        );
+    Offset cell(int x, int y) => origin + Offset(x * 8 + 4, y * 8 + 4) * scale;
+    editor.pick(3);
+    await tester.pump();
+    final hand = await tester.startGesture(cell(1, 2));
+    await hand.moveTo(cell(4, 2));
+    await hand.up();
+    await tester.pump();
+    expect(editor.asked.removeLast(), {
+      'op': 'paint',
+      'id': 'level_tiles',
+      'cells': [
+        for (var x = 1; x <= 4; x++) [x, 2, 3],
+      ],
+    });
+    // A fill takes the whole area, the right button erases.
+    editor.use(Brush.area);
+    final area = await tester.startGesture(
+      cell(0, 0),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await area.moveTo(cell(1, 1));
+    await area.up();
+    await tester.pump();
+    expect(editor.asked.removeLast()['cells'], [
+      [0, 0, -1],
+      [1, 0, -1],
+      [0, 1, -1],
+      [1, 1, -1],
+    ]);
+    // Solid tiles are marked in the palette.
+    await tester.tap(find.byTooltip('Mark solid tiles'));
+    await tester.pump();
+    await tester.tap(find.byType(CellView).at(1));
+    expect(editor.asked.single, {
+      'op': 'set',
+      'id': 'level_tiles',
+      'field': 'solid',
+      'value': [1],
+    });
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
+  test('hints follow what is being written', () {
+    const hints = Hints({
+      'sdk': [
+        {'name': 'move', 'kind': 'method', 'type': 'World', 'args': 'Actor &a'},
+        {'name': 'x', 'kind': 'member', 'type': 'Actor'},
+        {'name': 'held', 'kind': 'function', 'space': 'arc', 'args': 'int b'},
+        {'name': 'ARC_BTN_A', 'kind': 'constant', 'space': ''},
+      ],
+      'game': [
+        {'name': 'Coin', 'kind': 'script', 'space': 'game_scripts'},
+      ],
+      'fields': {
+        'scripts/hero.cpp': {'speed': 'int', 'jump': 'sound'},
+      },
+    }, 'scripts/hero.cpp');
+    List<Object?> names(String line) {
+      final text = 'void update(World &w, Actor &a) {\n  $line';
+      return [for (final r in hints.at(text, text.length).$1) r['name']];
+    }
+
+    expect(names('w.'), ['move']);
+    expect(names('a.'), ['x']);
+    expect(names('if (arc::he'), ['held']);
+    expect(names('ARC_B'), ['ARC_BTN_A']);
+    expect(names('other.is(game_scripts::'), ['Coin']);
+    expect(names('a.integer("'), ['speed']);
+    expect(names('a.sound("'), ['jump']);
+    expect(names('// w.'), isEmpty);
+    expect(
+      Hints.insertion({'name': 'move', 'kind': 'method', 'args': 'int x'}),
+      ('move()', -1),
+    );
+  });
+
+  testWidgets('code is edited with marks, and stays unsaved until saved', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Studio();
+    studio
+      ..selected = 'scripts/hero.cpp'
+      ..source = 'int a;\r\nint b;\r\n'
+      ..files = {
+        'scenes': true,
+        'entries': [
+          {'path': 'scripts/hero.cpp', 'kind': 'script'},
+        ],
+      }
+      ..problems = [
+        {
+          'file': 'scripts/hero.cpp',
+          'line': 2,
+          'severity': 'error',
+          'message': 'no b',
+        },
+      ];
+    studio.prefs.page = 'files';
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pump();
+    expect(find.byTooltip('no b'), findsOneWidget);
+    final CodeEditorState code = tester.state(find.byType(CodeEditor));
+    expect(code.text.text, 'int a;\nint b;\n');
+    code.focus.requestFocus();
+    await tester.pump();
+    code.text.selection = const TextSelection.collapsed(offset: 6);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(studio.drafts['scripts/hero.cpp']!.text, 'int a;\n\nint b;\n');
+    expect(find.text('Discard'), findsOneWidget);
+    code.text.text = 'int a;\nint b;\n';
+    await tester.pump();
+    expect(studio.drafts, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await studio.shutdown();

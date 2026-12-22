@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import 'core.dart';
 import 'editor.dart';
 import 'prefs.dart';
-import 'scene.dart';
 import 'strings.dart';
 import 'updates.dart';
 import 'windows.dart';
@@ -74,6 +73,23 @@ class Screen {
   }
 }
 
+/// A line of the console, and the place in the game it speaks about.
+class Line {
+  final String text;
+  final String? file;
+  final int row;
+  const Line(this.text, [this.file, this.row = 0]);
+  @override
+  String toString() => text;
+}
+
+/// A file being edited: what is on the disk, and what the author has now.
+class Draft {
+  final String base;
+  String text;
+  Draft(this.base, this.text);
+}
+
 /// One window and its Core: the manager when [folder] is null, otherwise the
 /// editor of that project, with its session and everything Core reported.
 class Studio extends ChangeNotifier {
@@ -84,7 +100,7 @@ class Studio extends ChangeNotifier {
   late final Updates updates = Updates(install, t);
   final time = Stopwatch()..start();
   final telemetry = ValueNotifier<int>(0);
-  final lines = <String>[];
+  final lines = <Line>[];
 
   Core? core;
   int _generation = 0;
@@ -116,7 +132,28 @@ class Studio extends ChangeNotifier {
   /// The selected file as an asset of the game, when it is or can be one.
   Json? asset;
   String? selected, source;
-  Map<String, ui.Image> art = const {};
+
+  /// The open file is not UTF-8, so writing it back would spoil it.
+  bool readOnly = false;
+
+  /// Unsaved code by path, with the line ends the editor uses.
+  final drafts = <String, Draft>{};
+
+  /// What the last build said about files of the game, and what to suggest.
+  List<Json> problems = const [];
+  Json hints = const {};
+
+  /// Counts requests to show [jumpLine] of the selected file.
+  int jump = 0;
+  int? jumpLine;
+
+  /// The running game in Play Mode: paused, its scene, objects and values.
+  Json? play;
+  List<Json> changes = const [];
+  bool _reading = false;
+
+  /// Code or scenes were saved after the running game was built.
+  bool outdated = false;
   int _looking = 0;
 
   /// Counts what may have changed the pictures of the game.
@@ -152,7 +189,10 @@ class Studio extends ChangeNotifier {
   Studio(this.prefs, this.install, {this.windows, this.folder}) {
     prefs.addListener(notifyListeners);
     _pulse = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (live) telemetry.value++;
+      if (live) {
+        telemetry.value++;
+        readPlay();
+      }
     });
   }
 
@@ -165,11 +205,15 @@ class Studio extends ChangeNotifier {
       screens.isEmpty ? null : screens[focused.clamp(0, screens.length - 1)];
   String? get path => project?['path'];
 
-  void note(String text, [String? state]) {
+  void note(String text, [String? state, Json? place]) {
     if (closed) return;
     status = state ?? status;
     lines.add(
-      '${(time.elapsedMilliseconds / 1000).toStringAsFixed(2).padLeft(7)}  $text',
+      Line(
+        '${(time.elapsedMilliseconds / 1000).toStringAsFixed(2).padLeft(7)}  $text',
+        place?['file'],
+        place?['line'] ?? 0,
+      ),
     );
     if (lines.length > 500) lines.removeAt(0);
     notifyListeners();
@@ -229,8 +273,14 @@ class Studio extends ChangeNotifier {
     if (path ?? folder case final String current) await _open(current);
   }
 
-  Future<void> _guard(Future<void> Function() work) async {
-    if (busy || closed) return;
+  /// Files can be added while a game runs: it has its own copy.
+  bool get canAdd => !busy || live && !loading && !switching;
+
+  Future<void> _guard(
+    Future<void> Function() work, {
+    bool running = false,
+  }) async {
+    if (!(running ? canAdd : !busy) || closed) return;
     loading = true;
     notifyListeners();
     try {
@@ -418,26 +468,11 @@ class Studio extends ChangeNotifier {
     final row = entry;
     Json? layout, found;
     String? text;
-    final loaded = <String, ui.Image>{};
+    var bytes = false;
     try {
       if (row?['kind'] == 'scene' || row?['kind'] == 'prefab') {
         if (row!['id'] case final String id) {
           final Json scene = await core!.call('scene.layout', {'id': id});
-          final assets = {
-            for (final Json object in scene['objects'])
-              for (final Json sprite in object['sprites'])
-                sprite['asset'] as String,
-          };
-          for (final asset in assets) {
-            final Json art = await core!.call('editor.preview', {'id': asset});
-            final Json variants = art['variants'];
-            loaded[asset] = await decodeSprite(
-              (prefs.display == 'mono' ? variants['art_mono'] : null) ??
-                  variants['art'] ??
-                  variants.values.first,
-              art['palette'],
-            );
-          }
           layout = scene;
         }
       }
@@ -452,9 +487,13 @@ class Studio extends ChangeNotifier {
           !(row!['path'] as String).toLowerCase().endsWith('.wav')) {
         final file = File('$path/${row['path']}');
         if (await file.length() <= 256 << 10) {
-          text = const Utf8Decoder(
-            allowMalformed: true,
-          ).convert(await file.readAsBytes());
+          final data = await file.readAsBytes();
+          try {
+            text = utf8.decode(data);
+          } on FormatException {
+            text = utf8.decode(data, allowMalformed: true);
+            bytes = true;
+          }
         }
       }
       if (const {'image', 'sound', 'text'}.contains(row?['kind'])) {
@@ -466,24 +505,14 @@ class Studio extends ChangeNotifier {
         asset = found;
         scene = layout;
         source = text;
-        _replaceArt(loaded);
+        // The editors change these; Core refuses their text.
+        readOnly =
+            bytes ||
+            const {'scene', 'prefab'}.contains(row?['kind']) ||
+            const {'studio.json', 'assets.json'}.contains(row?['path']);
         notifyListeners();
-      } else {
-        for (final image in loaded.values) {
-          image.dispose();
-        }
       }
     }
-  }
-
-  void _replaceArt(Map<String, ui.Image> next) {
-    final previous = art.values.toList();
-    art = next;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final image in previous) {
-        image.dispose();
-      }
-    });
   }
 
   /// Core works on the saved game, so the scene edits go there first.
@@ -491,14 +520,86 @@ class Studio extends ChangeNotifier {
     if (editor.dirty.isNotEmpty && !await editor.save()) {
       throw StateError(editor.error ?? t('sceneConflict'));
     }
+    await _saveCode();
+  }
+
+  // Code
+
+  /// The text of the open file as its editor shows it.
+  String codeOf(String path) =>
+      drafts[path]?.text ?? (source ?? '').replaceAll('\r\n', '\n');
+
+  void edited(String path, String text) {
+    final draft = drafts[path] ??= Draft(source ?? '', '');
+    draft.text = text;
+    if (text == draft.base.replaceAll('\r\n', '\n')) drafts.remove(path);
+    notifyListeners();
+  }
+
+  Future<void> _saveCode() async {
+    for (final MapEntry(key: name, value: draft) in [...drafts.entries]) {
+      final file = File('$path/$name');
+      final text = draft.text;
+      final now = await file.exists() ? await file.readAsString() : null;
+      if (now != null && now != draft.base) {
+        throw StateError(t('codeConflict', [name]));
+      }
+      final body = draft.base.contains('\r\n')
+          ? text.replaceAll('\n', '\r\n')
+          : text;
+      await core!.call('file.write', {'path': name, 'text': body});
+      outdated = live;
+      if (selected == name) source = body;
+      // What was typed meanwhile is still unsaved.
+      drafts.remove(name);
+      if (draft.text != text) drafts[name] = Draft(body, draft.text);
+    }
+    notifyListeners();
+  }
+
+  /// Saves the scenes and the code.
+  Future<void> save() async {
+    lastError = null;
+    if (core == null || closed) return;
+    try {
+      if (editor.dirty.isNotEmpty) outdated = live;
+      await _saveScenes();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  /// Forgets the unsaved text of a file and takes what is on the disk.
+  Future<void> revert(String path) async {
+    drafts.remove(path);
+    lastError = null;
+    await select(path);
+  }
+
+  Future<void> loadHints() async {
+    try {
+      hints = await core!.call('script.hints');
+      notifyListeners();
+    } catch (_) {
+      // Without the SDK the editor still edits; the build says what is wrong.
+    }
+  }
+
+  /// Shows a line of a file, as an error in the console names it.
+  Future<void> openAt(String path, int line) async {
+    jumpLine = line;
+    await select(path);
+    jump++;
+    notifyListeners();
   }
 
   Future<bool> add(
     String kind,
     String folder,
     String name,
-    String? from,
-  ) async {
+    String? from, {
+    String? object,
+  }) async {
     var done = false;
     lastError = null;
     await _guard(() async {
@@ -508,11 +609,13 @@ class Studio extends ChangeNotifier {
         'folder': folder,
         'name': name,
         'source': ?from,
+        'object': ?object,
       });
       done = true;
       selected = made['path'];
+      outdated = live;
       await _files();
-    });
+    }, running: true);
     return done;
   }
 
@@ -541,8 +644,9 @@ class Studio extends ChangeNotifier {
           note(failed!, 'error');
         }
       }
+      outdated = live;
       await _files();
-    });
+    }, running: true);
     if (failed != null) {
       lastError = failed;
       notifyListeners();
@@ -663,6 +767,7 @@ class Studio extends ChangeNotifier {
 
   // Session
 
+  /// Runs the game from its start, or only the scene open in the editor.
   Future<void> start() => _guard(() async {
     note(path ?? folder!, 'preparing');
     await _open(path ?? folder!);
@@ -677,14 +782,105 @@ class Studio extends ChangeNotifier {
     }
     await core!.call('project.validate');
     note(t('logBuilding', [prefs.display]), 'compiling');
-    final result = await core!.call('session.start', {
+    problems = const [];
+    changes = const [];
+    outdated = false;
+    final one = prefs.oneScene && features['scenes'] == true && editor.isScene;
+    final result = await core!.call(one ? 'editor.run' : 'session.start', {
       'display': prefs.display,
-      if (features['runtime'] == true) 'service': 'runtime',
-      if (paired) 'players': players.take(2).toList(),
+      'language': prefs.gameLanguage,
+      if (one) 'scene': editor.id,
+      if (!one) ..._company(),
     });
     final int id = result['operation'];
     if (_ended.remove(id) == null) operation = id;
   });
+
+  Json _company() => {
+    if (features['runtime'] == true) 'service': 'runtime',
+    if (paired) 'players': players.take(2).toList(),
+  };
+
+  /// Builds the game again with what was saved, and runs it from the start.
+  Future<void> restart() async {
+    if (operation != null) {
+      await stop();
+      for (var i = 0; i < 200 && operation != null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+    if (operation == null) await start();
+  }
+
+  // Play Mode
+
+  bool get paused => play?['paused'] == true;
+  Json get _target => {
+    'operation': operation,
+    if (screens.length > 1) 'player': screen?.player,
+  };
+
+  /// Reads the running scene. A game without scenes can still be paused.
+  Future<void> readPlay() async {
+    if (_reading || !live || operation == null || core == null) return;
+    _reading = true;
+    try {
+      final Json state = await core!.call('play.state', _target);
+      if (live) {
+        play = state;
+        telemetry.value++;
+      }
+    } catch (_) {
+      // The game has just ended; its own event says how.
+    } finally {
+      _reading = false;
+    }
+  }
+
+  Future<void> control(String action) async {
+    if (!live) return;
+    try {
+      await core!.call('play.control', {
+        'operation': operation,
+        'action': action,
+      });
+      await readPlay();
+      notifyListeners();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<void> change(int slot, String field, Object value) async {
+    try {
+      await core!.call('play.change', {
+        ..._target,
+        'slot': slot,
+        'field': field,
+        'value': value,
+      });
+      await _changes();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<void> _changes() async {
+    changes = List<Json>.from(await core!.call('play.changes'));
+    notifyListeners();
+  }
+
+  /// Carries values changed in the running game over to the scene.
+  Future<void> keep(List<int>? numbers) async {
+    lastError = null;
+    try {
+      await core!.call('play.keep', {'changes': numbers});
+      await editor.load();
+      await _changes();
+    } catch (e) {
+      failure(e);
+    }
+  }
 
   Future<void> stop() async {
     final id = operation;
@@ -800,6 +996,14 @@ class Studio extends ChangeNotifier {
       _question(e);
       return;
     }
+    if (kind == 'play') {
+      if (e['action'] == 'change') {
+        _changes().catchError((Object _) {});
+      } else {
+        readPlay().then((_) => notifyListeners());
+      }
+      return;
+    }
     if (kind == 'changed') {
       _changed(e['method']);
       return;
@@ -841,8 +1045,15 @@ class Studio extends ChangeNotifier {
     } else if (terminal) {
       _release();
       if (kind == 'failed') {
+        problems = [
+          for (final Json p in e['problems'] ?? const [])
+            if (p['project'] == true) p,
+        ];
         for (final line in e['output'] as List? ?? const []) {
           note(line);
+        }
+        for (final p in problems) {
+          note('${p['file']}:${p['line']}: ${p['message']}', null, p);
         }
         failure(e['reason'] ?? 'Session failed');
       } else {
@@ -890,6 +1101,8 @@ class Studio extends ChangeNotifier {
     final old = screens;
     screens = const [];
     operation = null;
+    play = null;
+    outdated = false;
     for (final item in old) {
       item.close();
     }

@@ -55,7 +55,7 @@ def host(params, emit):
             opts = {**params, **client}
             media = opts["media"]
             args = [binary, "--display", params["display"], "--frames", str(params["frames"]),
-                    "--realtime", "--studio-media", media, "--studio-play", opts["play"], "--saves", opts["saves"]]
+                    "--lang", opts.get("language", "en"), "--realtime", "--studio-media", media, "--studio-play", opts["play"], "--saves", opts["saves"]]
             notify = emit
             launch = {}
             if transport:

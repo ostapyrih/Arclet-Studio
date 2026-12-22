@@ -1,4 +1,5 @@
 import 'package:arclet_studio_ui/panels.dart';
+import 'package:arclet_studio_ui/studio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,7 +33,7 @@ void main() {
   testWidgets('Compact console shows newest lines and full history', (
     tester,
   ) async {
-    final lines = List.generate(10, (i) => 'event $i');
+    final lines = List.generate(10, (i) => Line('event $i'));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

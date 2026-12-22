@@ -1,0 +1,1362 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'canvas.dart';
+import 'core.dart';
+import 'editor.dart';
+import 'pages/files.dart';
+import 'sheet.dart';
+import 'strings.dart';
+import 'studio.dart';
+import 'theme.dart';
+
+/// A word of the component catalogue in the window's language.
+String _word(BuildContext context, String key, String name) =>
+    strings.containsKey(key) ? context.t(key) : name;
+
+/// The selected object, or the scene itself when nothing is selected.
+class Inspector extends StatelessWidget {
+  final Studio studio;
+  final ValueChanged<String> openFile;
+  const Inspector(this.studio, {super.key, required this.openFile});
+  SceneEditor get editor => studio.editor;
+
+  /// The components a new one of [type] needs, or null when the game has
+  /// nothing it could show or lead to yet.
+  static List<Json>? made(SceneEditor editor, String type, {Json? on}) {
+    final Json fields = editor.catalog['components'][type]['fields'];
+    final other = editor.scenes.where((s) => s['id'] != editor.id).firstOrNull;
+    // Who goes through exits and is watched: usually the scripted object.
+    final actors = editor.objects.where((o) => o['id'] != on?['id']);
+    final hero =
+        actors
+            .where(
+              (o) =>
+                  editor.component(o, 'Script') != null &&
+                  editor.component(o, 'Box') != null,
+            )
+            .firstOrNull ??
+        actors
+            .where((o) => editor.component(o, 'Script') != null)
+            .firstOrNull ??
+        actors.firstOrNull ??
+        on;
+    final value = <String, dynamic>{'type': type};
+    for (final MapEntry(:key, value: spec) in fields.entries) {
+      value[key] = spec['new'];
+      if (value[key] != null || spec['optional'] == true) continue;
+      value[key] = switch (spec['kind']) {
+        'asset' => editor.bound(spec['types']).keys.firstOrNull,
+        'scene' => (other ?? editor.doc)?['id'],
+        'object' => hero?['id'],
+        _ => null,
+      };
+      if (value[key] == null) return null;
+    }
+    if (type == 'Transition') {
+      final used = {
+        for (final o in editor.objects)
+          for (final Json c in o['components'])
+            if (c['type'] == 'Transition') c['button'],
+      };
+      value['button'] = (fields['button']['values'] as List)
+          .where((b) => !used.contains(b))
+          .firstOrNull;
+      if (value['button'] == null) return null;
+    }
+    if (type == 'Animation') {
+      final picture = editor.bound(SceneEditor.graphic).keys.firstOrNull;
+      if (picture == null) return null;
+      value['clips'] = [ClipsField.fresh(editor, 'clip', picture)];
+    }
+    return [
+      if (type == 'Exit' && editor.component(on, 'Box') == null)
+        {'type': 'Box', 'width': 16, 'height': 16, 'solid': false},
+      value,
+    ];
+  }
+
+  Widget _component(
+    BuildContext context,
+    Json object,
+    Json component, {
+    String? instance,
+  }) {
+    final c = context.c;
+    final Json changed = instance == null
+        ? const {}
+        : object['overrides']?[component['id']] ?? const {};
+    void send(String key, Object? value) {
+      final script = component['type'] == 'Script' && key != 'source';
+      Json op(String key, Object? value) => instance == null
+          ? {
+              'op': script ? 'field' : 'set',
+              'id': component['id'],
+              'field': key,
+              'value': value,
+            }
+          : {
+              'op': 'override',
+              'id': instance,
+              'component': component['id'],
+              'field': key,
+              'value': value,
+            };
+      final words = component['type'] == 'Text' && key == 'strings'
+          ? texts(value as String?)
+          : const <String>[];
+      editor.apply([
+        op(key, value),
+        // The place to appear at belongs to the scene chosen before.
+        if (component['type'] == 'Exit' && key == 'target') op('entry', null),
+        if (words.isNotEmpty && !words.contains(component['text']))
+          op('text', words.first),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 17),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.t('c_${component['type']}'),
+                style: context.heading,
+              ),
+            ),
+            if (instance == null)
+              IconButton(
+                tooltip: context.t('removeComponent'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => editor.remove(component['id']),
+                icon: Icon(Icons.close, size: 16, color: c.muted),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ComponentFields(
+          studio,
+          component,
+          changed: changed,
+          send: send,
+          reset: (key) => editor.apply([
+            {
+              'op': 'reset',
+              'id': instance,
+              'component': component['id'],
+              'field': key,
+            },
+          ]),
+          openFile: openFile,
+          paints: instance == null,
+        ),
+      ],
+    );
+  }
+
+  /// The words of a translations asset.
+  List<String> texts(String? id) {
+    if (id == null) return const [];
+    for (final Json e in editor.files['assets.json'] ?? const []) {
+      if (e['name'] != editor.bindings[id]) continue;
+      try {
+        final data = jsonDecode(
+          File('${studio.path}/${e['file']}').readAsStringSync(),
+        );
+        return List<String>.from((data['en'] as Map).keys);
+      } catch (_) {
+        return const []; // Core says what is wrong with the file.
+      }
+    }
+    return const [];
+  }
+
+  /// Components this object can still take.
+  Map<String, List<Json>> _possible(BuildContext context, Json object) {
+    final has = {for (final Json c in object['components']) c['type']};
+    final Json known =
+        editor.catalog['components'] ?? const <String, dynamic>{};
+    const looks = {'Sprite', 'Tiles', 'Animation'};
+    final result = <String, List<Json>>{};
+    for (final e in known.entries) {
+      if (e.key == 'Script' ||
+          has.contains(e.key) && e.value['several'] != true ||
+          e.value['scene'] == true && !editor.isScene ||
+          looks.contains(e.key) && has.any(looks.contains)) {
+        continue;
+      }
+      if (e.key == 'Camera' &&
+          editor.objects.any((o) => editor.component(o, 'Camera') != null)) {
+        continue;
+      }
+      if (made(editor, e.key, on: object) case final List<Json> parts) {
+        result[context.t('c_${e.key}')] = parts;
+      }
+    }
+    if (!has.contains('Script')) {
+      for (final s in editor.scripts.entries) {
+        result['${context.t('c_Script')}: ${s.value['type']}'] = [
+          {'type': 'Script', 'source': s.key},
+        ];
+      }
+      result[context.t('newScript')] = const [];
+    }
+    return result;
+  }
+
+  Future<void> _newScript(BuildContext context, Json object) async {
+    final before = studio.selected;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => Language(
+        code: studio.prefs.code,
+        child: NewEntry(
+          studio,
+          'script',
+          'scripts',
+          null,
+          object: object['id'],
+        ),
+      ),
+    );
+    final entry = studio.entry;
+    if (entry?['kind'] == 'script' && entry?['path'] != before) {
+      openFile(entry!['path']);
+    }
+  }
+
+  Widget _object(BuildContext context, Json object) {
+    final String id = object['id'];
+    final under = editor.family(id);
+    final possible = _possible(context, object);
+    final prefab = editor.prefab(object['prefab']);
+    return ListView(
+      key: ValueKey(id),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+      children: [
+        ValueField(
+          value: object['name'],
+          style: context.heading,
+          commit: (name) => editor.set(id, 'name', name),
+        ),
+        const SizedBox(height: 10),
+        Pair(
+          context.t('visible'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Checkbox(
+              value: object['visible'] != false,
+              onChanged: (next) => editor.set(id, 'visible', next),
+            ),
+          ),
+        ),
+        Pair(
+          context.t('parent'),
+          Choice(
+            object['parent'],
+            {
+              null: context.t('noParent'),
+              for (final o in editor.objects)
+                if (!under.contains(o['id'])) o['id']: o['name'],
+            },
+            (next) => editor.apply([
+              {'op': 'move', 'id': id, 'parent': next},
+            ]),
+          ),
+        ),
+        Pair(
+          context.t('order'),
+          Wrap(
+            children: [
+              for (final front in [false, true])
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: () => _reorder(object, front),
+                  child: Text(context.t(front ? 'toFront' : 'toBack')),
+                ),
+            ],
+          ),
+        ),
+        for (final component in List<Json>.from(object['components']))
+          _component(context, object, component),
+        if (prefab != null) ..._instance(context, object, prefab),
+        const Divider(height: 25),
+        PopupMenuButton<List<Json>>(
+          tooltip: '',
+          enabled: possible.isNotEmpty,
+          onSelected: (parts) => parts.isEmpty
+              ? _newScript(context, object)
+              : editor.apply([
+                  for (final part in parts)
+                    {
+                      'op': 'add',
+                      'id': id,
+                      'value': {'id': SceneEditor.fresh(), ...part},
+                    },
+                ]),
+          itemBuilder: (_) => [
+            for (final e in possible.entries)
+              PopupMenuItem(value: e.value, height: 38, child: Text(e.key)),
+          ],
+          child: IgnorePointer(
+            child: OutlinedButton.icon(
+              onPressed: possible.isEmpty ? null : () {},
+              icon: const Icon(Icons.add, size: 17),
+              label: Text(context.t('addComponent')),
+            ),
+          ),
+        ),
+        if (prefab == null && editor.isScene) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => editor.extract(object),
+            icon: const Icon(Icons.widgets_outlined, size: 17),
+            label: Text(context.t('makePrefab')),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// What the instance takes from its prefab, and what it has of its own.
+  List<Widget> _instance(BuildContext context, Json object, Json prefab) {
+    final changes = object['overrides'] != null;
+    final inside = List<Json>.from(prefab['objects']);
+    Widget action(String label, VoidCallback? press) => TextButton(
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+      ),
+      onPressed: press,
+      child: Text(context.t(label)),
+    );
+    return [
+      const Divider(height: 25),
+      Text(
+        '${context.t('prefab')}: ${prefab['name']}',
+        style: context.heading.copyWith(color: context.c.blue),
+      ),
+      Wrap(
+        children: [
+          action('openPrefab', () => editor.show(prefab['id'])),
+          if (changes) ...[
+            action(
+              'resetAll',
+              () => editor.apply([
+                {'op': 'reset', 'id': object['id']},
+              ]),
+            ),
+            action(
+              'applyPrefab',
+              () => editor.apply([
+                {'op': 'promote', 'id': object['id']},
+              ]),
+            ),
+          ],
+        ],
+      ),
+      for (final part in inside) ...[
+        if (part != inside.first && (part['components'] as List).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Text(part['name'], style: context.small),
+          ),
+        for (final component in List<Json>.from(part['components']))
+          _component(context, object, component, instance: object['id']),
+      ],
+    ];
+  }
+
+  /// First or last among the objects with the same parent.
+  void _reorder(Json object, bool front) {
+    final near = editor
+        .children(object['parent'])
+        .where((o) => o['id'] != object['id']);
+    if (near.isEmpty) return;
+    editor.apply([
+      {
+        'op': 'move',
+        'id': object['id'],
+        'parent': object['parent'],
+        if (front) 'after': near.last['id'] else 'before': near.first['id'],
+      },
+    ]);
+  }
+
+  Widget _document(BuildContext context, Json doc) => ListView(
+    key: ValueKey(doc['id']),
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+    children: [
+      ValueField(
+        value: doc['name'],
+        style: context.heading,
+        commit: (name) => editor.set(doc['id'], 'name', name),
+      ),
+      const SizedBox(height: 12),
+      if (editor.isScene)
+        doc['id'] == editor.start
+            ? Text(context.t('isStart'), style: context.small)
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: () => editor.apply([
+                    {'op': 'start', 'id': doc['id']},
+                  ]),
+                  child: Text(context.t('makeStart')),
+                ),
+              ),
+      const SizedBox(height: 14),
+      Text(context.t('sceneHint'), style: context.small),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (editor.selected case final Json object) return _object(context, object);
+    if (editor.doc case final Json doc) return _document(context, doc);
+    return Center(child: Text(context.t('loading'), style: context.small));
+  }
+}
+
+/// A named value of the Inspector.
+class Pair extends StatelessWidget {
+  final String label;
+  final Widget field;
+  final VoidCallback? reset;
+  const Pair(this.label, this.field, {super.key, this.reset});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 88,
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: reset == null
+                ? context.small
+                : context.small.copyWith(
+                    color: context.c.blue,
+                    fontWeight: FontWeight.w700,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: field),
+        if (reset != null)
+          InkWell(
+            onTap: reset,
+            child: Tooltip(
+              message: context.t('resetValue'),
+              child: Icon(Icons.undo, size: 15, color: context.c.blue),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class Choice extends StatelessWidget {
+  final String? value;
+  final Map<String?, String> options;
+  final ValueChanged<String?> set;
+  const Choice(this.value, this.options, this.set, {super.key});
+  @override
+  Widget build(BuildContext context) => DropdownButtonHideUnderline(
+    child: DropdownButton<String?>(
+      isDense: true,
+      isExpanded: true,
+      value: options.containsKey(value) ? value : null,
+      style: TextStyle(fontSize: 13, color: context.c.text),
+      items: [
+        for (final e in options.entries)
+          DropdownMenuItem(
+            value: e.key,
+            child: Text(e.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (next) => next == value ? null : set(next),
+    ),
+  );
+}
+
+/// A field that also takes what is dropped on it.
+class _Landing extends StatelessWidget {
+  final bool Function(Carried what) fits;
+  final ValueChanged<String> land;
+  final Widget child;
+  const _Landing(this.fits, this.land, this.child);
+  @override
+  Widget build(BuildContext context) => DragTarget<Carried>(
+    onWillAcceptWithDetails: (d) => fits(d.data),
+    onAcceptWithDetails: (d) => land(d.data.id),
+    builder: (context, over, _) => DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(
+          color: over.isEmpty ? Colors.transparent : context.c.mint,
+        ),
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// The values of one component, drawn from Core's catalogue.
+class ComponentFields extends StatelessWidget {
+  final Studio studio;
+  final Json component, changed;
+  final void Function(String key, Object? value) send;
+  final ValueChanged<String> reset, openFile;
+  final bool paints;
+  const ComponentFields(
+    this.studio,
+    this.component, {
+    super.key,
+    required this.changed,
+    required this.send,
+    required this.reset,
+    required this.openFile,
+    required this.paints,
+  });
+  SceneEditor get editor => studio.editor;
+
+  Object? _now(String key, Object? own) =>
+      changed.containsKey(key) ? changed[key] : own;
+
+  Widget _field(BuildContext context, String key, Json spec, Object? own) {
+    final value = _now(key, own);
+    void set(Object? next) => send(key, next);
+    final none = spec['optional'] == true
+        ? {null: context.t('noParent')}
+        : null;
+    return switch (spec['kind']) {
+      'int' when key == 'color' => _Colour(editor, value as int, set),
+      'int' => ValueField(
+        value: '$value',
+        number: true,
+        commit: (text) => set(int.parse(text)),
+      ),
+      'bool' => Align(
+        alignment: Alignment.centerLeft,
+        child: Checkbox(value: value == true, onChanged: set),
+      ),
+      'choice' => Choice(value as String?, {
+        ...?none,
+        for (final String v in spec['values']) v: _word(context, 'v_$v', v),
+      }, set),
+      'asset' => _Landing(
+        (what) =>
+            const {'art', 'asset'}.contains(what.kind) &&
+            editor.bound(spec['types']).containsKey(what.id),
+        set,
+        Choice(value as String?, {
+          ...?none,
+          ...editor.bound(spec['types']),
+        }, set),
+      ),
+      'object' => _Landing(
+        (what) =>
+            what.kind == 'object' &&
+            editor.objects.any((o) => o['id'] == what.id),
+        set,
+        Choice(value as String?, {
+          ...?none,
+          for (final o in editor.objects) o['id']: o['name'],
+        }, set),
+      ),
+      'scene' => Choice(value as String?, {
+        ...?none,
+        for (final doc in editor.scenes) doc['id']: doc['name'],
+      }, set),
+      'entry' => Choice(value as String?, {
+        null: context.t('sceneStart'),
+        ...editor.entries(_now('target', component['target']) as String?),
+      }, set),
+      'text' => _text(context, value as String, set),
+      _ => Text('$value', style: context.small),
+    };
+  }
+
+  Widget _text(BuildContext context, String value, ValueChanged<Object?> set) {
+    final words = Inspector(
+      studio,
+      openFile: openFile,
+    ).texts(_now('strings', component['strings']) as String?);
+    return words.isEmpty
+        ? ValueField(value: value, commit: set)
+        : Choice(value, {for (final w in words) w: w}, set);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String type = component['type'];
+    VoidCallback? back(String key) =>
+        changed.containsKey(key) ? () => reset(key) : null;
+    if (type == 'Script') {
+      final String source = component['source'];
+      final Json kinds = editor.scripts[source]?['fields'] ?? const {};
+      final Json values = component['values'] ?? const {};
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openFile(source),
+              icon: const Icon(Icons.code_rounded, size: 16),
+              label: Text(source.split('/').last),
+            ),
+          ),
+          for (final e in kinds.entries)
+            Pair(
+              e.key,
+              _field(
+                context,
+                e.key,
+                editor.catalog['script']?[e.value] ?? {'kind': e.value},
+                values[e.key],
+              ),
+              reset: back(e.key),
+            ),
+          if (paints)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => Language(
+                    code: studio.prefs.code,
+                    child: _Fields(editor, source),
+                  ),
+                ),
+                icon: const Icon(Icons.tune, size: 16),
+                label: Text(context.t('addField')),
+              ),
+            ),
+        ],
+      );
+    }
+    final Json fields = editor.catalog['components']?[type]?['fields'] ?? {};
+    if (type == 'Position2D') {
+      return Row(
+        children: [
+          for (final key in ['x', 'y']) ...[
+            Text(key.toUpperCase(), style: context.small),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _field(
+                context,
+                key,
+                fields[key] ?? {'kind': 'int'},
+                component[key],
+              ),
+            ),
+            if (key == 'x') const SizedBox(width: 14),
+          ],
+          if (back('x') ?? back('y') case final VoidCallback press)
+            InkWell(
+              onTap: () {
+                press();
+                if (changed.containsKey('x')) back('y')?.call();
+              },
+              child: Icon(Icons.undo, size: 15, color: context.c.blue),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final MapEntry(:key, value: spec) in fields.entries)
+          if (spec['kind'] == 'clips')
+            ClipsField(
+              editor,
+              List<Json>.from(_now(key, component[key]) as List),
+              (clips) => send(key, clips),
+            )
+          else if (spec['kind'] == 'rows') ...[
+            if (paints)
+              TilePalette(
+                editor,
+                component['asset'],
+                List<int>.from(component['solid']),
+                (solid) => send('solid', solid),
+              ),
+          ] else if (spec['kind'] != 'tiles')
+            Pair(
+              _word(context, 'f_$key', key),
+              _field(context, key, spec, component[key]),
+              reset: back(key),
+            ),
+      ],
+    );
+  }
+}
+
+/// The values a script shows in the Inspector.
+class _Fields extends StatefulWidget {
+  final SceneEditor editor;
+  final String source;
+  const _Fields(this.editor, this.source);
+  @override
+  State<_Fields> createState() => _FieldsState();
+}
+
+class _FieldsState extends State<_Fields> {
+  final _name = TextEditingController();
+  String _kind = 'int';
+  Json get _now =>
+      Json.from(widget.editor.scripts[widget.source]?['fields'] ?? const {});
+  bool get _valid =>
+      RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$').hasMatch(_name.text) &&
+      !_now.containsKey(_name.text);
+
+  Future<void> _set(Json fields) async {
+    await widget.editor.apply([
+      {'op': 'fields', 'source': widget.source, 'fields': fields},
+    ]);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _add() async {
+    if (!_valid) return;
+    await _set({..._now, _name.text: _kind});
+    if (mounted) setState(_name.clear);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.source.split('/').last),
+    content: SizedBox(
+      width: 380,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final e in _now.entries)
+            Row(
+              children: [
+                Expanded(child: Text(e.key)),
+                Text(context.t('k_${e.value}'), style: context.small),
+                IconButton(
+                  tooltip: context.t('removeField'),
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () => _set(_now..remove(e.key)),
+                ),
+              ],
+            ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _name,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _add(),
+            decoration: InputDecoration(labelText: context.t('fieldName')),
+          ),
+          const SizedBox(height: 10),
+          Pair(
+            context.t('fieldKind'),
+            Choice(_kind, {
+              for (final String k
+                  in (widget.editor.catalog['script'] as Json).keys)
+                k: context.t('k_$k'),
+            }, (next) => setState(() => _kind = next!)),
+          ),
+          if (widget.editor.error case final String error)
+            Text(error, style: context.small.copyWith(color: context.c.rose)),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.t('close')),
+      ),
+      FilledButton(
+        onPressed: _valid ? _add : null,
+        child: Text(context.t('add')),
+      ),
+    ],
+  );
+}
+
+/// One of the game's colours by its number.
+class _Colour extends StatelessWidget {
+  final SceneEditor editor;
+  final int value;
+  final ValueChanged<Object?> set;
+  const _Colour(this.editor, this.value, this.set);
+
+  Widget _swatch(BuildContext context, int i, double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: i < editor.palette.length ? shade(editor.palette[i]) : null,
+      border: Border.all(
+        color: i == value ? context.c.mint : context.c.line,
+        width: i == value ? 2 : 1,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: MenuAnchor(
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: SizedBox(
+            width: 16 * 17,
+            child: Wrap(
+              children: [
+                for (var i = 0; i < math.min(255, editor.palette.length); i++)
+                  Builder(
+                    builder: (context) => InkWell(
+                      onTap: () {
+                        MenuController.maybeOf(context)?.close();
+                        set(i);
+                      },
+                      child: Tooltip(
+                        message: '$i',
+                        child: _swatch(context, i, 17),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      builder: (context, menu, _) => InkWell(
+        onTap: () => menu.isOpen ? menu.close() : menu.open(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _swatch(context, value, 20),
+            const SizedBox(width: 8),
+            Text('$value', style: context.small),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The tiles of a layer: what the brush draws, and which of them are solid.
+class TilePalette extends StatefulWidget {
+  final SceneEditor editor;
+  final String asset;
+  final List<int> solid;
+  final ValueChanged<List<int>> setSolid;
+  const TilePalette(
+    this.editor,
+    this.asset,
+    this.solid,
+    this.setSolid, {
+    super.key,
+  });
+  @override
+  State<TilePalette> createState() => _TilePaletteState();
+}
+
+class _TilePaletteState extends State<TilePalette> {
+  bool _marking = false;
+  SceneEditor get editor => widget.editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, sheet = editor.art[widget.asset];
+    if (sheet == null) return const SizedBox();
+    final scale = math.max(1, (24 / sheet.width).ceil()).toDouble();
+    Widget tool(IconData icon, String tip, bool on, VoidCallback press) =>
+        IconButton(
+          tooltip: context.t(tip),
+          visualDensity: VisualDensity.compact,
+          onPressed: press,
+          icon: Icon(icon, size: 18, color: on ? c.mint : c.muted),
+        );
+    void use(Brush? brush) {
+      setState(() => _marking = false);
+      editor.use(brush);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          children: [
+            tool(
+              Icons.near_me_outlined,
+              'toolSelect',
+              editor.brush == null && !_marking,
+              () => use(null),
+            ),
+            tool(
+              Icons.brush_outlined,
+              'toolBrush',
+              editor.brush == Brush.draw,
+              () => use(Brush.draw),
+            ),
+            tool(
+              Icons.crop_square,
+              'toolArea',
+              editor.brush == Brush.area,
+              () => use(Brush.area),
+            ),
+            tool(
+              Icons.auto_fix_normal_outlined,
+              'toolErase',
+              editor.brush == Brush.erase,
+              () => use(Brush.erase),
+            ),
+            tool(Icons.shield_outlined, 'toolSolid', _marking, () {
+              editor.use(null);
+              setState(() => _marking = !_marking);
+            }),
+          ],
+        ),
+        Text(
+          context.t(_marking ? 'solidHint' : 'brushHint'),
+          style: context.small,
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 3,
+              runSpacing: 3,
+              children: [
+                for (var i = 0; i < math.min(sheet.count, 255); i++)
+                  InkWell(
+                    onTap: () {
+                      if (_marking) {
+                        widget.setSolid(
+                          widget.solid.contains(i)
+                              ? [...widget.solid.where((n) => n != i)]
+                              : ([...widget.solid, i]..sort()),
+                        );
+                      } else {
+                        editor.pick(i);
+                      }
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        border: Border.all(
+                          width: 2,
+                          color: !_marking && editor.tile == i
+                              ? c.mint
+                              : widget.solid.contains(i)
+                              ? c.rose.withValues(alpha: _marking ? 1 : .5)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: CellView(sheet, i, scale: scale),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+}
+
+/// One frame of a sheet.
+class CellView extends StatelessWidget {
+  final Sheet sheet;
+  final int cell;
+  final double scale;
+  const CellView(this.sheet, this.cell, {super.key, this.scale = 1});
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(sheet.width * scale, sheet.height * scale),
+    painter: _CellPainter(sheet, cell),
+  );
+}
+
+class _CellPainter extends CustomPainter {
+  final Sheet sheet;
+  final int cell;
+  const _CellPainter(this.sheet, this.cell);
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (cell >= sheet.count) return;
+    canvas.drawImageRect(
+      sheet.image,
+      sheet.cell(cell),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.none,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CellPainter old) =>
+      old.sheet != sheet || old.cell != cell;
+}
+
+/// The clips of an animation: frames, speed and when each one is shown.
+class ClipsField extends StatefulWidget {
+  final SceneEditor editor;
+  final List<Json> clips;
+  final ValueChanged<List<Json>> set;
+  const ClipsField(this.editor, this.clips, this.set, {super.key});
+
+  static Json fresh(SceneEditor editor, String name, String asset) => {
+    for (final MapEntry(:key, value: spec)
+        in (editor.catalog['clip'] as Json).entries)
+      key: spec['new'],
+    'name': name,
+    'asset': asset,
+  };
+
+  @override
+  State<ClipsField> createState() => _ClipsFieldState();
+}
+
+class _ClipsFieldState extends State<ClipsField> {
+  int _open = 0, _step = 0;
+  Timer? _timer;
+  int _ms = 0;
+  SceneEditor get editor => widget.editor;
+  Json get clip => widget.clips[_open.clamp(0, widget.clips.length - 1)];
+
+  void _play() {
+    final int ms = clip['ms'];
+    if (_ms == ms && _timer != null) return;
+    _timer?.cancel();
+    _ms = ms;
+    _timer = Timer.periodic(
+      Duration(milliseconds: math.max(16, ms)),
+      (_) => setState(() => _step++),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _change(Json next) => widget.set([
+    for (final c in widget.clips)
+      if (c == clip)
+        {...c, ...next}
+      // The clip that comes next is known by its name.
+      else if (next['name'] case final String name
+          when c['next'] == clip['name'])
+        {...c, 'next': name}
+      else
+        c,
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, clip = this.clip;
+    final sheet = editor.art[clip['asset']];
+    final frames = List<int>.from(clip['frames']);
+    if (frames.length > 1) {
+      _play();
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+    final scale = sheet == null
+        ? 1.0
+        : math.max(1, (28 / sheet.height).floor()).toDouble();
+    final Json fields = editor.catalog['clip'];
+    Widget cell(int i, VoidCallback? press) => InkWell(
+      onTap: press,
+      child: Container(
+        color: Colors.black,
+        padding: const EdgeInsets.all(2),
+        child: CellView(sheet!, i, scale: scale),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final (i, one) in widget.clips.indexed)
+              ChoiceChip(
+                visualDensity: VisualDensity.compact,
+                showCheckmark: false,
+                label: Text(one['name'], style: const TextStyle(fontSize: 12)),
+                selected: one == clip,
+                onSelected: (_) => setState(() {
+                  _open = i;
+                  _step = 0;
+                }),
+              ),
+            IconButton(
+              tooltip: context.t('addClip'),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.add, size: 17, color: c.muted),
+              onPressed: () {
+                final names = {for (final one in widget.clips) one['name']};
+                var n = widget.clips.length + 1;
+                while (names.contains('clip$n')) {
+                  n++;
+                }
+                _open = widget.clips.length;
+                widget.set([
+                  ...widget.clips,
+                  ClipsField.fresh(editor, 'clip$n', clip['asset']),
+                ]);
+              },
+            ),
+            if (widget.clips.length > 1)
+              IconButton(
+                tooltip: context.t('removeClip'),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.delete_outline, size: 17, color: c.muted),
+                onPressed: () => widget.set([
+                  for (final one in widget.clips)
+                    if (one != clip)
+                      {...one, if (one['next'] == clip['name']) 'next': null},
+                ]),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (sheet != null) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                color: Colors.black,
+                padding: const EdgeInsets.all(6),
+                child: CellView(
+                  sheet,
+                  frames[_step % frames.length],
+                  scale: scale * 2,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(context.t('clipFrames'), style: context.small),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 3,
+                      runSpacing: 3,
+                      children: [
+                        for (final (i, frame) in frames.indexed)
+                          cell(
+                            frame,
+                            frames.length == 1
+                                ? null
+                                : () =>
+                                      _change({'frames': frames..removeAt(i)}),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(context.t('allFrames'), style: context.small),
+          const SizedBox(height: 3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 110),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 3,
+                runSpacing: 3,
+                children: [
+                  for (var i = 0; i < math.min(sheet.count, 256); i++)
+                    cell(i, () => _change({'frames': frames..add(i)})),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Pair(
+          context.t('name'),
+          ValueField(
+            value: clip['name'],
+            commit: (name) => _change({'name': name}),
+          ),
+        ),
+        Pair(
+          context.t('f_asset'),
+          _Landing(
+            (what) => what.kind == 'art',
+            (id) => _change({
+              'asset': id,
+              'frames': [0],
+            }),
+            Choice(
+              clip['asset'],
+              editor.bound(SceneEditor.graphic),
+              (id) => _change({
+                'asset': id,
+                'frames': [0],
+              }),
+            ),
+          ),
+        ),
+        Pair(
+          context.t('f_ms'),
+          ValueField(
+            value: '${clip['ms']}',
+            number: true,
+            commit: (text) => _change({'ms': int.parse(text)}),
+          ),
+        ),
+        Pair(
+          context.t('f_when'),
+          Choice(clip['when'], {
+            null: context.t('byScript'),
+            for (final String v in fields['when']['values'])
+              v: _word(context, 'v_$v', v),
+          }, (next) => _change({'when': next})),
+        ),
+        Pair(
+          context.t('f_loop'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Checkbox(
+              value: clip['loop'] == true,
+              onChanged: (next) => _change({'loop': next}),
+            ),
+          ),
+        ),
+        if (clip['loop'] != true)
+          Pair(
+            context.t('f_next'),
+            Choice(clip['next'], {
+              null: context.t('noParent'),
+              for (final one in widget.clips)
+                if (one != clip) one['name']: one['name'],
+            }, (next) => _change({'next': next})),
+          ),
+        Pair(
+          context.t('f_sound'),
+          _Landing(
+            (what) => editor.bound(['sample']).containsKey(what.id),
+            (id) => _change({'sound': id}),
+            Choice(clip['sound'], {
+              null: context.t('noParent'),
+              ...editor.bound(['sample']),
+            }, (next) => _change({'sound': next})),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A value typed by hand. It is taken on Enter or when the field is left, and
+/// Escape brings the old one back.
+class ValueField extends StatefulWidget {
+  final String value;
+  final bool number;
+  final TextStyle? style;
+  final ValueChanged<String> commit;
+  const ValueField({
+    super.key,
+    required this.value,
+    required this.commit,
+    this.number = false,
+    this.style,
+  });
+  @override
+  State<ValueField> createState() => _ValueFieldState();
+}
+
+class _ValueFieldState extends State<ValueField> {
+  late final _text = TextEditingController(text: widget.value);
+  late final _focus = FocusNode()..addListener(_left);
+
+  void _left() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  String? _sent; // on its way to the scene
+
+  void _commit() {
+    final text = _text.text.trim();
+    if (text == (_sent ?? widget.value)) return;
+    if (text.isEmpty || widget.number && int.tryParse(text) == null) {
+      _text.text = widget.value;
+    } else {
+      _sent = text;
+      widget.commit(widget.number ? '${int.parse(text)}' : text);
+    }
+  }
+
+  @override
+  void didUpdateWidget(ValueField old) {
+    super.didUpdateWidget(old);
+    _sent = null;
+    // Also after a refused edit: the field shows what the scene holds.
+    if (!_focus.hasFocus || old.value != widget.value) {
+      _text.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    // Selecting another object ends the editing of this one.
+    _focus.removeListener(_left);
+    _commit();
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        _text.text = widget.value;
+        _focus.unfocus();
+      },
+    },
+    child: TextField(
+      controller: _text,
+      focusNode: _focus,
+      onSubmitted: (_) => _commit(),
+      style: widget.style ?? TextStyle(fontSize: 13, color: context.c.text),
+      inputFormatters: [
+        if (widget.number)
+          FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,10}')),
+      ],
+      decoration: const InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(vertical: 6),
+      ),
+    ),
+  );
+}

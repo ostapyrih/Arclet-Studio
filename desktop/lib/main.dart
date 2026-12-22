@@ -15,6 +15,7 @@ import 'pages/sdk.dart';
 import 'pages/services.dart';
 import 'pages/settings.dart';
 import 'panels.dart';
+import 'play.dart';
 import 'prefs.dart';
 import 'smoke.dart';
 import 'strings.dart';
@@ -217,10 +218,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     studio.select(path);
   }
 
+  void _place(String path, int row) {
+    go('files');
+    studio.openAt(path, row);
+  }
+
+  /// Runs the game; a running one is built again and starts over.
   void run() {
-    if (studio.manager || studio.busy) return;
+    if (studio.manager || studio.loading || studio.switching) return;
     go('game');
-    studio.start();
+    studio.live ? studio.restart() : studio.start();
   }
 
   static final _buttons = {
@@ -247,7 +254,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (event is KeyDownEvent) {
       final key = event.logicalKey;
       final digit = key.keyId - LogicalKeyboardKey.digit1.keyId;
-      final VoidCallback? action = key == LogicalKeyboardKey.f5
+      final VoidCallback? action = studio.live && key == LogicalKeyboardKey.f6
+          ? () => studio.control(studio.paused ? 'resume' : 'pause')
+          : studio.live && key == LogicalKeyboardKey.f7
+          ? () => studio.control(studio.paused ? 'step' : 'pause')
+          : key == LogicalKeyboardKey.f5
           ? studio.manager
                 ? null
                 : (keys.isShiftPressed ? studio.stop : run)
@@ -264,7 +275,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             }[key]
           : {
               LogicalKeyboardKey.keyR: run,
-              LogicalKeyboardKey.keyS: () => studio.editor.save(),
+              LogicalKeyboardKey.keyS: studio.save,
               LogicalKeyboardKey.keyM: () => studio.showManager(),
               LogicalKeyboardKey.keyJ: () =>
                   prefs.change(() => prefs.console = !prefs.console),
@@ -276,7 +287,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return true;
       }
     }
-    if (bit == null || command || !studio.live || page != 'game') {
+    final typing =
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorStateOfType<EditableTextState>() !=
+        null;
+    if (bit == null || command || typing || !studio.live || page != 'game') {
       return false;
     }
     studio.press(bit, true);
@@ -304,7 +319,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final left = prefs.telemetryLeft;
     final side = SizedBox(
       width: math.min(width * .38, prefs.panelWidth),
-      child: _telemetry(),
+      child: studio.features['scenes'] == true
+          ? PlayPanel(studio, telemetry: _telemetry())
+          : _telemetry(),
     );
     final split = DividerHandle(
       (d) => setState(
@@ -318,7 +335,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return Row(
       children: [
         if (prefs.telemetry && left) ...[side, split],
-        Expanded(child: Stage(studio)),
+        Expanded(
+          child: Column(
+            children: [
+              PlayBar(studio),
+              const Divider(),
+              Expanded(child: Stage(studio)),
+            ],
+          ),
+        ),
         if (prefs.telemetry && !left) ...[split, side],
       ],
     );
@@ -439,7 +464,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   /// The console; next to a scene also the assets to build it from.
   Widget _bottom() {
     final scene = page == 'scene', c = context.c;
-    final log = LogView(studio.lines, () => setState(studio.lines.clear));
+    final log = LogView(
+      studio.lines,
+      () => setState(studio.lines.clear),
+      open: _place,
+    );
     if (!scene) return log;
     Widget tab(String label, bool on, bool value) => InkWell(
       onTap: () => setState(() => _log = value),

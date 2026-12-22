@@ -1,18 +1,191 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core.dart';
 import 'editor.dart';
+import 'sheet.dart';
 import 'theme.dart';
 
-/// The scene as it starts, where objects are picked, moved and dropped.
+/// Something on its way from the assets or the tree: an asset, a prefab, a
+/// script or an object of the scene.
+class Carried {
+  final String kind, id, name;
+  const Carried(this.kind, this.id, this.name);
+}
+
+/// One drawn or pickable part of an object, in game pixels.
+class _Shape {
+  final Json object;
+  final String kind; // sprite, tiles, text, box, mark
+  final Rect area;
+  final Json data;
+  const _Shape(this.object, this.kind, this.area, [this.data = const {}]);
+  String get id => object['id'];
+}
+
+const _anchors = [
+  'top-left', 'top', 'top-right', 'left', 'center', 'right', //
+  'bottom-left', 'bottom', 'bottom-right',
+];
+
+/// Where the start of an anchored object is on the first screen.
+Offset anchorOf(Json object, Size screen) {
+  final at = _anchors.indexOf(object['anchor'] ?? 'top-left');
+  return Offset(at % 3 * screen.width / 2, at ~/ 3 * screen.height / 2);
+}
+
+/// What the scene draws, bottom first, and marks for what shows nothing.
+List<_Shape> _shapesOf(
+  SceneEditor editor,
+  Json? layout,
+  Size screen,
+  String language,
+) {
+  final rows = <_Shape>[];
+  Rect area(Json at, Offset by, num width, num height) => Rect.fromLTWH(
+    (at['x'] as int) + by.dx,
+    (at['y'] as int) + by.dy,
+    width.toDouble(),
+    height.toDouble(),
+  );
+  for (final Json object in layout?['objects'] ?? const []) {
+    final by = anchorOf(object, screen), first = rows.length;
+    List<Json> part(String key) => List<Json>.from(object[key] ?? const []);
+    for (final tiles in part('tiles')) {
+      final sheet = editor.art[tiles['asset']];
+      if (sheet == null) continue;
+      final List grid = tiles['rows'];
+      rows.add(
+        _Shape(
+          object,
+          'tiles',
+          area(
+            tiles,
+            by,
+            (grid.first as List).length * sheet.width,
+            grid.length * sheet.height,
+          ),
+          tiles,
+        ),
+      );
+    }
+    for (final sprite in part('sprites')) {
+      final sheet = editor.art[sprite['asset']];
+      if (sheet == null) continue;
+      rows.add(
+        _Shape(
+          object,
+          'sprite',
+          area(sprite, by, sheet.width, sheet.height),
+          sprite,
+        ),
+      );
+    }
+    for (final box in part('boxes')) {
+      rows.add(
+        _Shape(object, 'box', area(box, by, box['width'], box['height']), box),
+      );
+    }
+    for (final text in part('texts')) {
+      final letters = editor.letters;
+      if (letters == null) continue;
+      final String words = text[language], align = text['align'];
+      final wide = letters.width(words);
+      final int? width = text['width'];
+      var place = area(text, by, wide, letters.sheet.height);
+      if (width != null) {
+        place = place.translate(
+          align == 'center'
+              ? width / 2
+              : align == 'right'
+              ? width - 3
+              : 3,
+          ((text['height'] as int) - 7) ~/ 2 * 1.0,
+        );
+      }
+      place = place.translate(
+        align == 'center'
+            ? -(wide / 2).floorToDouble()
+            : align == 'right'
+            ? -wide
+            : 0,
+        0,
+      );
+      rows.add(_Shape(object, 'text', place, {...text, 'words': words}));
+    }
+    if (rows.length == first) {
+      rows.add(_Shape(object, 'mark', area(object, by, 0, 0)));
+    }
+  }
+  return rows;
+}
+
+/// A scene of the Files page: all of it, as the console would draw it.
+class ScenePicture extends StatelessWidget {
+  final SceneEditor editor;
+  final Json layout;
+  final Size screen;
+  final String language;
+  final String? selected;
+  const ScenePicture(
+    this.editor,
+    this.layout, {
+    super.key,
+    required this.screen,
+    required this.language,
+    this.selected,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: editor,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, box) {
+        final shapes = _shapesOf(editor, layout, screen, language);
+        final world = shapes.fold(
+          Offset.zero & screen,
+          (area, shape) => area.expandToInclude(shape.area),
+        );
+        final room = Size(
+          math.max(1, box.maxWidth - 24),
+          math.max(1, box.maxHeight - 44),
+        );
+        final scale = fitScale(room, world.size, 4);
+        return ClipRect(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _Painter(
+              shapes,
+              editor,
+              screen,
+              scale,
+              box.biggest.center(const Offset(0, 8)) - world.center * scale,
+              const {},
+              (0, 0),
+              0,
+              false,
+              null,
+              const {},
+              null,
+              selected,
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// The scene as it starts, where objects are picked, moved, painted and dropped.
 class SceneCanvas extends StatefulWidget {
   final SceneEditor editor;
   final Size screen;
   final bool grid, snap;
   final int step;
+  final String language;
+  final void Function(Carried what, int x, int y) drop;
   const SceneCanvas(
     this.editor, {
     super.key,
@@ -20,6 +193,8 @@ class SceneCanvas extends StatefulWidget {
     required this.grid,
     required this.snap,
     required this.step,
+    required this.language,
+    required this.drop,
   });
   @override
   State<SceneCanvas> createState() => SceneCanvasState();
@@ -39,13 +214,18 @@ class SceneCanvasState extends State<SceneCanvas> {
   (int, int) _moved = (0, 0);
   bool _panning = false, _dragging = false;
 
+  /// The stroke of the brush, and the cell where it began.
+  Map<(int, int), int> _stroke = {};
+  (int, int)? _corner, _hover;
+  bool _erasing = false;
+
   Offset _world(Offset view) => (view - _origin) / scale;
 
   /// Shows the first screen and everything placed around it.
   void fit() {
     final world = _shapes().fold(
       Offset.zero & widget.screen,
-      (area, shape) => area.expandToInclude(shape.$2),
+      (area, shape) => area.expandToInclude(shape.area),
     );
     final room = math.min(
       (_view.width - 48) / world.width,
@@ -68,47 +248,102 @@ class SceneCanvasState extends State<SceneCanvas> {
     });
   }
 
-  /// What can be picked, bottom first: every sprite, or a mark for an object
-  /// that shows nothing.
-  List<(Json, Rect, ui.Image?)> _shapes() {
-    final rows = <(Json, Rect, ui.Image?)>[];
-    for (final Json object in editor.layout?['objects'] ?? const []) {
-      var drawn = false;
-      for (final Json sprite in object['sprites']) {
-        final image = editor.art[sprite['asset']];
-        if (image == null) continue;
-        drawn = true;
-        rows.add((
-          object,
-          Rect.fromLTWH(
-            (sprite['x'] as int).toDouble(),
-            (sprite['y'] as int).toDouble(),
-            image.width.toDouble(),
-            image.height.toDouble(),
-          ),
-          image,
-        ));
-      }
-      if (!drawn) {
-        final at = Offset(
-          (object['x'] as int).toDouble(),
-          (object['y'] as int).toDouble(),
-        );
-        rows.add((object, at & Size.zero, null));
-      }
+  Offset _anchor(Json object) => anchorOf(object, widget.screen);
+  List<_Shape> _shapes() =>
+      _shapesOf(editor, editor.layout, widget.screen, widget.language);
+
+  bool _hit(_Shape shape, Offset view) {
+    final world = _world(view);
+    if (shape.kind == 'mark') {
+      return (shape.area.topLeft * scale + _origin - view).distance <= 9;
     }
-    return rows;
+    if (!shape.area.contains(world)) return false;
+    if (shape.kind != 'tiles') return true;
+    final sheet = editor.art[shape.data['asset']]!;
+    final at = world - shape.area.topLeft;
+    final List row = shape.data['rows'][at.dy ~/ sheet.height];
+    return row[at.dx ~/ sheet.width] >= 0;
   }
 
-  bool _hit((Json, Rect, ui.Image?) shape, Offset view) {
-    final world = _world(view);
-    return shape.$3 == null
-        ? (shape.$2.topLeft * scale + _origin - view).distance <= 9
-        : shape.$2.contains(world);
+  // The brush
+
+  /// The layer the brush works on: its component, picture and corner.
+  (Json, Sheet, Offset)? get _layer {
+    final layer = editor.layer, sheet = editor.art[layer?['asset']];
+    final placed = editor.placed(editor.object);
+    if (editor.brush == null || sheet == null || placed == null) return null;
+    final at = Offset(
+      (placed['x'] as int).toDouble(),
+      (placed['y'] as int).toDouble(),
+    );
+    return (layer!, sheet, at + _anchor(placed));
   }
+
+  (int, int) _cell(Offset view) {
+    final (_, sheet, corner) = _layer!;
+    final at = _world(view) - corner;
+    return ((at.dx / sheet.width).floor(), (at.dy / sheet.height).floor());
+  }
+
+  void _touch(Offset view) {
+    final to = _cell(view), from = _corner ??= to;
+    final tile = _erasing || editor.brush == Brush.erase ? -1 : editor.tile;
+    setState(() {
+      _hover = to;
+      if (editor.brush == Brush.area) {
+        final cells = <(int, int), int>{};
+        for (
+          var y = math.min(from.$2, to.$2);
+          y <= math.max(from.$2, to.$2);
+          y++
+        ) {
+          for (
+            var x = math.min(from.$1, to.$1);
+            x <= math.max(from.$1, to.$1);
+            x++
+          ) {
+            if (cells.length < 65536) cells[(x, y)] = tile;
+          }
+        }
+        _stroke = cells;
+      } else {
+        // Every cell on the way: a fast hand must not leave gaps.
+        final steps = math.max(
+          (to.$1 - from.$1).abs(),
+          (to.$2 - from.$2).abs(),
+        );
+        for (var i = 0; i <= steps; i++) {
+          final t = steps == 0 ? 0 : i / steps;
+          _stroke[(
+                (from.$1 + (to.$1 - from.$1) * t).round(),
+                (from.$2 + (to.$2 - from.$2) * t).round(),
+              )] =
+              tile;
+        }
+        _corner = to;
+      }
+    });
+  }
+
+  Future<void> _paint() async {
+    final cells = _stroke, layer = editor.layer;
+    _corner = null;
+    if (layer != null && cells.isNotEmpty) {
+      // The stroke stays on the screen until Core has it.
+      await editor.paint(layer['id'], Map.of(cells));
+    }
+    if (mounted) setState(() => _stroke = {});
+  }
+
+  // The pointer
 
   void _down(PointerDownEvent event) {
-    if (_held != null || _panning) return;
+    if (_held != null || _panning || _corner != null) return;
+    if (_layer != null && event.buttons != kMiddleMouseButton) {
+      if (HardwareKeyboard.instance.isAltPressed) return _sample(event);
+      _erasing = event.buttons == kSecondaryButton;
+      return _touch(event.localPosition);
+    }
     if (event.buttons != kPrimaryButton) {
       _panning = true;
       return;
@@ -119,12 +354,17 @@ class SceneCanvasState extends State<SceneCanvas> {
       editor.select(null);
       return;
     }
-    final String top = hits.last.$1['id'];
+    final top = hits.last;
     // The selected object can be dragged from under another one; a plain click
     // still picks what is on top.
-    final keep = hits.any((s) => s.$1['id'] == editor.object);
-    _under = keep ? top : null;
-    if (!keep) editor.select(top);
+    final keep = hits.any((s) => s.id == editor.object);
+    _under = keep ? top.id : null;
+    if (!keep) editor.select(top.id);
+    // A level is not something to pull by accident: the first click picks it.
+    if (!keep && top.kind == 'tiles') {
+      _panning = true;
+      return;
+    }
     setState(() {
       _held = editor.object;
       _from = event.localPosition;
@@ -133,7 +373,19 @@ class SceneCanvasState extends State<SceneCanvas> {
     });
   }
 
+  /// Takes the tile under the pointer for the brush.
+  void _sample(PointerDownEvent event) {
+    final (x, y) = _cell(event.localPosition);
+    final rows = [
+      for (final String row in editor.layer!['rows']) row.split(','),
+    ];
+    if (y < 0 || y >= rows.length || x < 0 || x >= rows[y].length) return;
+    final tile = int.tryParse(rows[y][x]) ?? -1;
+    if (tile >= 0) editor.pick(tile);
+  }
+
   void _move(PointerMoveEvent event) {
+    if (_corner != null) return _touch(event.localPosition);
     if (_panning) {
       setState(() => _origin += event.delta);
       return;
@@ -156,6 +408,7 @@ class SceneCanvasState extends State<SceneCanvas> {
   }
 
   Future<void> _up() async {
+    if (_corner != null) return _paint();
     final held = _held, moved = _moved, dragged = _dragging;
     _panning = false;
     if (held == null) return;
@@ -171,17 +424,17 @@ class SceneCanvasState extends State<SceneCanvas> {
     }
   }
 
-  void _drop(DragTargetDetails<String> details) {
+  void _drop(DragTargetDetails<Carried> details) {
     final box = context.findRenderObject()! as RenderBox;
     final at = _world(box.globalToLocal(details.offset));
-    final image = editor.art[details.data];
-    var x = at.dx - (image?.width ?? 0) / 2;
-    var y = at.dy - (image?.height ?? 0) / 2;
+    final sheet = editor.art[details.data.id];
+    final x = at.dx - (sheet?.width ?? 0) / 2;
+    final y = at.dy - (sheet?.height ?? 0) / 2;
     final step = widget.snap ? widget.step : 1;
-    editor.addObject(
-      asset: details.data,
-      x: (x / step).round() * step,
-      y: (y / step).round() * step,
+    widget.drop(
+      details.data,
+      (x / step).round() * step,
+      (y / step).round() * step,
     );
   }
 
@@ -198,40 +451,61 @@ class SceneCanvasState extends State<SceneCanvas> {
       final moving = _moved != (0, 0) && editor.object != null
           ? editor.family(editor.object!)
           : const <String>{};
-      return DragTarget<String>(
+      final layer = _layer;
+      return DragTarget<Carried>(
+        onWillAcceptWithDetails: (d) =>
+            const {'art', 'prefab'}.contains(d.data.kind),
         onAcceptWithDetails: _drop,
-        builder: (context, incoming, _) => Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _down,
-          onPointerMove: _move,
-          onPointerUp: (_) => _up(),
-          onPointerCancel: (_) => setState(() {
-            _held = null;
-            _panning = _dragging = false;
-            _moved = (0, 0);
-          }),
-          onPointerSignal: (event) {
-            if (event is! PointerScrollEvent) return;
-            GestureBinding.instance.pointerSignalResolver.register(
-              event,
-              (_) =>
-                  zoom(event.scrollDelta.dy > 0 ? -1 : 1, event.localPosition),
-            );
-          },
-          child: ClipRect(
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _Painter(
-                _shapes(),
-                widget.screen,
-                scale,
-                _origin,
-                editor.object,
-                moving,
-                _moved,
-                widget.grid ? widget.step : 0,
-                incoming.isNotEmpty,
-                context.c,
+        builder: (context, incoming, _) => MouseRegion(
+          cursor: layer == null
+              ? MouseCursor.defer
+              : SystemMouseCursors.precise,
+          onHover: layer == null
+              ? null
+              : (event) {
+                  final cell = _cell(event.localPosition);
+                  if (cell != _hover) setState(() => _hover = cell);
+                },
+          onExit: (_) => setState(() => _hover = null),
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _down,
+            onPointerMove: _move,
+            onPointerUp: (_) => _up(),
+            onPointerCancel: (_) => setState(() {
+              _held = _corner = null;
+              _stroke = {};
+              _panning = _dragging = false;
+              _moved = (0, 0);
+            }),
+            onPointerSignal: (event) {
+              if (event is! PointerScrollEvent) return;
+              GestureBinding.instance.pointerSignalResolver.register(
+                event,
+                (_) => zoom(
+                  event.scrollDelta.dy > 0 ? -1 : 1,
+                  event.localPosition,
+                ),
+              );
+            },
+            child: ClipRect(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _Painter(
+                  _shapes(),
+                  editor,
+                  widget.screen,
+                  scale,
+                  _origin,
+                  moving,
+                  _moved,
+                  widget.grid ? widget.step : 0,
+                  incoming.isNotEmpty,
+                  layer,
+                  _stroke,
+                  _hover,
+                  editor.object,
+                ),
               ),
             ),
           ),
@@ -242,28 +516,69 @@ class SceneCanvasState extends State<SceneCanvas> {
 }
 
 class _Painter extends CustomPainter {
-  final List<(Json, Rect, ui.Image?)> shapes;
+  final List<_Shape> shapes;
+  final SceneEditor editor;
   final Size screen;
   final double scale;
   final Offset origin;
-  final String? selected;
   final Set<String> moving;
   final (int, int) moved;
   final int grid;
   final bool incoming;
-  final Palette c;
+  final (Json, Sheet, Offset)? layer;
+  final Map<(int, int), int> stroke;
+  final (int, int)? hover;
+  final String? selected;
   const _Painter(
     this.shapes,
+    this.editor,
     this.screen,
     this.scale,
     this.origin,
-    this.selected,
     this.moving,
     this.moved,
     this.grid,
     this.incoming,
-    this.c,
+    this.layer,
+    this.stroke,
+    this.hover,
+    this.selected,
   );
+
+  Rect _view(Rect area) => Rect.fromLTWH(
+    area.left * scale + origin.dx,
+    area.top * scale + origin.dy,
+    area.width * scale,
+    area.height * scale,
+  );
+
+  void _tiles(Canvas canvas, Size size, _Shape shape, Paint paint) {
+    final sheet = editor.art[shape.data['asset']]!;
+    final List rows = shape.data['rows'];
+    final corner = _view(shape.area).topLeft;
+    final w = sheet.width * scale, h = sheet.height * scale;
+    // Only what is in the view: a level can be thousands of tiles wide.
+    final top = math.max(0, (-corner.dy / h).floor());
+    final bottom = math.min(
+      rows.length,
+      ((size.height - corner.dy) / h).ceil(),
+    );
+    for (var y = top; y < bottom; y++) {
+      final List row = rows[y];
+      final left = math.max(0, (-corner.dx / w).floor());
+      final right = math.min(row.length, ((size.width - corner.dx) / w).ceil());
+      for (var x = left; x < right; x++) {
+        final int tile = row[x];
+        if (tile < 0 || tile >= sheet.count) continue;
+        canvas.drawImageRect(
+          sheet.image,
+          sheet.cell(tile),
+          Rect.fromLTWH(corner.dx + x * w, corner.dy + y * h, w, h),
+          paint,
+        );
+      }
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -273,56 +588,107 @@ class _Painter extends CustomPainter {
       ..drawRect(Offset.zero & size, Paint()..color = const Color(0xff0a0c10))
       ..drawRect(frame, Paint()..color = Colors.black);
     final line = Paint()..strokeWidth = 1;
-    if (grid > 0 && grid * scale >= 6) {
-      final step = grid * scale;
-      line.color = Colors.white.withValues(alpha: .07);
-      for (var x = origin.dx % step; x < size.width; x += step) {
+    // The brush needs the cells of its layer rather than the usual grid.
+    final wide = layer?.$2.width ?? grid, high = layer?.$2.height ?? grid;
+    if (wide > 0 && wide * scale >= 6 && high * scale >= 6) {
+      final from = origin + (layer?.$3 ?? Offset.zero) * scale;
+      line.color = Colors.white.withValues(alpha: layer == null ? .07 : .13);
+      for (
+        var x = from.dx % (wide * scale);
+        x < size.width;
+        x += wide * scale
+      ) {
         canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
       }
-      for (var y = origin.dy % step; y < size.height; y += step) {
+      for (
+        var y = from.dy % (high * scale);
+        y < size.height;
+        y += high * scale
+      ) {
         canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
       }
     }
     final by = Offset(moved.$1.toDouble(), moved.$2.toDouble());
     final paint = Paint()..filterQuality = FilterQuality.none;
-    Rect place(Json object, Rect area) {
-      final at = moving.contains(object['id']) ? area.shift(by) : area;
-      return Rect.fromLTWH(
-        at.left * scale + origin.dx,
-        at.top * scale + origin.dy,
-        at.width * scale,
-        at.height * scale,
-      );
-    }
+    Rect place(_Shape shape) =>
+        _view(moving.contains(shape.id) ? shape.area.shift(by) : shape.area);
+    final outline = Paint()..style = PaintingStyle.stroke;
 
-    for (final (object, area, image) in shapes) {
-      final shown = object['visible'] != false, at = place(object, area);
-      if (image != null) {
-        canvas.drawImageRect(
-          image,
-          Offset.zero & area.size,
-          at,
-          paint..color = Colors.black.withValues(alpha: shown ? 1 : .25),
-        );
-      } else {
-        line.color = Palette.dark.blue.withValues(alpha: shown ? .9 : .4);
-        canvas
-          ..drawLine(
-            at.topLeft.translate(-5, 0),
-            at.topLeft.translate(5, 0),
-            line,
-          )
-          ..drawLine(
-            at.topLeft.translate(0, -5),
-            at.topLeft.translate(0, 5),
-            line,
+    for (final shape in shapes) {
+      final shown = shape.object['visible'] != false, at = place(shape);
+      paint.color = Colors.black.withValues(alpha: shown ? 1 : .25);
+      switch (shape.kind) {
+        case 'tiles':
+          _tiles(
+            canvas,
+            size,
+            moving.contains(shape.id)
+                ? _Shape(
+                    shape.object,
+                    'tiles',
+                    shape.area.shift(by),
+                    shape.data,
+                  )
+                : shape,
+            paint,
           );
+        case 'sprite':
+          final sheet = editor.art[shape.data['asset']]!;
+          final int frame = shape.data['frame'];
+          canvas.drawImageRect(
+            sheet.image,
+            sheet.cell(frame < sheet.count ? frame : 0),
+            at,
+            paint,
+          );
+        case 'text':
+          final int index = shape.data['color'];
+          canvas
+            ..save()
+            ..translate(at.left, at.top)
+            ..scale(scale);
+          editor.letters!.paint(
+            canvas,
+            shape.data['words'],
+            Offset.zero,
+            (index < editor.palette.length
+                    ? shade(editor.palette[index])
+                    : Colors.white)
+                .withValues(alpha: shown ? 1 : .25),
+          );
+          canvas.restore();
+        case 'box':
+          final color = shape.data['solid'] == true
+              ? Palette.dark.rose
+              : (shape.object['marks'] as List).contains('Exit')
+              ? Palette.dark.mint
+              : Palette.dark.blue;
+          canvas.drawRect(
+            at,
+            outline
+              ..strokeWidth = 1
+              ..color = color.withValues(alpha: shown ? .55 : .2),
+          );
+        default:
+          line.color = Palette.dark.blue.withValues(alpha: shown ? .9 : .4);
+          canvas
+            ..drawLine(
+              at.topLeft.translate(-5, 0),
+              at.topLeft.translate(5, 0),
+              line,
+            )
+            ..drawLine(
+              at.topLeft.translate(0, -5),
+              at.topLeft.translate(0, 5),
+              line,
+            );
       }
     }
-    final border = Paint()
-      ..style = PaintingStyle.stroke
+    _brush(canvas, paint);
+    outline
+      ..strokeWidth = 1
       ..color = Palette.dark.muted;
-    canvas.drawRect(frame.inflate(.5), border);
+    canvas.drawRect(frame.inflate(.5), outline);
     final label = TextPainter(
       text: TextSpan(
         text: '${screen.width.toInt()} × ${screen.height.toInt()}',
@@ -332,18 +698,60 @@ class _Painter extends CustomPainter {
     )..layout();
     label.paint(canvas, frame.topLeft.translate(0, -label.height - 3));
     label.dispose();
-    border
+    outline
       ..color = Palette.dark.mint
-      ..strokeWidth = 2;
-    for (final (object, area, image) in shapes) {
-      if (object['id'] != selected) continue;
-      final at = place(object, area);
-      image == null
-          ? canvas.drawCircle(at.topLeft, 8, border)
-          : canvas.drawRect(at.inflate(1), border);
+      ..strokeWidth = layer == null ? 2 : 1;
+    for (final shape in shapes) {
+      if (shape.id != selected) continue;
+      final at = place(shape);
+      shape.kind == 'mark'
+          ? canvas.drawCircle(at.topLeft, 8, outline)
+          : canvas.drawRect(at.inflate(1), outline);
     }
     if (incoming) {
-      canvas.drawRect((Offset.zero & size).deflate(1), border);
+      canvas.drawRect((Offset.zero & size).deflate(1), outline);
+    }
+  }
+
+  /// The stroke so far, and the cell under the pointer.
+  void _brush(Canvas canvas, Paint paint) {
+    final (_, sheet, corner) = layer ?? (const <String, dynamic>{}, null, null);
+    if (sheet == null || corner == null) return;
+    Rect cell((int, int) at) => _view(
+      Rect.fromLTWH(
+        corner.dx + at.$1 * sheet.width,
+        corner.dy + at.$2 * sheet.height,
+        sheet.width.toDouble(),
+        sheet.height.toDouble(),
+      ),
+    );
+    void put((int, int) at, int tile, double alpha) {
+      if (tile < 0 || tile >= sheet.count) {
+        canvas.drawRect(
+          cell(at),
+          Paint()..color = Palette.dark.rose.withValues(alpha: .35),
+        );
+      } else {
+        canvas.drawImageRect(
+          sheet.image,
+          sheet.cell(tile),
+          cell(at),
+          paint..color = Colors.black.withValues(alpha: alpha),
+        );
+      }
+    }
+
+    for (final e in stroke.entries) {
+      put(e.key, e.value, 1);
+    }
+    if (hover case final at? when stroke.isEmpty) {
+      put(at, editor.brush == Brush.erase ? -1 : editor.tile, .6);
+      canvas.drawRect(
+        cell(at),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = Palette.dark.mint,
+      );
     }
   }
 

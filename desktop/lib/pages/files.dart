@@ -3,8 +3,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../code.dart';
+import '../canvas.dart';
 import '../core.dart';
-import '../scene.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -235,6 +236,8 @@ class _FilesPageState extends State<FilesPage> {
                   ),
                 ),
               ),
+              if (studio.drafts.containsKey(path))
+                Icon(Icons.circle, size: 8, color: c.mint),
               if (row['changed'] == true)
                 Tooltip(
                   message: context.t('originalChanged'),
@@ -256,12 +259,13 @@ class _FilesPageState extends State<FilesPage> {
       children: [
         Expanded(
           flex: 3,
-          child: SceneView(
-            scene: scene,
-            art: studio.art,
+          child: ScenePicture(
+            studio.editor,
+            scene,
             screen: studio.prefs.display == 'mono'
                 ? const Size(128, 64)
                 : const Size(160, 120),
+            language: studio.prefs.gameLanguage,
             selected: _object,
           ),
         ),
@@ -343,12 +347,11 @@ class _FilesPageState extends State<FilesPage> {
         ),
       );
     }
-    if (studio.source case final String text) {
-      return SingleChildScrollView(
-        child: SelectableText(
-          text,
-          style: context.mono.copyWith(color: context.c.text),
-        ),
+    if (studio.source != null && studio.selected == entry['path']) {
+      return CodeEditor(
+        studio,
+        entry['path'],
+        key: ValueKey('code ${entry['path']}'),
       );
     }
     return const SizedBox();
@@ -380,6 +383,20 @@ class _FilesPageState extends State<FilesPage> {
                   studio.editor.show(scene['id']);
                 },
                 child: Text(context.t('editScene')),
+              ),
+            if (studio.drafts.containsKey(path)) ...[
+              TextButton(
+                onPressed: () => studio.revert(path),
+                child: Text(context.t('revert')),
+              ),
+              FilledButton.tonal(
+                onPressed: studio.save,
+                child: Text(context.t('save')),
+              ),
+            ] else if (studio.outdated)
+              FilledButton.tonal(
+                onPressed: studio.restart,
+                child: Text(context.t('restart')),
               ),
             IconButton(
               tooltip: context.t('openOutside'),
@@ -415,7 +432,7 @@ class _FilesPageState extends State<FilesPage> {
         icon: Icon(Icons.refresh, size: 20, color: context.c.muted),
       ),
       PopupMenuButton<String>(
-        enabled: !studio.busy && studio.files != null,
+        enabled: studio.canAdd && studio.files != null,
         tooltip: '',
         onSelected: _add,
         itemBuilder: (_) => [
@@ -432,7 +449,7 @@ class _FilesPageState extends State<FilesPage> {
         ],
         child: IgnorePointer(
           child: FilledButton.icon(
-            onPressed: studio.busy || studio.files == null ? null : () {},
+            onPressed: !studio.canAdd || studio.files == null ? null : () {},
             icon: const Icon(Icons.add, size: 18),
             label: Text(context.t('add')),
           ),
@@ -486,7 +503,17 @@ class NewEntry extends StatefulWidget {
   final Studio studio;
   final String kind, folder;
   final String? source;
-  const NewEntry(this.studio, this.kind, this.folder, this.source, {super.key});
+
+  /// The object of the open scene that gets the new script.
+  final String? object;
+  const NewEntry(
+    this.studio,
+    this.kind,
+    this.folder,
+    this.source, {
+    super.key,
+    this.object,
+  });
   @override
   State<NewEntry> createState() => _NewEntryState();
 }
@@ -518,6 +545,7 @@ class _NewEntryState extends State<NewEntry> {
       widget.folder,
       _name.text,
       widget.source,
+      object: widget.object,
     );
     if (!mounted) return;
     if (done) {

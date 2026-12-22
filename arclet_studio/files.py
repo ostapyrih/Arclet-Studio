@@ -288,6 +288,12 @@ def layout(files, ident, root=None):
             into["texts"].append(dict(x=x, y=y, **words(c), color=c["color"], align=c["align"]))
         elif kind in ("Camera", "Exit", "Entry", "Button"):
             into["marks"].append(kind)
+    for into in placed.values():
+        for words_at in into["texts"]:
+            # Text of an object with a Box stands inside it.
+            around = next((b for b in into["boxes"] if (b["x"], b["y"]) == (words_at["x"], words_at["y"])), None)
+            if around:
+                words_at.update(width=around["width"], height=around["height"])
     for obj in doc["objects"]:
         depth, parent, visible = 0, obj.get("parent"), obj.get("visible", True)
         while parent:

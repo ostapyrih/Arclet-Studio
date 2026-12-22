@@ -324,9 +324,10 @@ class Plot extends CustomPainter {
 }
 
 class LogView extends StatelessWidget {
-  final List<String> lines;
+  final List<Line> lines;
   final VoidCallback clear;
-  const LogView(this.lines, this.clear, {super.key});
+  final void Function(String file, int row)? open;
+  const LogView(this.lines, this.clear, {super.key, this.open});
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -379,12 +380,31 @@ class LogView extends StatelessWidget {
               itemExtent: 21,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
               itemCount: lines.length,
-              itemBuilder: (_, i) => Text(
-                lines[lines.length - 1 - i].replaceAll('\n', ' '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.mono.copyWith(color: i == 0 ? c.mint : null),
-              ),
+              itemBuilder: (_, i) {
+                final line = lines[lines.length - 1 - i];
+                final text = Text(
+                  line.text.replaceAll('\n', ' '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mono.copyWith(
+                    color: line.file != null
+                        ? c.rose
+                        : i == 0
+                        ? c.mint
+                        : null,
+                    decoration: line.file == null
+                        ? null
+                        : TextDecoration.underline,
+                    decorationColor: c.rose,
+                  ),
+                );
+                return line.file == null || open == null
+                    ? text
+                    : InkWell(
+                        onTap: () => open!(line.file!, line.row),
+                        child: text,
+                      );
+              },
             ),
           ),
         ],

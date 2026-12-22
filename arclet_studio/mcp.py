@@ -444,7 +444,7 @@ def named(value):
 @tool("scene.components")
 def scene_components(s):
     """Every component type with its fields: kind, allowed values and the value of a new one ("new"; null means you choose). Also the fields of an animation clip and the types of script fields."""
-    return s.call("scene.components")
+    return {k: v for k, v in s.call("scene.components").items() if k != "font"}
 
 
 @tool("editor.open editor.recover editor.apply", ["changes"], changes=dict(type="array", minItems=1, items=CHANGE,
@@ -647,11 +647,12 @@ def asset_remove(s, name):
       scene=text("Start from this scene of the draft instead of the start scene"),
       players=dict(type="array", items=dict(type="integer"), minItems=2, maxItems=2,
                    description="Two test players side by side, for a game with matches"),
+      language=choice("The console's language, en by default", "en", "uk"),
       runtime=flag("Run the game's server code too"),
       wait_ms=number("How long to let it run before the picture, 700 by default", minimum=0, maximum=30000),
       target=choice("host: the simulator. usb: the connected console, the person confirms. qemu: the emulated console; "
                     "both run the package from build and give no picture", "host", "usb", "qemu"))
-def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host"):
+def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en"):
     """Save, compile and start the game, replacing one that runs, and show its screen. Compiler errors come back by file and line. The game keeps running in real time between calls."""
     stop(s)
     s.save()
@@ -665,9 +666,9 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
         s.running = s.operation("session.start", **params)
         return dict(running=True, target=target)
     if scene is not None:
-        s.running = s.operation("editor.run", scene=scene, display=display)
+        s.running = s.operation("editor.run", scene=scene, display=display, language=language)
     else:
-        params = dict(display=display)
+        params = dict(display=display, language=language)
         if runtime:
             params["service"] = "runtime"
         if players:

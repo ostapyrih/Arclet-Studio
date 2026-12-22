@@ -4,7 +4,6 @@ import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/pages/files.dart';
 import 'package:arclet_studio_ui/pages/projects.dart';
 import 'package:arclet_studio_ui/prefs.dart';
-import 'package:arclet_studio_ui/scene.dart';
 import 'package:arclet_studio_ui/sheet.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
@@ -22,7 +21,12 @@ void main() {
     Future<List<int>> pixels(Map<String, dynamic> variant, List? palette) =>
         tester
             .runAsync(() async {
-              final image = await decodeSprite(variant, palette);
+              final sheet = await Sheet.sprite(
+                {...variant, 'frames': 1},
+                palette,
+                false,
+              );
+              final image = sheet.image;
               final data = await image.toByteData(
                 format: ui.ImageByteFormat.rawRgba,
               );
@@ -83,6 +87,8 @@ void main() {
             'id': 'hero',
             'name': 'Hero',
             'depth': 0,
+            'x': 0,
+            'y': 0,
             'prefab': null,
             'scripts': ['scripts/hero.cpp'],
             'sprites': [],

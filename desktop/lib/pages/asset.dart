@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core.dart';
-import '../scene.dart';
 import '../sheet.dart';
 import '../strings.dart';
 import '../studio.dart';
