@@ -79,9 +79,10 @@ class Windows {
       try {
         final line = await _line(client);
         if (line == '$name show' || line == '$name ping') {
+          // First, because the other side leaves as soon as it has the answer.
+          if (line.endsWith('show')) show();
           client.writeln(name);
           await client.flush();
-          if (line.endsWith('show')) show();
         }
       } catch (_) {
         // Not one of our windows.
