@@ -476,7 +476,9 @@ def layout(files, ident, root=None):
     check(ident in docs, "scene", f"unknown scene {ident}")
     doc, rows = docs[ident], []
     objects = {o["id"]: o for o in doc["objects"]}
-    placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], marks=[], anchor=None) for o in doc["objects"]}
+    placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], shapes=[], marks=[], anchor=None, layer=None)
+              for o in doc["objects"]}
+    background = dict(color=0, mono=0)
     tables, entries = {}, {e.get("name"): e for e in files.get("assets.json", [])}
 
     def words(c):
@@ -493,16 +495,23 @@ def layout(files, ident, root=None):
         kind, into = c["type"], placed[owner]
         into["anchor"] = anchor
         if kind == "Sprite":
-            into["sprites"].append(dict(asset=c["asset"], x=x, y=y, frame=0))
+            into["sprites"].append(dict(asset=c["asset"], x=x, y=y, frame=c.get("frame", 0), flip=c.get("flip", False)))
         elif kind == "Animation":
-            into["sprites"].append(dict(asset=c["clips"][0]["asset"], x=x, y=y, frame=c["clips"][0]["frames"][0]))
+            into["sprites"].append(dict(asset=c["clips"][0]["asset"], x=x, y=y, frame=c["clips"][0]["frames"][0],
+                                        flip=c.get("flip", False)))
+        elif kind == "Shape":
+            into["shapes"].append({**{k: c[k] for k in ("form", "width", "height", "fill", "color", "mono")}, "x": x, "y": y})
+        elif kind == "Layer":
+            into["layer"] = {k: v for k, v in c.items() if k not in ("id", "type")}
+        elif kind == "Background":
+            background = dict(color=c["color"], mono=c["mono"])
         elif kind == "Tiles":
             into["tiles"].append(dict(asset=c["asset"], x=x, y=y, rows=components.cells(c["rows"]), solid=c["solid"]))
         elif kind == "Box":
             into["boxes"].append(dict(x=x, y=y, width=c["width"], height=c["height"], solid=c["solid"]))
         elif kind == "Text":
             into["texts"].append(dict(x=x, y=y, **words(c), color=c["color"], align=c["align"]))
-        elif kind in ("Camera", "Exit", "Entry", "Button"):
+        elif kind in ("Camera", "Exit", "Entry", "Button", "Particles", "Fade"):
             into["marks"].append(kind)
     for into in placed.values():
         for words_at in into["texts"]:
@@ -518,4 +527,4 @@ def layout(files, ident, root=None):
         x, y = place(doc["objects"], obj)
         rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, x=x, y=y, visible=visible, prefab=obj.get("prefab"),
                          scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"], **placed[obj["id"]]))
-    return dict(id=ident, name=doc["name"], objects=rows)
+    return dict(id=ident, name=doc["name"], background=background, objects=rows)

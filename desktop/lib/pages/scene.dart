@@ -131,6 +131,8 @@ class _ScenePageState extends State<ScenePage> {
     'newLayer': ['Tiles'],
     'newText': ['Text'],
     'newButton': ['Button', 'Text'],
+    'newShape': ['Shape'],
+    'newParticles': ['Particles'],
     'newArea': ['Box'],
     'newExit': ['Exit'],
     'newEntry': ['Entry'],

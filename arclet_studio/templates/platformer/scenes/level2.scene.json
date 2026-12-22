@@ -4,6 +4,56 @@
   "name": "Level 2",
   "objects": [
     {
+      "id": "l2_sky",
+      "name": "Sky",
+      "components": [
+        {
+          "id": "l2_sky_color",
+          "type": "Background",
+          "color": 0,
+          "mono": 0
+        },
+        {
+          "id": "l2_sky_fade",
+          "type": "Fade",
+          "style": "blinds",
+          "time": 300,
+          "color": 0
+        }
+      ]
+    },
+    {
+      "id": "l2_hills",
+      "name": "Hills",
+      "components": [
+        {
+          "id": "l2_hills_position2d",
+          "type": "Position2D",
+          "x": 0,
+          "y": 34
+        },
+        {
+          "id": "l2_hills_shape",
+          "type": "Shape",
+          "form": "circle",
+          "width": 57,
+          "height": 57,
+          "fill": true,
+          "color": 5,
+          "mono": 0
+        },
+        {
+          "id": "l2_hills_layer",
+          "type": "Layer",
+          "order": -10,
+          "move_x": 40,
+          "move_y": 100,
+          "repeat_x": true,
+          "repeat_y": false
+        }
+      ]
+    },
+    {
       "id": "l2_back",
       "name": "Back layer",
       "components": [

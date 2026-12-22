@@ -183,7 +183,7 @@ class Inspector extends StatelessWidget {
     final has = {for (final Json c in object['components']) c['type']};
     final Json known =
         editor.catalog['components'] ?? const <String, dynamic>{};
-    const looks = {'Sprite', 'Tiles', 'Animation'};
+    const looks = {'Sprite', 'Tiles', 'Animation', 'Shape'};
     final result = <String, List<Json>>{};
     for (final e in known.entries) {
       if (e.key == 'Script' ||
@@ -192,8 +192,8 @@ class Inspector extends StatelessWidget {
           looks.contains(e.key) && has.any(looks.contains)) {
         continue;
       }
-      if (e.key == 'Camera' &&
-          editor.objects.any((o) => editor.component(o, 'Camera') != null)) {
+      if (e.value['single'] == true &&
+          editor.objects.any((o) => editor.component(o, e.key) != null)) {
         continue;
       }
       if (made(editor, e.key, on: object) case final List<Json> parts) {
@@ -543,7 +543,11 @@ class ComponentFields extends StatelessWidget {
         ? {null: context.t('noParent')}
         : null;
     return switch (spec['kind']) {
-      'int' when key == 'color' => _Colour(editor, value as int, set),
+      'int' when key == 'color' || key == 'mono' => _Colour(
+        editor,
+        value as int,
+        set,
+      ),
       'int' => ValueField(
         value: '$value',
         number: true,

@@ -16,7 +16,18 @@
           "id": "screen_sound",
           "type": "Sound",
           "event": "start",
-          "asset": "tune"
+          "asset": "tune",
+          "action": "play",
+          "volume": 10,
+          "pan": 0,
+          "repeat": false
+        },
+        {
+          "id": "screen_fade",
+          "type": "Fade",
+          "style": "curtain",
+          "time": 300,
+          "color": 0
         }
       ]
     },

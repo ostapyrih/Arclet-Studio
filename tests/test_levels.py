@@ -66,6 +66,16 @@ class LevelTest(unittest.TestCase):
                          dict(action="play", volume=12, pan=0, repeat=False))
         self.do(dict(op="set", id="beep", field="pan", value=101), refused="-100 to 100")
 
+    def test_graphics(self):
+        self.do(dict(op="add", id="level1", value=dict(id="sun", components=[dict(type="Shape", form="circle"), dict(type="Layer"),
+                                                                             dict(type="Particles"), dict(type="Particles")])))
+        self.assertEqual((self.part("sun", "Shape")["fill"], self.part("sun", "Layer")["move_x"]), (True, 100))
+        for value, reason in ((dict(type="Sprite", asset="coin_art"), "only one of"), (dict(type="Background"), "only one Background"),
+                              (dict(type="Fade"), "only one Fade"), (dict(type="Layer"), "only one Layer"),
+                              (dict(type="Particles", count=65), "1 to 64")):
+            self.do(dict(op="add", id="sun", value=value), refused=reason)
+        self.do(dict(op="set", id=self.part("l1_door", "Sprite")["id"], field="frame", value=1), refused="1 frames")
+
     def test_checks(self):
         clips = self.part("l1_hero", "Animation")["clips"]
         self.do(dict(op="set", id="l1_hero_animation", field="clips", value=[dict(clips[0], frames=[99])]), refused="frames")

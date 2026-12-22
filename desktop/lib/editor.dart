@@ -58,6 +58,10 @@ class SceneEditor extends ChangeNotifier {
     };
   }
 
+  /// The colour of a shape or background on the display that is shown.
+  int tint(Json? of) =>
+      of?[studio.prefs.display == 'mono' ? 'mono' : 'color'] ?? 0;
+
   /// The type of the asset with this name.
   String? typeOf(String? name) => [
     for (final Json e in files['assets.json'] ?? const [])

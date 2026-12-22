@@ -39,9 +39,17 @@ def usual(spec):
 # "new" is the value of a component just added. None there means the author chooses first.
 COMPONENTS = {
     "Position2D": dict(x=integer(), y=integer()),
-    "Sprite": dict(asset=asset(*GRAPHIC)),
-    "Animation": dict(clips=dict(kind="clips", new=[])),
+    "Sprite": dict(asset=asset(*GRAPHIC), frame=usual(integer(0, 65535, 0)), flip=usual(flag())),
+    "Animation": dict(clips=dict(kind="clips", new=[]), flip=usual(flag())),
     "Tiles": dict(asset=asset("sprite"), rows=dict(kind="rows", new=["-1"]), solid=dict(kind="tiles", new=[])),
+    "Shape": dict(form=choice("rect", "circle", "line", "line-up"), width=integer(1, 4096, 16), height=integer(1, 4096, 16),
+                  fill=flag(True), color=integer(0, 254, 7), mono=integer(0, 254, 7)),
+    "Layer": dict(order=integer(-1000, 1000, 0), move_x=integer(0, 100, 100), move_y=integer(0, 100, 100),
+                  repeat_x=flag(), repeat_y=flag()),
+    "Particles": dict(event=choice("always", "start", "touch", "remove", "press", "script"), count=integer(1, 64, 12),
+                      life=integer(10, 10000, 500), speed=integer(0, 1000, 40), direction=integer(0, 359, 90),
+                      spread=integer(0, 360, 360), gravity=integer(-2000, 2000, 60), size=integer(1, 16, 1),
+                      color=integer(0, 254, 7)),
     "Box": dict(width=integer(1, new=8), height=integer(1, new=8), solid=flag()),
     "Script": dict(source=dict(kind="script", new=None)),
     "Sound": dict(event=choice("start", "touch", "remove", "press"), action=usual(choice("play", "stop")),
@@ -56,10 +64,14 @@ COMPONENTS = {
     "Text": dict(text=dict(kind="text", new="Text"), strings=asset("strings", optional=True),
                  color=integer(0, 254, 7), align=choice("left", "center", "right"), object=link("object", True)),
     "Button": dict(target=link("scene", True), first=flag()),
+    "Background": dict(color=integer(0, 254, 0), mono=integer(0, 254, 0)),
+    "Fade": dict(style=choice("curtain", "blinds"), time=integer(50, 5000, 300), color=integer(0, 254, 0)),
 }
-SCENE_ONLY = ("Transition", "Exit", "Camera")
-SEVERAL = ("Sound", "Transition")
-LOOKS = ("Sprite", "Tiles", "Animation")
+SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade")
+# One in a scene.
+SINGLE = ("Camera", "Background", "Fade")
+SEVERAL = ("Sound", "Transition", "Particles")
+LOOKS = ("Sprite", "Tiles", "Animation", "Shape")
 CLIP = dict(name=dict(kind="name"), asset=asset(*GRAPHIC), frames=dict(kind="frames", new=[0]), ms=integer(1, 60000, 100),
             loop=flag(True), when=choice("still", "moving", "rising", "falling", optional=True),
             next=dict(kind="clip", optional=True, new=None), sound=asset("sample", optional=True))
@@ -80,7 +92,7 @@ def font():
 
 def catalog():
     """For clients: every component with its fields, the types of script fields and the font of texts."""
-    return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, several=n in SEVERAL) for n, f in COMPONENTS.items()},
+    return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, single=n in SINGLE, several=n in SEVERAL) for n, f in COMPONENTS.items()},
                 clip=CLIP, script=FIELDS)
 
 

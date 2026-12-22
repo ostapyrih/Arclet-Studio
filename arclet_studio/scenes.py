@@ -239,14 +239,15 @@ class Index:
                 self.component(component, f"{at}/components/{j}", doc, kind)
             self.together(obj["components"], at + "/components")
         if kind == "scene":
-            cameras = sum(c["type"] == "Camera" for o in data["objects"] for c in o["components"])
-            check(cameras <= 1, path, "only one Camera per scene")
+            for single in components.SINGLE:
+                check(sum(c["type"] == single for o in data["objects"] for c in o["components"]) <= 1, path,
+                      f"only one {single} per scene")
 
     def together(self, found, at):
         types = [c["type"] for c in found]
         for name in set(types).difference(components.SEVERAL):
             check(types.count(name) == 1, at, f"only one {name} per object")
-        check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles and Animation per object")
+        check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles, Animation and Shape per object")
         check("Exit" not in types or "Box" in types, at, "Exit needs a Box: the area where it works")
 
     def component(self, c, at, doc, kind):
@@ -288,6 +289,9 @@ class Index:
         elif c["type"] == "Tiles":
             count = self.frames(c["asset"], at + "/asset")
             check(max(map(max, components.cells(c["rows"]))) < count, at + "/rows", f"the sprite has {count} tiles")
+        elif c["type"] == "Sprite":
+            count = self.frames(c["asset"], at + "/asset")
+            check(c.get("frame", 0) < count, at + "/frame", f"the picture has {count} frames, from 0")
         elif c["type"] == "Animation":
             for i, clip in enumerate(c["clips"]):
                 count = self.frames(clip["asset"], f"{at}/clips/{i}/asset")

@@ -325,7 +325,8 @@ def change(files, op, root=None):
         elif action == "set":
             key = op["field"]
             check(key not in ("id", "type", "schema", "objects", "components")
-                  and (key in item or key in ("prefab", "parent", "visible")), ident, "invalid field")
+                  and (key in item or key in ("prefab", "parent", "visible")
+                       or key in components.COMPONENTS.get(item.get("type"), ())), ident, "invalid field")
             if key in ("prefab", "parent") and op["value"] is None:
                 item.pop(key, None)
             else:

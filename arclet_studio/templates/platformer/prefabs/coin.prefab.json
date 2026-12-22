@@ -48,6 +48,19 @@
           "type": "Sound",
           "event": "remove",
           "asset": "coin_ring"
+        },
+        {
+          "id": "coin_body_sparks",
+          "type": "Particles",
+          "event": "remove",
+          "count": 10,
+          "life": 500,
+          "speed": 70,
+          "direction": 90,
+          "spread": 200,
+          "gravity": 160,
+          "size": 1,
+          "color": 10
         }
       ]
     }

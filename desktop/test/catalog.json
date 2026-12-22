@@ -16,6 +16,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Sprite": {
@@ -28,9 +29,22 @@
      ],
      "optional": false,
      "new": null
+    },
+    "frame": {
+     "kind": "int",
+     "min": 0,
+     "max": 65535,
+     "new": 0,
+     "usual": 0
+    },
+    "flip": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Animation": {
@@ -38,9 +52,15 @@
     "clips": {
      "kind": "clips",
      "new": []
+    },
+    "flip": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Tiles": {
@@ -65,7 +85,155 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
+  },
+  "Shape": {
+   "fields": {
+    "form": {
+     "kind": "choice",
+     "values": [
+      "rect",
+      "circle",
+      "line",
+      "line-up"
+     ],
+     "optional": false,
+     "new": "rect"
+    },
+    "width": {
+     "kind": "int",
+     "min": 1,
+     "max": 4096,
+     "new": 16
+    },
+    "height": {
+     "kind": "int",
+     "min": 1,
+     "max": 4096,
+     "new": 16
+    },
+    "fill": {
+     "kind": "bool",
+     "new": true
+    },
+    "color": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 7
+    },
+    "mono": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 7
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Layer": {
+   "fields": {
+    "order": {
+     "kind": "int",
+     "min": -1000,
+     "max": 1000,
+     "new": 0
+    },
+    "move_x": {
+     "kind": "int",
+     "min": 0,
+     "max": 100,
+     "new": 100
+    },
+    "move_y": {
+     "kind": "int",
+     "min": 0,
+     "max": 100,
+     "new": 100
+    },
+    "repeat_x": {
+     "kind": "bool",
+     "new": false
+    },
+    "repeat_y": {
+     "kind": "bool",
+     "new": false
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Particles": {
+   "fields": {
+    "event": {
+     "kind": "choice",
+     "values": [
+      "always",
+      "start",
+      "touch",
+      "remove",
+      "press",
+      "script"
+     ],
+     "optional": false,
+     "new": "always"
+    },
+    "count": {
+     "kind": "int",
+     "min": 1,
+     "max": 64,
+     "new": 12
+    },
+    "life": {
+     "kind": "int",
+     "min": 10,
+     "max": 10000,
+     "new": 500
+    },
+    "speed": {
+     "kind": "int",
+     "min": 0,
+     "max": 1000,
+     "new": 40
+    },
+    "direction": {
+     "kind": "int",
+     "min": 0,
+     "max": 359,
+     "new": 90
+    },
+    "spread": {
+     "kind": "int",
+     "min": 0,
+     "max": 360,
+     "new": 360
+    },
+    "gravity": {
+     "kind": "int",
+     "min": -2000,
+     "max": 2000,
+     "new": 60
+    },
+    "size": {
+     "kind": "int",
+     "min": 1,
+     "max": 16,
+     "new": 1
+    },
+    "color": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 7
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": true
   },
   "Box": {
    "fields": {
@@ -87,6 +255,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Script": {
@@ -97,6 +266,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Sound": {
@@ -152,6 +322,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": true
   },
   "Camera": {
@@ -163,6 +334,7 @@
     }
    },
    "scene": true,
+   "single": true,
    "several": false
   },
   "Exit": {
@@ -197,6 +369,7 @@
     }
    },
    "scene": true,
+   "single": false,
    "several": false
   },
   "Entry": {
@@ -208,6 +381,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Transition": {
@@ -232,6 +406,7 @@
     }
    },
    "scene": true,
+   "single": false,
    "several": true
   },
   "Screen": {
@@ -254,6 +429,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Text": {
@@ -293,6 +469,7 @@
     }
    },
    "scene": false,
+   "single": false,
    "several": false
   },
   "Button": {
@@ -308,6 +485,54 @@
     }
    },
    "scene": false,
+   "single": false,
+   "several": false
+  },
+  "Background": {
+   "fields": {
+    "color": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 0
+    },
+    "mono": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 0
+    }
+   },
+   "scene": true,
+   "single": true,
+   "several": false
+  },
+  "Fade": {
+   "fields": {
+    "style": {
+     "kind": "choice",
+     "values": [
+      "curtain",
+      "blinds"
+     ],
+     "optional": false,
+     "new": "curtain"
+    },
+    "time": {
+     "kind": "int",
+     "min": 50,
+     "max": 5000,
+     "new": 300
+    },
+    "color": {
+     "kind": "int",
+     "min": 0,
+     "max": 254,
+     "new": 0
+    }
+   },
+   "scene": true,
+   "single": true,
    "several": false
   }
  },

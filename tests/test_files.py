@@ -124,10 +124,12 @@ class FilesTest(unittest.TestCase):
     def test_layout(self):
         self.make("platformer")
         rows = {o["id"]: o for o in self.rpc["scene.layout"]("level1")["objects"]}
-        self.assertEqual(rows["l1_coin1"]["sprites"], [dict(asset="coin_art", x=64, y=30, frame=0)])
+        self.assertEqual(rows["l1_coin1"]["sprites"], [dict(asset="coin_art", x=64, y=30, frame=0, flip=False)])
         self.assertEqual((rows["l1_hero"]["scripts"], rows["l1_coin1"]["prefab"]),
                          (["scripts/player.cpp"], "coin"))
         self.assertTrue(rows["l1_ground"]["tiles"][0]["solid"])
+        self.assertEqual((rows["l1_hills"]["layer"]["order"], rows["l1_hills"]["shapes"][0]["form"]), (-10, "circle"))
+        self.assertEqual(rows["l1_sky"]["marks"], ["Fade"])
         self.assertEqual(rows["l1_counter"]["texts"][0]["uk"], "МОНЕТИ {}")
         self.assertEqual((rows["l1_door"]["marks"], rows["l1_counter"]["anchor"]), (["Exit"], "top-left"))
         with self.assertRaises(ValueError):

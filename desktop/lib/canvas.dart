@@ -18,11 +18,12 @@ class Carried {
 /// One drawn or pickable part of an object, in game pixels.
 class _Shape {
   final Json object;
-  final String kind; // sprite, tiles, text, box, mark
+  final String kind; // sprite, tiles, shape, text, box, mark
   final Rect area;
   final Json data;
   const _Shape(this.object, this.kind, this.area, [this.data = const {}]);
   String get id => object['id'];
+  int get order => object['layer']?['order'] ?? 0;
 }
 
 const _anchors = [
@@ -68,6 +69,16 @@ List<_Shape> _shapesOf(
             grid.length * sheet.height,
           ),
           tiles,
+        ),
+      );
+    }
+    for (final shape in part('shapes')) {
+      rows.add(
+        _Shape(
+          object,
+          'shape',
+          area(shape, by, shape['width'], shape['height']),
+          shape,
         ),
       );
     }
@@ -119,7 +130,11 @@ List<_Shape> _shapesOf(
       rows.add(_Shape(object, 'mark', area(object, by, 0, 0)));
     }
   }
-  return rows;
+  // As the console draws: by order, and as in the list within one order.
+  final orders = {for (final row in rows) row.order}.toList()..sort();
+  return [
+    for (final order in orders) ...rows.where((row) => row.order == order),
+  ];
 }
 
 /// A scene of the Files page: all of it, as the console would draw it.
@@ -159,6 +174,7 @@ class ScenePicture extends StatelessWidget {
             painter: _Painter(
               shapes,
               editor,
+              editor.tint(layout['background']),
               screen,
               scale,
               box.biggest.center(const Offset(0, 8)) - world.center * scale,
@@ -494,6 +510,7 @@ class SceneCanvasState extends State<SceneCanvas> {
                 painter: _Painter(
                   _shapes(),
                   editor,
+                  editor.tint(editor.layout?['background']),
                   widget.screen,
                   scale,
                   _origin,
@@ -518,6 +535,7 @@ class SceneCanvasState extends State<SceneCanvas> {
 class _Painter extends CustomPainter {
   final List<_Shape> shapes;
   final SceneEditor editor;
+  final int background;
   final Size screen;
   final double scale;
   final Offset origin;
@@ -532,6 +550,7 @@ class _Painter extends CustomPainter {
   const _Painter(
     this.shapes,
     this.editor,
+    this.background,
     this.screen,
     this.scale,
     this.origin,
@@ -552,10 +571,76 @@ class _Painter extends CustomPainter {
     area.height * scale,
   );
 
-  void _tiles(Canvas canvas, Size size, _Shape shape, Paint paint) {
+  Color _colour(int index) => index < editor.palette.length
+      ? shade(editor.palette[index])
+      : index == 0
+      ? Colors.black
+      : Colors.white;
+
+  /// Where a part shows: once, or side by side over what the scene shows.
+  List<Rect> _copies(_Shape shape, Rect at, Size size) {
+    final Json layer = shape.object['layer'] ?? const <String, dynamic>{};
+    if (at.isEmpty) return [at];
+    List<double> steps(bool repeat, double from, double length, double end) => [
+      if (repeat)
+        for (var p = from % length - length; p < end; p += length) p
+      else
+        from,
+    ];
+    final rows = steps(
+      layer['repeat_y'] == true,
+      at.top,
+      at.height,
+      size.height,
+    );
+    final columns = steps(
+      layer['repeat_x'] == true,
+      at.left,
+      at.width,
+      size.width,
+    );
+    // Zoomed far out, a small picture would be drawn thousands of times.
+    if (rows.length * columns.length > 4000) return [at];
+    return [
+      for (final y in rows)
+        for (final x in columns) Offset(x, y) & at.size,
+    ];
+  }
+
+  void _figure(Canvas canvas, Json shape, Rect at, bool shown) {
+    final fill = shape['fill'] == true, form = shape['form'];
+    final paint = Paint()
+      ..isAntiAlias = false
+      ..color = _colour(editor.tint(shape)).withValues(alpha: shown ? 1 : .25)
+      ..strokeWidth = scale
+      ..style = fill ? PaintingStyle.fill : PaintingStyle.stroke;
+    // The border of the console is inside the figure.
+    final inner = at.deflate(math.min(scale, at.shortestSide) / 2);
+    switch (form) {
+      case 'rect':
+        canvas.drawRect(fill ? at : inner, paint);
+      case 'circle':
+        final round = inner.topLeft & Size.square(inner.width);
+        canvas.drawOval(
+          fill ? at.topLeft & Size.square(at.width) : round,
+          paint,
+        );
+      case 'line':
+        canvas.drawLine(inner.topLeft, inner.bottomRight, paint);
+      default:
+        canvas.drawLine(inner.bottomLeft, inner.topRight, paint);
+    }
+  }
+
+  void _tiles(
+    Canvas canvas,
+    Size size,
+    _Shape shape,
+    Offset corner,
+    Paint paint,
+  ) {
     final sheet = editor.art[shape.data['asset']]!;
     final List rows = shape.data['rows'];
-    final corner = _view(shape.area).topLeft;
     final w = sheet.width * scale, h = sheet.height * scale;
     // Only what is in the view: a level can be thousands of tiles wide.
     final top = math.max(0, (-corner.dy / h).floor());
@@ -586,7 +671,7 @@ class _Painter extends CustomPainter {
     // The console draws on black in either theme.
     canvas
       ..drawRect(Offset.zero & size, Paint()..color = const Color(0xff0a0c10))
-      ..drawRect(frame, Paint()..color = Colors.black);
+      ..drawRect(frame, Paint()..color = _colour(background));
     final line = Paint()..strokeWidth = 1;
     // The brush needs the cells of its layer rather than the usual grid.
     final wide = layer?.$2.width ?? grid, high = layer?.$2.height ?? grid;
@@ -619,28 +704,32 @@ class _Painter extends CustomPainter {
       paint.color = Colors.black.withValues(alpha: shown ? 1 : .25);
       switch (shape.kind) {
         case 'tiles':
-          _tiles(
-            canvas,
-            size,
-            moving.contains(shape.id)
-                ? _Shape(
-                    shape.object,
-                    'tiles',
-                    shape.area.shift(by),
-                    shape.data,
-                  )
-                : shape,
-            paint,
-          );
+          for (final copy in _copies(shape, at, size)) {
+            _tiles(canvas, size, shape, copy.topLeft, paint);
+          }
+        case 'shape':
+          for (final copy in _copies(shape, at, size)) {
+            _figure(canvas, shape.data, copy, shown);
+          }
         case 'sprite':
           final sheet = editor.art[shape.data['asset']]!;
           final int frame = shape.data['frame'];
-          canvas.drawImageRect(
-            sheet.image,
-            sheet.cell(frame < sheet.count ? frame : 0),
-            at,
-            paint,
-          );
+          for (final copy in _copies(shape, at, size)) {
+            canvas.save();
+            if (shape.data['flip'] == true) {
+              canvas
+                ..translate(copy.left + copy.right, 0)
+                ..scale(-1, 1);
+            }
+            canvas
+              ..drawImageRect(
+                sheet.image,
+                sheet.cell(frame < sheet.count ? frame : 0),
+                copy,
+                paint,
+              )
+              ..restore();
+          }
         case 'text':
           final int index = shape.data['color'];
           canvas
@@ -651,10 +740,7 @@ class _Painter extends CustomPainter {
             canvas,
             shape.data['words'],
             Offset.zero,
-            (index < editor.palette.length
-                    ? shade(editor.palette[index])
-                    : Colors.white)
-                .withValues(alpha: shown ? 1 : .25),
+            _colour(index).withValues(alpha: shown ? 1 : .25),
           );
           canvas.restore();
         case 'box':
