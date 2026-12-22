@@ -1,47 +1,41 @@
-Repeated runs start faster, and Studio works with git. Core 0.2.12 is inside.
+Two virtual consoles play together. Core 0.2.13 is inside.
 
 **Update in the program:** the manager's Settings → Update both. From 0.1.6 or older, install this version once with the installer.
 
-**Git**
-- A new **Git** page: changes by lines of code and by objects and fields of a scene, commits, history of the game or one file, branches, Pull and Push.
-- **From git** in the manager clones a game. A new game can start with its history.
-- Scenes changed by two people are joined by objects. You choose only where both changed the same field.
-- Studio uses the `git` program of your computer, which signs in itself. Studio does not see your password.
-- Agents can look at changes and history through MCP. A commit, a push or discarding changes waits for your answer.
+**Reset your virtual consoles once:** the Devices page → Reset. They keep their old system until then, and what is new below needs Arclet OS 0.2.24. A reset erases the games and saves on that virtual console.
 
-**Faster runs in the simulator**
-- Studio compiles again only what changed. On our Linux machine a repeated run builds in 0.3 s instead of 4 to 5 s.
-- The manager's SDK page shows the size of the build cache and clears it.
+**Virtual consoles**
+- **Two side by side:** choose a second console next to the first and press Run. The game starts on both; click a screen to send it the buttons.
+- **ESP-NOW:** virtual consoles running on this computer hear each other, as if in one room.
+- **Online:** games with matches, Cloud Database, Files and server code are no longer refused. A match needs two different Arclet ID accounts, one on each console. We have not played a match through Arclet Network this way yet.
+- **Development:** the server's build of your version runs on a virtual console too, not only on a Breadboard Mono over USB. Not tried with a real account yet.
+- **Memory:** the virtual Mono gives a game about as much memory as a real one. Kodeck and H1 have no such limit yet, and the speed of a virtual console is not that of a real one.
+- A short press no longer counts twice when the computer is busy.
 
-**Changed**
-- The manager closes once a project is open. The editor's **Manager** button opens it again.
-- The **Scene** page is always there. In a game drawn by its own code it says why there are no scenes.
+Agents can start two consoles through MCP as well.
 
-New installation: `ArcletStudio-Setup-0.1.9.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.9_amd64.deb` for Ubuntu 22.04+ and Debian 12+. Your projects, settings and virtual consoles stay.
+New installation: `ArcletStudio-Setup-0.1.10.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.10_amd64.deb` for Ubuntu 22.04+ and Debian 12+. Your projects, settings and virtual consoles stay.
 
 The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The `desktop-*` archives are for the updater, you do not need them.
 
 ## Українською
 
-Повторний запуск став швидшим, а Studio працює з git. Усередині Core 0.2.12.
+Дві віртуальні консолі грають разом. Усередині Core 0.2.13.
 
 **Оновлення в програмі:** «Налаштування» менеджера → «Оновити обидва». З 0.1.6 і старіших один раз постав цю версію інсталятором.
 
-**Git**
-- Нова сторінка **Git**: зміни по рядках коду та по обʼєктах і полях сцени, коміти, історія гри чи одного файлу, гілки, «Отримати» й «Надіслати».
-- **З git** у менеджері клонує гру. Нова гра може одразу мати історію.
-- Сцени, які змінили двоє, зливаються по обʼєктах. Вибирати треба лише там, де обидва змінили те саме поле.
-- Studio працює з програмою `git` на твоєму компʼютері, і входить вона сама. Твого пароля Studio не бачить.
-- Агенти через MCP бачать зміни та історію. Коміт, Push і скасування змін чекають на твою відповідь.
+**Один раз скинь свої віртуальні консолі:** сторінка «Пристрої» → «Скинути». До того на них лишається стара система, а новому нижче потрібна Arclet OS 0.2.24. Скидання стирає ігри та збереження на цій віртуальній консолі.
 
-**Швидший запуск у симуляторі**
-- Studio перезбирає лише те, що змінилось. На нашій машині з Linux повторна збірка триває 0,3 с замість 4–5 с.
-- Сторінка «SDK» у менеджері показує розмір кеша збірки й очищає його.
+**Віртуальні консолі**
+- **Дві поруч:** вибери другу консоль біля першої й натисни «Запустити». Гра стартує на обох; кнопки йдуть тій, на екран якої ти клацнув.
+- **ESP-NOW:** віртуальні консолі, запущені на цьому компʼютері, чують одна одну, ніби в одній кімнаті.
+- **Онлайн:** ігри з матчами, Cloud Database, Files і серверним кодом більше не відхиляються. Для матчу потрібні два різні акаунти Arclet ID, по одному на консоль. Матч через Arclet Network ми так ще не грали.
+- **Development:** збірка твоєї версії із сервера запускається й на віртуальній консолі, а не лише на Breadboard Mono через USB. Зі справжнім акаунтом ще не перевірено.
+- **Памʼять:** віртуальна Mono дає грі приблизно стільки памʼяті, скільки справжня. Для Kodeck і H1 такого обмеження ще немає, а швидкість віртуальної консолі не така, як у справжньої.
+- Коротке натискання більше не рахується двічі, коли компʼютер зайнятий.
 
-**Змінено**
-- Менеджер закривається, коли проєкт відкрився. Його повертає кнопка **Менеджер** у редакторі.
-- Сторінка **Сцена** є завжди. У грі, яку малює власний код, вона пояснює, чому сцен немає.
+Агенти теж можуть запускати дві консолі через MCP.
 
-Нове встановлення: `ArcletStudio-Setup-0.1.9.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.9_amd64.deb` для Ubuntu 22.04+ і Debian 12+. Проєкти, налаштування й віртуальні консолі лишаються.
+Нове встановлення: `ArcletStudio-Setup-0.1.10.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.10_amd64.deb` для Ubuntu 22.04+ і Debian 12+. Проєкти, налаштування й віртуальні консолі лишаються.
 
 Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
