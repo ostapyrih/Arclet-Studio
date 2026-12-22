@@ -55,8 +55,8 @@ POLICY = {
     "profile.start": READ, "profile.list": READ, "profile.read": READ, "profile.pause": READ, "profile.resume": READ,
     "profile.stop": READ, "profile.compare": READ,
     "sdk.catalog": READ, "sdk.install": WRITE, "sdk.select": WRITE, "sdk.remove": ALWAYS, "sdk.docs": READ,
-    "account.state": READ, "release.status": READ, "release.fetch": READ,
-    "release.create": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
+    "account.state": READ, "release.status": READ, "release.fetch": READ, "release.compare": READ,
+    "release.create": ALWAYS, "release.link": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
     "release.rebuild": ALWAYS, "release.submit": ALWAYS,
     "listing.read": READ, "listing.write": WRITE, "listing.image": outside, "listing.capture": WRITE,
 }

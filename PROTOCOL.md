@@ -58,7 +58,8 @@ interleave with replies. Correlate by operation number, independent of request I
 | `account.login`, `account.cancel`, `account.logout` | Return at once and report with `account` events: first `url` and `code` to show, then `signedIn` with the `account` nick, or `reason`. The credential is the one of `arclet login`. It stays in the system's store and is never sent over the protocol. |
 | `account.projects` | Return at once, then report with one `projects` event: the `nick` and the `projects` of the account with `game`, `title`, `owned` and `review_status`, or `reason`. |
 | `release.status` | Return at once, then report with one `release` event: `game`, `version`, `page`, `nick`, `project` and `targets`. `project` is null when the account has none for this game, otherwise `title`, `owned`, `published` and the last `reviews` with `kind` (`build`, `listing`), `status` (`review`, `changes`, `approved`, `published`), `version` and `comment`. Each target has `target`, `status` (`queued`, `building`, `built`, `failed`), `bytes`, `sha512` and `error`; none means this version was not uploaded. `changed` is true when the project's sources differ from the uploaded ones. |
-| `release.create`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, send the Store page (`prefer` of `local` or `remote` resolves a conflict), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
+| `release.create`, `release.link`, `release.compare`, `release.sync`, `release.upload`, `release.rebuild`, `release.submit` | One step on the server for the open game: create its project, tie it to the existing project `game` by taking its Game ID, compare game.json with the server, send the Store page (`prefer` is `local` or `remote` for every conflict, or an object with a side for each `field`), upload the sources of this version, build its failed targets again, send it to review. Return at once, then report with a `release` event that also has the `action` and either `done` or `reason`. One request runs at a time. A reviewer approves and publishes on the website. |
+| | `release.compare` changes nothing. Its event has `differences`: `field`, `local`, `remote` and `change` of `send`, `take` or `conflict`. |
 | `release.fetch` | Download the server's `esp32` build of this version, check its size and SHA-512 and keep it as `build/<id>.development.arc` for a Development session. Reports like the steps above; `changed` tells that the sources differ from the uploaded ones. |
 | `services.read` | Without parameters: the `environment` and every service with `declared` and the `environments` a run can use it in. With `service`, Local only, what it holds: `collections` with rules and up to 200 `items` each (documents for `database`, sizes for `storage`), `achievements` of the selected player, `sessions` and the records `stored` by server code. Leaves no trace in the inspector. |
 | `listing.read`, `listing.write` | The Store page in game.json: `name`, `description`, `genre`, `author`, `version`, `icon`, `cover`, `screenshots`, the known `genres` and what is `missing` for a review. Writing takes `values` with only the fields to change; an empty one removes the field. Pictures are paths in the project. |
@@ -183,8 +184,8 @@ collections, access expressions and `validate.file.maxBytes`. MIME restrictions
 and file seeds are rejected. Only Network performs content inspection.
 The streaming SDK accepts 1 byte to 8 MiB per file. Set a smaller
 `validate.file.maxBytes` in the collection policy when needed. Local enforces
-the Network quotas of 8 personal files per player, 64 items and 64 MiB per
-collection. Cloud Database keeps its separate 4096-byte document limit.
+the Network volume: 2 GiB per game and 128 MiB of private files per player, 256
+bytes added for each file. Database has 2 GiB and 64 MiB. Cloud Database keeps its separate 4096-byte document limit.
 
 Use `arc::Files::beginPut` with the total length, then `write` with reusable
 buffers until all bytes have been supplied. Poll for completion. On download
@@ -289,8 +290,8 @@ the JSON output of `arclet rules export` under the same studio directory.
 ```
 
 Private rows are partitioned by player. Shared seeds omit `player`.
-Local players have `signedIn`, never `isServer`, and have `isOwner` only for
-private rows. Omitted actions deny access. Rules support `and`, `or`, `not`
+Local players have `signedIn` and have `isOwner` only for private rows. Rules
+guard players only; the game's own server code on Arclet Network bypasses them. Omitted actions deny access. Rules support `and`, `or`, `not`
 and field constraints. Seeds are trusted initial data, validated against
 the collection fields. Changing seeds takes effect on `data.reset`, which
 also clears this project's temporary saves and inspector history. Reset

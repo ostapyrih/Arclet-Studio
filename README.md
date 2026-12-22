@@ -138,6 +138,8 @@ SD, audio and battery options; see `arclet-studio run --help`.
 Install `python -m pip install './Arclet-Studio[usb]'` for serial support.
 `arclet-studio run --devices` lists ports. For a developer board, use
 `arclet-studio run jumper --port PORT` or `arclet-studio usb --help` for profiling.
+`arclet-studio run GAME --port PORT --development` runs the server's build of this
+version in Development on Breadboard Mono, the same as the switch in Studio.
 No flashing is performed by Studio. Network multiplayer is an explicit
 `arclet-studio online` action, not an implicit build step. Use
 `--cloud` to sync OS Save Backups before and after the game;

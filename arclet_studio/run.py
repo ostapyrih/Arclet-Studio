@@ -5,6 +5,7 @@ from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 from . import platform_io
 import os
+import queue
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -514,11 +515,45 @@ def terminal_log(line):
     print(line, flush=True)
 
 
+def development(root, port, service=None):
+    """The Development run of Studio from a terminal: the same Core, build and checks."""
+    from .core import Core
+    events = queue.Queue()
+    core = Core(events.put)
+    try:
+        core.open(root)
+        core.environment_set("Development")
+        methods = core.methods()
+        methods["release.fetch"]()
+        while (event := events.get())["event"] != "release":
+            pass
+        if event.get("reason"):
+            raise ValueError(event["reason"])
+        if event.get("changed"):
+            print("The sources here differ from the uploaded ones; running the server's build", file=sys.stderr)
+        methods["session.start"](target="usb", port=port, service=service)
+        while True:
+            event = events.get()
+            if event["event"] == "failed":
+                raise ValueError(event.get("reason") or "The run failed")
+            if event["event"] in ("finished", "cancelled"):
+                return event.get("exitCode") or 0
+            if event["event"] == "running":
+                print(f"Development on {port}; Ctrl+C to stop", flush=True)
+            elif event["event"] == "log":
+                print(event["text"], flush=True)
+    finally:
+        core.close()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", nargs="?", type=Path, help="Game source directory or built .arc")
     parser.add_argument("--installed", metavar="ID", help="Launch an existing library ID, including an installed MIDlet")
     parser.add_argument("--port", help="Run on this USB serial device instead of QEMU")
+    parser.add_argument("--development", action="store_true",
+                        help="With --port: run the server's build of this version in Development, as Studio does")
+    parser.add_argument("--service", choices=("database", "storage"), help="Development service, when the game declares both")
     parser.add_argument("--devices", action="store_true", help="List serial devices and exit")
     parser.add_argument("--profiles", action="store_true", help="List emulator boards and exit")
     parser.add_argument("--profile", choices=PROFILES, help=f"Emulator board (default: {DEFAULT_PROFILE})")
@@ -557,6 +592,12 @@ def main(argv=None):
     if args.installed and any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in args.installed):
         parser.error("Invalid library ID.")
     path = args.game
+    if args.development:
+        if not path or not path.is_dir() or not args.port:
+            parser.error("--development needs a game project and --port.")
+        return development(path, args.port, args.service)
+    if args.service:
+        parser.error("--service requires --development.")
     if path and not path.is_dir() and not (path.is_file() and path.suffix == ".arc"):
         parser.error("Expected a game project directory or an .arc package.")
     if args.test_build and (not path or args.port):

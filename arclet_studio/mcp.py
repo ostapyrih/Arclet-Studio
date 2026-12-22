@@ -894,27 +894,35 @@ def store_page(s, values=None, slot=None, source=None, capture=False):
     return s.call("listing.read")
 
 
-@tool("account.state release.status release.create release.sync release.upload release.rebuild release.submit "
+@tool("account.state release.status release.create release.link release.compare release.sync release.upload release.rebuild release.submit "
       "editor.open editor.recover editor.save", action=choice(
-      "Without it, only the state. create: a project for this game on the server. sync: send the Store page. upload: send the "
+      "Without it, only the state. create: a project for this game on the server. link: tie it to the existing project `game`. compare: what a sync would send, take or has in conflict. sync: send the Store page. upload: send the "
       "sources of this version and build them for every console. rebuild: failed targets again. submit: send the built version "
-      "to review. The person confirms each of these", "create", "sync", "upload", "rebuild", "submit"))
-def server_release(s, action=None):
+      "to review. The person confirms each except compare", "create", "link", "compare", "sync", "upload", "rebuild", "submit"),
+      game=text("link: the Game ID of a project on the server"),
+      prefer=dict(type="object", description="sync: which side stays for each field compare shows in conflict",
+                  additionalProperties=choice("", "local", "remote")))
+def server_release(s, action=None, game=None, prefer=None):
     """The game on Arclet Network: its project, builds of this version for each console and reviews, when the person is signed in."""
     state = s.call("account.state")
     if not state["signedIn"]:
         raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in on the Store page of Arclet Studio")
-    if action in ("upload", "sync"):
+    if action in ("upload", "sync", "compare", "link"):
         s.save()
-    return ask_server(s, action)
+    options = {}
+    if action == "link":
+        options = dict(game=game)
+    elif action == "sync" and prefer:
+        options = dict(prefer=prefer)
+    return ask_server(s, action, **options)
 
 
-def ask_server(s, action=None):
+def ask_server(s, action=None, **options):
     """One request to Arclet Network and the event that answers it."""
     with s.link.news:
         for event in [e for e in s.link.events if e["event"] == "release"]:
             s.link.events.remove(event)
-    s.call("release." + (action or "status"))
+    s.call("release." + (action or "status"), **options)
     event = s.link.wait(lambda e: e["event"] == "release" and e.get("action") == action, 150)
     if event is None:
         raise Failure("The server did not answer in time")

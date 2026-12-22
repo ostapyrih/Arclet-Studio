@@ -10,7 +10,7 @@
     },
     "notice": {
       "scope": "shared",
-      "rules": {"version":1,"read":"signedIn","create":"isServer","update":"isServer"},
+      "rules": {"version":1,"read":"signedIn"},
       "seed": [{"key":"news","document":{"message":"Welcome"}}]
     }
   }

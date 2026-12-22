@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -94,30 +95,37 @@ class _StorePageState extends State<StorePage> {
       ] else if (row.containsKey('project')) ...[
         Text(context.t('cloudNone', [row['game']])),
         const SizedBox(height: 12),
-        _action(context.t('cloudCreate'), 'create'),
-      ],
-      if (row['reason'] case final String text)
-        if (text.startsWith('conflict on ')) ...[
-          const SizedBox(height: 10),
-          Text(context.t('syncConflict')),
-          SelectableText(text, style: context.small),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            children: [
-              for (final side in ['local', 'remote'])
-                OutlinedButton(
-                  onPressed: studio.sending == null
-                      ? () => studio.ask('sync', {'prefer': side})
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _action(context.t('cloudCreate'), 'create'),
+            if (_others.isNotEmpty)
+              MenuAnchor(
+                menuChildren: [
+                  for (final other in _others)
+                    MenuItemButton(
+                      onPressed: () => _link(other),
+                      child: Text('${other['title']} (${other['game']})'),
+                    ),
+                ],
+                builder: (context, menu, _) => OutlinedButton(
+                  onPressed: studio.sending == null && !studio.busy
+                      ? () => menu.isOpen ? menu.close() : menu.open()
                       : null,
                   child: Text(
-                    context.t(side == 'local' ? 'syncLocal' : 'syncRemote'),
+                    context.t(studio.sending == 'link' ? 'sending' : 'link'),
                   ),
                 ),
-            ],
-          ),
-        ] else
-          Problem(text),
+              ),
+          ],
+        ),
+      ],
+      if (row['reason'] case final String text)
+        // The website changed while the author was choosing: compare again.
+        Problem(
+          text.startsWith('conflict on ') ? context.t('syncAgain') : text,
+        ),
       const SizedBox(height: 12),
       Wrap(
         spacing: 10,
@@ -135,6 +143,197 @@ class _StorePageState extends State<StorePage> {
           TextButton(
             onPressed: studio.sending == null ? studio.signOut : null,
             child: Text(context.t('signOut')),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// Projects of this account that the open game may become.
+  List<Json> get _others => [
+    for (final row in studio.cloud ?? const <Json>[])
+      if (row['owned'] == true && row['game'] != release?['game']) row,
+  ];
+
+  Future<void> _link(Json other) async {
+    if (await confirm(
+      context,
+      title: studio.t('linkTitle', [other['title']]),
+      text: studio.t('linkText', [release?['game'], other['game']]),
+      action: studio.t('linkDo'),
+      cancel: studio.t('cancel'),
+    )) {
+      await studio.ask('link', {'game': other['game']});
+    }
+  }
+
+  // Differences with the server
+
+  String _field(String field) {
+    final short = field.replaceFirst(RegExp(r'^(manifest|text|media)\.'), '');
+    final key = const {
+      'name.en': 'nameEn',
+      'name.uk': 'nameUk',
+      'description.en': 'aboutEn',
+      'description.uk': 'aboutUk',
+    }[short];
+    if (key != null) return context.t(key);
+    return const {
+          'author',
+          'genre',
+          'version',
+          'icon',
+          'cover',
+          'screenshots',
+        }.contains(short)
+        ? context.t(short)
+        : short;
+  }
+
+  String _value(Json row, String side) {
+    final value = row[side];
+    final String field = row['field'];
+    if (_empty(value)) return context.t('syncNothing');
+    if (field.startsWith('media.')) {
+      return context.t('syncPictures', [value is List ? value.length : 1]);
+    }
+    if (field == 'manifest.genre') return context.t('g_$value');
+    return value is String ? value : jsonEncode(value);
+  }
+
+  static bool _empty(Object? value) =>
+      value == null || value == '' || value is List && value.isEmpty;
+
+  /// A field changed on both sides: the author chooses which value stays.
+  Widget _conflict(Json row) {
+    final String field = row['field'];
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_field(field)),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final side in const ['local', 'remote'])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.t(side == 'local' ? 'syncHere' : 'syncServer'),
+                        style: context.small,
+                      ),
+                      Text(
+                        _value(row, side),
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            emptySelectionAllowed: true,
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: 'local',
+                label: Text(context.t('syncLocal')),
+              ),
+              ButtonSegment(
+                value: 'remote',
+                label: Text(context.t('syncRemote')),
+              ),
+            ],
+            selected: {?studio.sides[field]},
+            onSelectionChanged: (side) => setState(() {
+              side.isEmpty
+                  ? studio.sides.remove(field)
+                  : studio.sides[field] = side.single;
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A field only one side changed, with the value both will have.
+  Widget _change(Json row) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 190,
+          child: Text(_field(row['field']), style: context.small),
+        ),
+        Expanded(
+          child: Text(
+            _value(row, row['change'] == 'send' ? 'local' : 'remote'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  List<Widget> _sync(Json page) {
+    // An absent text and an empty one look the same to the author.
+    final rows = studio.differences
+        ?.where((r) => !_empty(r['local']) || !_empty(r['remote']))
+        .toList();
+    final free = studio.sending == null;
+    return [
+      if (rows != null) ...[
+        if (rows.isEmpty)
+          Text(context.t('syncSame'))
+        else
+          for (final (change, title) in const [
+            ('conflict', 'syncConflict'),
+            ('take', 'syncTake'),
+            ('send', 'syncSend'),
+          ])
+            if (rows.where((r) => r['change'] == change).toList()
+                case final group when group.isNotEmpty) ...[
+              Text(context.t(title), style: context.small),
+              const SizedBox(height: 6),
+              _list([
+                for (final row in group)
+                  change == 'conflict' ? _conflict(row) : _change(row),
+              ]),
+              const SizedBox(height: 14),
+            ],
+      ],
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          if (rows != null && rows.isNotEmpty)
+            FilledButton(
+              onPressed:
+                  free &&
+                      rows.every(
+                        (r) =>
+                            r['change'] != 'conflict' ||
+                            studio.sides.containsKey(r['field']),
+                      )
+                  ? () => studio.ask('sync', {
+                      'prefer': {...studio.sides},
+                    })
+                  : null,
+              child: Text(
+                context.t(studio.sending == 'sync' ? 'sending' : 'storeSync'),
+              ),
+            ),
+          _action(
+            context.t('compare'),
+            'compare',
+            main: rows == null && (page['missing'] as List).isEmpty,
           ),
         ],
       ),
@@ -343,7 +542,7 @@ class _StorePageState extends State<StorePage> {
             style: context.small,
           ),
         ),
-      if (_mine) _action(context.t('storeSync'), 'sync', main: missing.isEmpty),
+      if (_mine) ..._sync(page),
     ];
   }
 

@@ -13,11 +13,16 @@ Make a whole 2D game in Studio, try it on a virtual console and take it to the S
 - **Sound** of the simulator and of a virtual Kodeck plays in Studio.
 - **Tools:** Studio offers to install the emulator, the console compiler and the tools for server code when a run needs them. It shows their size, updates and removes them.
 - **Services:** what each service holds in Local, and a switch to Development, which starts the server's build on Breadboard Mono by USB.
+- **Game profiler** in Telemetry: frame rate, time per frame, memory and stack over the last minute. Some values of a console need the next Arclet OS and show “—” until then.
+- **Server profiler** in Services: every call of the server code on a timeline, the slowest ones, and a comparison of two runs.
 
 **Publish it**
 - **Account:** sign in to Arclet ID once with a code in the browser.
 - **Store page** in the editor: texts, category, icon, cover and screenshots, also from the running game.
-- **Server:** create the project, upload a version, see its build for each console and send it to review. A reviewer still approves and publishes on the website.
+- **Server:** create the project or link the game to one you already have, upload a version, see its build for each console and send it to review. A reviewer still approves and publishes on the website.
+- **Compare with the server** before sending: Studio shows what goes there, what comes from the website, and asks field by field when both sides changed.
+
+Local Database and Files follow the new server: rules guard players only, so `isServer` is gone, and space is limited by volume, not by the number of objects.
 
 Agents (MCP) can do all of this too. Deleting, sending to the server, USB and Development wait for your confirmation.
 
@@ -44,11 +49,16 @@ The Windows program has no Microsoft certificate yet, so SmartScreen may ask: Mo
 - **Звук** симулятора й віртуальної Kodeck грає в Studio.
 - **Інструменти:** Studio сама пропонує встановити емулятор, компілятор для консолей та інструменти серверного коду, коли вони потрібні для запуску. Показує розмір, оновлює й видаляє їх.
 - **Сервіси:** що зберігає кожен сервіс у Local, і перемикач на Development, який запускає збірку із сервера на Breadboard Mono по USB.
+- **Профайлер гри** в «Телеметрії»: FPS, час кадру, памʼять і стек за останню хвилину. Деякі значення консолі зʼявляться з наступною Arclet OS, доти там «—».
+- **Профайлер сервера** в «Сервісах»: кожен виклик серверного коду на шкалі часу, найповільніші виклики й порівняння двох запусків.
 
 **Опублікувати**
 - **Акаунт:** увійди в Arclet ID один раз за кодом у браузері.
 - **Сторінка Store** в редакторі: тексти, категорія, іконка, обкладинка і знімки, також із запущеної гри.
-- **Сервер:** створи проєкт, завантаж версію, дивись збірку для кожної консолі й надішли на ревʼю. Схвалює й публікує гру рецензент на сайті.
+- **Сервер:** створи проєкт або привʼяжи гру до наявного, завантаж версію, дивись збірку для кожної консолі й надішли на ревʼю. Схвалює й публікує гру рецензент на сайті.
+- **Порівняння із сервером** перед надсиланням: Studio показує, що піде туди і що прийде із сайту, а де змінено з обох боків, питає про кожне поле.
+
+База й файли в Local працюють за правилами нового сервера: вони обмежують лише гравців, тож `isServer` більше немає, а місце рахується за обсягом, а не за кількістю обʼєктів.
 
 Агенти (MCP) теж усе це вміють. Видалення, надсилання на сервер, USB і Development чекають твого підтвердження.
 

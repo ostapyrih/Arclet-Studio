@@ -492,10 +492,15 @@ class Core:
         return self.start("project.sync", prefer=prefer, network=network)
 
     def sync_listing(self, prefer=None):
-        if prefer not in (None, "local", "remote"):
+        sides = prefer.values() if isinstance(prefer, dict) else [prefer]
+        if any(side not in ("local", "remote") for side in sides if prefer is not None):
             raise ValueError("Expected local or remote")
         self.settled()  # the website's changes come back into game.json
         return self.account.request(self.project(), "sync", prefer=prefer)
+
+    def link(self, game):
+        self.idle()  # a run and its saves belong to the Game ID
+        return self.account.request(self.project(), "link", to=sdk.game_id(game))
 
     def write_listing(self, values):
         self.settled()
@@ -772,7 +777,8 @@ class Core:
             "account.projects": self.account.projects,
             "release.status": lambda: self.account.release(self.project()),
             "release.create": lambda: self.account.request(self.project(), "create"),
-            "release.sync": self.sync_listing,
+            "release.compare": lambda: self.account.request(self.project(), "compare"),
+            "release.sync": self.sync_listing, "release.link": self.link,
             "release.upload": lambda: self.account.request(self.project(), "upload"),
             "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
             "release.fetch": lambda: self.account.request(self.project(), "fetch"),

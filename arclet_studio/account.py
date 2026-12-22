@@ -149,8 +149,11 @@ class Account:
             token = self.token(store)
             if work:
                 try:
-                    getattr(self, "_" + work)(root, game, version, module, base, token, **options)
-                    result["done"] = True
+                    more = getattr(self, "_" + work)(root, game, version, module, base, token, **options)
+                    result.update(more or {}, done=True)
+                    if work == "link":
+                        game = result["game"] = options["to"]
+                        result["page"] = f"{base}/developer/games/{game}/?view=builds"
                 except (OSError, KeyError, TypeError, ValueError) as exc:
                     result["reason"] = reason(exc)
             self.look(result, module, base, token)
@@ -210,8 +213,24 @@ class Account:
         projects.create(base, token, root)
 
     @staticmethod
+    def _link(root, game, version, module, base, token, to):
+        """This game becomes the one of an existing project: the Game ID ties them."""
+        from arclet_cli import projects
+        if not projects.fetch(base, token, to)["project"]["owned"]:
+            raise ValueError("You are a tester of this game. Only its author can link it")
+        projects.link(root, to)
+
+    @staticmethod
+    def _compare(root, game, version, module, base, token):
+        """What a sync would change here and on the server. It changes nothing."""
+        from arclet_cli.service_sync import Project
+        return dict(differences=Project(root, base, token).compare())
+
+    @staticmethod
     def _sync(root, game, version, module, base, token, prefer=None):
-        """Send the page in game.json to the saved listing, taking what changed on the website."""
+        """Send the page in game.json to the saved listing, taking what changed on the website.
+
+        `prefer` is a side for every conflict or for each field of `differences`."""
         from arclet_cli.service_sync import Project
         with contextlib.redirect_stdout(sys.stderr):  # stdout carries the protocol
             Project(root, base, token).sync(prefer)

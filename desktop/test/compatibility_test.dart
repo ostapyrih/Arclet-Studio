@@ -62,6 +62,8 @@ void main() {
       'release.status',
       'account.projects',
       'release.create',
+      'release.link',
+      'release.compare',
       'release.sync',
       'release.upload',
       'release.rebuild',

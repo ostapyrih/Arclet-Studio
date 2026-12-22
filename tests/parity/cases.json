@@ -2,8 +2,8 @@
   "collections": {
     "bag": {"scope":"private","rules":{"version":1,"read":"isOwner","create":"isOwner","update":"isOwner","delete":"isOwner",
       "validate":{"fields":{"n":{"type":"integer","min":0,"max":10,"required":true},"title":{"type":"string","maxLength":2}}}}},
-    "team": {"scope":"shared","rules":{"version":1,"read":"signedIn","create":{"and":["signedIn",{"not":"isOwner"}]},"update":{"or":["isOwner","isServer"]}}},
-    "admin": {"scope":"private","rules":{"version":1,"read":"isServer"}}
+    "team": {"scope":"shared","rules":{"version":1,"read":"signedIn","create":{"and":["signedIn",{"not":"isOwner"}]},"update":{"or":["isOwner",false]}}},
+    "admin": {"scope":"private","rules":{"version":1,"read":false}}
   },
   "cases":[
     [1,"GET","bag",0,0,"",404],

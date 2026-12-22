@@ -10,7 +10,7 @@
               "agent.listen", "agent.answer", "agent.connect",
               "player.add", "player.select", "inspector.subscribe", "environment.set", "services.read", "achievements.connection",
               "account.state", "account.login", "account.cancel", "account.logout", "release.status",
-              "account.projects", "release.create", "release.sync", "release.upload", "release.rebuild", "release.submit", "release.fetch",
+              "account.projects", "release.create", "release.link", "release.compare", "release.sync", "release.upload", "release.rebuild", "release.submit", "release.fetch",
               "listing.read", "listing.write", "listing.image", "listing.capture",
               "editor.run", "file.write", "play.change", "play.changes", "play.control", "play.keep",
               "play.state", "performance.read", "profile.start", "profile.list", "profile.read", "profile.pause", "profile.resume", "profile.stop", "profile.export", "profile.compare", "scene.components", "script.hints"]

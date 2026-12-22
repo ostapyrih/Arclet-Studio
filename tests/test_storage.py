@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 import tempfile
 from unittest import TestCase
+from unittest.mock import patch
 
+from arclet_studio import database
 from arclet_studio.core import Core
 from arclet_studio.database import configuration
 
@@ -19,7 +21,7 @@ class Storage(TestCase):
         rules = {"version": 1, "read": "isOwner", "create": "isOwner", "update": "isOwner", "delete": "isOwner"}
         private = {"scope": "private", "rules": rules}
         self.config = {"collections": {"private": private, "shared": {
-            "scope": "shared", "rules": {"version": 1, "read": "signedIn", "create": "isServer"}}}}
+            "scope": "shared", "rules": {"version": 1, "read": "signedIn"}}}}
         (self.root / "studio/database.json").write_text(json.dumps(self.config))
         rules["validate"] = {"file": {"maxBytes": 32}}
         self.path = self.root / "studio/storage.json"
@@ -60,11 +62,13 @@ class Storage(TestCase):
             self.core.launch("usb", port="mono")
 
     def test_owner_quota_and_revision_update(self):
-        for i in range(8):
-            result = self.core.storage_request("put", "private", str(i), 1, data="AA==")
-            self.assertEqual(result["code"], 204)
-        self.assertEqual(self.put(b"x")["code"], 429)
-        self.assertEqual(self.core.storage_request("put", "private", "7", 1, result["revision"], "AQ==")["code"], 204)
+        # The volume of a player counts, not the number of objects.
+        with patch.dict(database.VOLUME, {True: (3000, 1000)}):
+            for i in range(3):
+                result = self.core.storage_request("put", "private", str(i), 1, data="AA==")
+                self.assertEqual(result["code"], 204)
+            self.assertEqual(self.put(b"x")["code"], 429)
+            self.assertEqual(self.core.storage_request("put", "private", "2", 1, result["revision"], "AQ==")["code"], 204)
         self.core.choose(2)
         self.assertEqual(self.put(b"x")["code"], 204)
 

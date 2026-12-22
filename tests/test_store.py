@@ -169,6 +169,27 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(state["project"]["reviews"],
                          [dict(kind="build", status="changes", version="1.2.3", comment="Add a cover")])
 
+    def test_link_and_compare(self):
+        self.server.created = {"game": "demo"}
+        self.server.page["name"] = {"en": "Website"}
+        self.server.manifest = {"genre": "puzzle"}
+        (self.root / "game.json").write_text(json.dumps(dict(
+            id="other", name={"en": "Demo"}, version="1.2.3", sdk="0.2.4", type="native")), encoding="utf-8")
+        state = self.ask("release.link", game="demo")
+        self.assertEqual((state["done"], state["game"], state["project"]["title"]), (True, "demo", "Demo"))
+        self.assertEqual(json.loads((self.root / "game.json").read_text(encoding="utf-8"))["id"], "demo")
+        before = (self.root / "game.json").read_bytes()
+        rows = {r["field"]: r for r in self.ask("release.compare")["differences"]}
+        self.assertEqual(rows["text.name.en"], dict(field="text.name.en", change="conflict", local="Demo", remote="Website"))
+        self.assertEqual((rows["manifest.genre"]["change"], rows["manifest.version"]["change"]), ("take", "send"))
+        self.assertEqual((self.root / "game.json").read_bytes(), before)
+        self.assertIn("conflict on text.name.en", self.ask("release.sync", prefer={"manifest.genre": "local"})["reason"])
+        self.assertTrue(self.ask("release.sync", prefer={"text.name.en": "local"})["done"])
+        self.assertEqual((self.server.page["name"], self.server.manifest["genre"]), ({"en": "Demo"}, "puzzle"))
+        self.assertEqual(self.ask("release.compare")["differences"], [])
+        with self.assertRaises(ValueError):
+            self.core.methods()["release.sync"](prefer={"text.name.en": "both"})
+
     def test_an_agent_takes_the_same_steps(self):
         session = mcp.Session(self.root)
         self.addCleanup(session.close)
@@ -243,6 +264,28 @@ class StoreTest(unittest.TestCase):
             package.unlink()
             with self.assertRaisesRegex(ValueError, "release.fetch"):
                 self.core.launch("usb", port="mono")
+
+    def test_a_terminal_runs_development_like_the_window(self):
+        from arclet_studio import run
+        self.server.created = {"game": "demo"}
+        started = []
+
+        def start(core, method, **params):
+            started.append(params)
+            core.notify(dict(event="running"))
+            core.notify(dict(event="finished", exitCode=0))
+        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=["mono"])), \
+                patch("arclet_studio.core.sdk.Project.open") as project, patch.object(Core, "start", start), \
+                patch("arclet_studio.core.projects.describe", return_value={}), \
+                patch.object(Core, "features", return_value={}), \
+                patch.object(Core, "services", return_value={"database"}):
+            project.return_value.id = "demo"
+            with self.assertRaisesRegex(ValueError, "Upload version 1.2.3"):
+                run.development(self.root, "mono")
+            self.server.source = "0" * 128
+            self.assertEqual(run.development(self.root, "mono"), 0)
+        self.assertEqual((started[0]["development"], started[0]["service"], started[0]["package"]),
+                         ("demo", "database", str(self.root / "build/demo.development.arc")))
 
 
 if __name__ == "__main__":

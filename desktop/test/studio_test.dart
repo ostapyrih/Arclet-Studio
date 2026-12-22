@@ -407,11 +407,40 @@ void main() {
       state({
         'project': project,
         'action': 'sync',
-        'reason': 'conflict on listing.name.en; compare drafts',
+        'reason': 'conflict on text.name.en; compare',
       }),
     );
     await tester.pump();
-    expect(find.text('Keep this one'), findsOneWidget);
+    expect(find.textContaining('choose what stays'), findsOneWidget);
+    studio.event(
+      state({
+        'project': project,
+        'action': 'compare',
+        'done': true,
+        'differences': [
+          {
+            'field': 'text.name.en',
+            'change': 'conflict',
+            'local': 'Garden',
+            'remote': 'Orchard',
+          },
+          {
+            'field': 'manifest.genre',
+            'change': 'take',
+            'local': null,
+            'remote': 'puzzle',
+          },
+        ],
+      }),
+    );
+    await tester.pump();
+    expect(find.text('Orchard'), findsOneWidget);
+    expect(find.text('Will come from the server'), findsOneWidget);
+    expect(enabled('Send the page'), isFalse);
+    await tester.tap(find.text('Take the website\'s'));
+    await tester.pump();
+    expect(studio.sides, {'text.name.en': 'remote'});
+    expect(enabled('Send the page'), isTrue);
     studio.event(
       state({
         'project': {

@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@06f0ec2a01e05a8e74f0c92fcd7911ac377ed64b
-      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@b8dba53e5088f75c444b26caf104e6c3a6ecb443
+      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@0a274c03c6d1335521d0e81ec9776ca4a1161ad6
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
       - run: python tests/compatibility_smoke.py
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Fetch pinned Network sources (SHA-256 repository)
         run: |
-          revision=3789e566c4a1143afdb45725f3871112bbdfbe03ba6e47ff119f0d8eefd694b3
+          revision=21c932bd59d236803e647ec8ad1426d594eff1ee9e841270aa93278aab738147
           git init --object-format=sha256 network
           git -C network fetch --depth=1 --no-tags https://github.com/ostapyrih/Arclet-Network.git "$revision"
           git -C network checkout --detach "$revision"
@@ -81,7 +81,7 @@ jobs:
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
       - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@06f0ec2a01e05a8e74f0c92fcd7911ac377ed64b
-      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@b8dba53e5088f75c444b26caf104e6c3a6ecb443
+      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@0a274c03c6d1335521d0e81ec9776ca4a1161ad6
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4

@@ -15,10 +15,21 @@ import (
 
 func TestStudioParity(t *testing.T) {
 	db := disposable(t)
-	_, err := db.Exec(`ALTER SCHEMA arclet_cloud_data RENAME TO arclet_game_cloud;
- ALTER TABLE arclet_game_cloud.cd_collections ADD COLUMN shared boolean DEFAULT false, ADD COLUMN access_rules jsonb;
- ALTER TABLE arclet_game_cloud.cd_objects DROP CONSTRAINT cd_objects_pkey,
- ALTER COLUMN owner_id DROP NOT NULL, ADD UNIQUE NULLS NOT DISTINCT (environment,game,name,kind,owner_id,key)`)
+	// The schema production runs, with only the parts of the primary it refers to.
+	schema, err := os.ReadFile("../../../schema/game_cloud_data.sql")
+	must(t, err)
+	_, tables, ok := strings.Cut(string(schema), "$guard$;")
+	if !ok {
+		t.Fatal("the schema has no guard")
+	}
+	_, err = db.Exec(`CREATE TABLE public.accounts(id bigint PRIMARY KEY);
+ CREATE TABLE public.developer_projects(game text PRIMARY KEY);
+ CREATE TABLE public.sessions(digest bytea PRIMARY KEY);
+ CREATE TABLE public.developer_submissions(id bigint PRIMARY KEY);
+ CREATE TABLE public.commands(id bigint PRIMARY KEY);
+ INSERT INTO public.accounts VALUES(1),(2);
+ INSERT INTO public.developer_projects VALUES('garden');` + tables + `
+ INSERT INTO arclet_game_cloud.game_access(environment,game,enabled) VALUES('development','garden',true)`)
 	must(t, err)
 	var fixture struct {
 		Collections map[string]struct {
@@ -31,8 +42,8 @@ func TestStudioParity(t *testing.T) {
 	must(t, err)
 	must(t, json.Unmarshal(raw, &fixture))
 	for name, c := range fixture.Collections {
-		_, err = db.Exec(`INSERT INTO arclet_game_cloud.cd_collections(environment,game,name,kind,schema_version,owner_limit,byte_limit,item_limit,shared,access_rules)
- VALUES('development','garden',$1,'database',1,256,67108864,1024,$2,$3)`, name, c.Scope == "shared", string(c.Rules))
+		_, err = db.Exec(`INSERT INTO arclet_game_cloud.cd_collections(environment,game,name,kind,schema_version,shared,access_rules)
+ VALUES('development','garden',$1,'database',1,$2,$3)`, name, c.Scope == "shared", string(c.Rules))
 		must(t, err)
 	}
 	actor := scope()

@@ -7,6 +7,9 @@ import sqlite3
 
 LIMIT = 4096
 FILE_LIMIT = 8 << 20
+# What Arclet Network keeps for a game and for the private objects of one player. Objects are not counted.
+VOLUME = {False: (2 << 30, 64 << 20), True: (2 << 30, 128 << 20)}
+OVERHEAD = 256  # charged for each object
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,48}")
 ACTIONS = ("read", "create", "update", "delete")
 
@@ -55,7 +58,7 @@ def expression(expr, owner, budget, depth=0):
     if type(expr) is bool:
         return expr
     if isinstance(expr, str):
-        return {"signedIn": True, "isOwner": owner, "isServer": False}[expr]
+        return {"signedIn": True, "isOwner": owner}[expr]
     require(isinstance(expr, dict) and len(expr) == 1)
     op, child = next(iter(expr.items()))
     if op == "not":
@@ -168,14 +171,11 @@ def configuration(root, service="database"):
             if storage:
                 require(not seeds)
             seen = set()
-            counts = {}
             for item in seeds:
                 owner = item.get("player", 0)
                 require(type(owner) is int and (owner == 0 if policy.shared else owner in (1, 2)))
                 require(LABEL.fullmatch(item["key"]) and (owner, item["key"]) not in seen)
                 seen.add((owner, item["key"]))
-                counts[owner] = counts.get(owner, 0) + 1
-                require(policy.shared or counts[owner] <= 256)
                 policy.validate(item["document"])
                 require(len(canonical(item["document"]).encode()) <= LIMIT)
         return collections
@@ -208,6 +208,17 @@ class Database:
             self.db.executemany("INSERT INTO chunks VALUES(?,?,?)",
                                 ((rev, i, body[i:i+4096]) for i in range(0, len(body), 4096)))
         return rev
+
+    def room(self, owner, row, size):
+        """Whether an object of `size` bytes fits in place of `row`."""
+        measure = "body" if self.storage else "length(body)"
+        old = 0 if not row else row[2] if self.storage else len(row[2])
+        grow = size - old + (0 if row else OVERHEAD)
+        game, player = VOLUME[self.storage]
+        used, own = self.db.execute(
+            f"SELECT coalesce(sum({measure}+?),0), coalesce(sum(({measure}+?)*(owner=?)),0) FROM docs",
+            (OVERHEAD, OVERHEAD, owner)).fetchone()
+        return grow <= 0 or used + grow <= game and (not owner or own + grow <= player)
 
     def request(self, player, action, name, key, schema=0, revision=0, data=b"", sink=None):
         """Return (status, schema, revision, body). Serialize compare-and-set with writers."""
@@ -262,22 +273,14 @@ class Database:
                         policy.validate(doc)
                 if schema != policy.schema or revision != (row[1] if row else 0) or (not row and action == "delete"):
                     return 409, 0, 0, b""
-                if self.storage and action == "put":
-                    used = self.db.execute("SELECT coalesce(sum(body),0) FROM docs WHERE name=?", (name,)).fetchone()[0]
-                    if used - (row[2] if row else 0) + len(data) > 64 << 20:
-                        return 429, 0, 0, b""
+                if action == "put" and not self.room(owner, row, len(data)):
+                    return 429, 0, 0, b""
                 if row:
                     if self.storage:
                         self.db.execute("DELETE FROM chunks WHERE revision=?", (row[1],))
                     self.db.execute("DELETE FROM docs" + where, args)
                 if action == "delete":
                     return 204, 0, 0, b""
-                if not row:
-                    total, own = self.db.execute("SELECT count(*),sum(owner=?) FROM docs WHERE name=?",
-                                                 (owner, name)).fetchone()
-                    collection_limit, owner_limit = (64, 8) if self.storage else (1024, 256)
-                    if total >= collection_limit or (owner and (own or 0) >= owner_limit):
-                        return 429, 0, 0, b""
                 return 204, schema, self.insert(*args, data), b""
         except (ValueError, TypeError, RecursionError, ArithmeticError):
             return 400, 0, 0, b""

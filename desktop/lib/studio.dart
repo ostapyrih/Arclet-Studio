@@ -123,6 +123,12 @@ class Studio extends ChangeNotifier {
   /// What the server is asked to do now: create, sync, upload, rebuild, submit.
   String? sending;
 
+  /// What a sync would change, until it is sent or the page changes again.
+  List<Json>? differences;
+
+  /// The side the author chose for each field in conflict.
+  final sides = <String, String>{};
+
   /// The Store page as game.json has it.
   Json? listing;
 
@@ -1216,6 +1222,7 @@ class Studio extends ChangeNotifier {
         await core!.call('account.projects');
       } else if (project != null) {
         await core!.call('release.status');
+        await core!.call('account.projects');
       }
       notifyListeners();
     } catch (e) {
@@ -1249,6 +1256,13 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  /// The open game has another Game ID now.
+  Future<void> _linked(String game) => _guard(() async {
+    await _open(path!);
+    await refreshFiles();
+    note(t('linked', [game]), 'ready');
+  });
+
   // The Store page
 
   Future<void> readListing() async {
@@ -1272,6 +1286,7 @@ class Studio extends ChangeNotifier {
     try {
       await _saveScenes(); // game.json may be open with unsaved text
       listing = await core!.call(method, params);
+      differences = null;
       await refreshFiles();
       notifyListeners();
       return true;
@@ -1416,13 +1431,19 @@ class Studio extends ChangeNotifier {
         if (_fetching?.isCompleted == false) _fetching!.complete(e);
       } else if (action != null) {
         sending = null;
-        note(
-          e['done'] == true
-              ? t('did.$action')
-              : t('didNot', ['${e['reason']}']),
-        );
+        final done = e['done'] == true;
+        if (action != 'compare' || !done) {
+          note(done ? t('did.$action') : t('didNot', ['${e['reason']}']));
+        }
         // The website's texts may have come into game.json.
-        if (action == 'sync') readListing();
+        if (action == 'sync' || action == 'link') readListing();
+        if (action == 'compare' && done) {
+          differences = List<Json>.from(e['differences']);
+          sides.clear();
+        } else if (done) {
+          differences = null;
+        }
+        if (action == 'link' && done) _linked(e['game']);
       }
       release = e;
       nick = e['nick'] ?? nick;
