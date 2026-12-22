@@ -173,12 +173,21 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out, int loud) 
     *out++ = static_cast<uint8_t>((b << 3) | (b >> 2));
     *out++ = 255;
   }
-  static int16_t sound[4096];
+  static int16_t sound[2 * 4096];
   uint32_t samples = 0;
   if (loud) {
-    memcpy(&samples, slot + 4, 4);
-    samples = std::min<uint32_t>(samples, 4096);
-    memcpy(sound, slot + 8 + 2 * m->pixels, samples * 2);
+    // The frame before this one is still in the other slot: a reader that missed its
+    // picture must not miss its sound.
+    const uint8_t* slots[] = {reinterpret_cast<const uint8_t*>(m->words + 2) +
+                                  ((seq - 1) & 1) * (8 + 2 * m->pixels + 8192),
+                              slot};
+    for (int i = last && seq - last > 1 ? 0 : 1; i < 2; ++i) {
+      uint32_t count;
+      memcpy(&count, slots[i] + 4, 4);
+      count = std::min<uint32_t>(count, 4096);
+      memcpy(sound + samples, slots[i] + 8 + 2 * m->pixels, count * 2);
+      samples += count;
+    }
   }
   std::atomic_thread_fence(std::memory_order_acquire);
   if (seq != counter->load(std::memory_order_relaxed)) return 0;
