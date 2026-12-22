@@ -27,6 +27,34 @@ Map<String, dynamic> request(int id, String service, int code) => {
   'durationUs': 1500,
 };
 
+/// A game that has not drawn anything yet.
+class NoVideo implements Video {
+  @override
+  int get width => 128;
+  @override
+  int get height => 64;
+  @override
+  bool update({bool loud = false}) => false;
+  @override
+  void dispose() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class NoCore implements Core {
+  final sent = [];
+  @override
+  Future<Map<String, dynamic>> call(String method, [Object? params]) async {
+    sent.add((method, params));
+    return {};
+  }
+
+  @override
+  Future<void> close() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   test('every string has both languages and the same arguments', () {
     final slot = RegExp(r'\{\d\}');
@@ -126,22 +154,24 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     final focused = FocusManager.instance.primaryFocus;
+    final core = NoCore();
     studio
-      ..operation = 1
-      ..status = 'running'
-      ..note('running', 'running');
+      ..core = core
+      ..screens = [Screen(1, NoVideo())];
+    studio.note('running', 'running');
     await tester.pump();
     for (final key in [
       LogicalKeyboardKey.arrowDown,
       LogicalKeyboardKey.arrowRight,
       LogicalKeyboardKey.keyZ,
-      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.keyX,
     ]) {
       await tester.sendKeyEvent(key);
       await tester.pump();
       expect(FocusManager.instance.primaryFocus, focused, reason: '$key');
       expect(studio.prefs.page, 'game');
     }
+    expect(core.sent.where((c) => c.$1 == 'session.input').length, 8);
     await tester.pumpWidget(const SizedBox());
   });
 
