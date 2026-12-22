@@ -57,7 +57,7 @@ class DatabaseTest(unittest.TestCase):
             config = root / "studio"
             config.mkdir(parents=True)
             (root / "game.json").write_text(json.dumps({
-                "id": "sample", "sdk": "0.2.6", "uses": {"features": ["cloud-database"]}}))
+                "id": "sample", "sdk": "0.2.7", "uses": {"features": ["cloud-database"]}}))
             (config / "database.json").write_text(json.dumps({"collections": {
                 "data": {"scope": "private", "rules": "rules.json"}}}))
             (config / "rules.json").write_text('{"version":1,"create":"isOwner","read":true}')

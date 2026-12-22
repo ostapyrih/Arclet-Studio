@@ -37,7 +37,7 @@ HEARD = [(1, 0), (0, 1), (1, 1), (1, 0), (0, 1)]
 
 
 def main():
-    version = os.environ.get("ARCLET_SDK_PIN", "0.2.6")
+    version = os.environ.get("ARCLET_SDK_PIN", "0.2.7")
     if "ARC_AUDIO_STEREO" not in (sdk_root(version) / "engine/include/arclet/system_api.h").read_text():
         print("skipped: stereo needs a newer SDK")
         return

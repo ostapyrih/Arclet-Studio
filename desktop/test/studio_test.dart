@@ -147,7 +147,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake(folder: '/game')
-      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.6'};
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.7'};
     await tester.pumpWidget(StudioApp(studio));
     studio.prefs.change(() => studio.prefs.page = 'game');
     await tester.pump();

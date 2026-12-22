@@ -235,11 +235,11 @@ class UpdatesTest(unittest.TestCase):
         core = Core(lambda _: None)
         self.addCleanup(core.close)
         game = self.root / "game.json"
-        game.write_text('{"id":"test","sdk":"0.2.6"}')
+        game.write_text('{"id":"test","sdk":"0.2.7"}')
         core.open(self.root)
-        with patch("arclet_studio.core.sdk.RELEASES", {"0.2.6": ()}), patch.object(core,"start") as start:
+        with patch("arclet_studio.core.sdk.RELEASES", {"0.2.7": ()}), patch.object(core,"start") as start:
             core.methods()["sdk.install"]()
-            start.assert_called_once_with("sdk.install", pin="0.2.6")
+            start.assert_called_once_with("sdk.install", pin="0.2.7")
             with self.assertRaisesRegex(ValueError, "catalog"):
                 core.methods()["sdk.install"](version="9.9.9")
-            self.assertEqual(game.read_text(), '{"id":"test","sdk":"0.2.6"}')
+            self.assertEqual(game.read_text(), '{"id":"test","sdk":"0.2.7"}')

@@ -58,8 +58,8 @@ def build_release(destination):
         # Preserve the host source export's baseline; the Python manager can
         # inspect and build newer, separately pinned game SDKs.
         compatibility.update(json.loads((source / "desktop/compatibility.json").read_bytes()))
-        compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.6",
-                             service_checks={"sdk": "0.2.6", "cli": "0.2.12", "os": "0.2.24",
+        compatibility.update(game_sdk="0.2.0", verified_game_sdk="0.2.7",
+                             service_checks={"sdk": "0.2.7", "cli": "0.2.12", "os": "0.2.25",
                                              "network_commit": "00bf3761e7e47140dab051f8ae693593e66f3d67362c6064a91c2e46c89c94ea"},
                              arclet_abi="1.0", os_source_layout=1)
         checks = ["services.py", "storage_game.cpp"] + [

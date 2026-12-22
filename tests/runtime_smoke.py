@@ -33,7 +33,7 @@ if __name__ == "__main__":
     with subprocess.Popen(["arclet-studio", "serve", "--stdio"], bufsize=0,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            exercise(Client(process), sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.6")) / "sdk/examples/runtime-demo")
+            exercise(Client(process), sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.7")) / "sdk/examples/runtime-demo")
         finally:
             process.stdin.close()
             assert process.wait(timeout=10) == 0

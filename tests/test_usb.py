@@ -70,7 +70,7 @@ class ProjectFilesTest(unittest.TestCase):
 
     def test_files_written_by_hand(self):
         self.assertEqual((scenes.use(self.root), scenes.inspect(self.root)), (("code", None), None))
-        self.write("game.json", dict(id="game", sdk="0.2.6"))
+        self.write("game.json", dict(id="game", sdk="0.2.7"))
         wrong = dict(schema=1, start="main", assets={}, scenes=["main"])
         self.write("studio.json", wrong)
         with self.assertRaisesRegex(ValueError, 'studio.json: .*"scenes"'):
@@ -83,7 +83,7 @@ class ProjectFilesTest(unittest.TestCase):
             scenes.inspect(self.root)
 
     def test_scenes_or_code(self):
-        self.write("game.json", dict(id="game", sdk="0.2.6"))
+        self.write("game.json", dict(id="game", sdk="0.2.7"))
         (self.root / "main.cpp").write_text("int game_main(const ArcSys *) {}")
         self.assertEqual(scenes.use(self.root), ("code", None))
         self.write("studio.json", dict(schema=1, start="main", assets={}, runtime={}))
