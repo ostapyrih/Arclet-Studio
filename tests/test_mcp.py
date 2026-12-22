@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         self.root = self.home / "game"
         self.root.mkdir()
         (self.root / "game.json").write_text('{"id":"game","sdk":"0.2.2"}')
-        (self.root / "main.cpp").write_text("int x;\n")
+        (self.root / "main.cpp").write_bytes(b"int x;\n")
         self.events = []
         self.core = Core(self.event)
         self.addCleanup(self.core.close)
