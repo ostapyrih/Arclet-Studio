@@ -667,8 +667,8 @@ const strings = <String, (String, String)>{
   ),
   'gitNew': ('Keep the history in git', 'Вести історію в git'),
   'gitNone': (
-    'Git is not installed. Install it and start Studio again.',
-    'Git не встановлено. Встанови його і запусти Studio знову.',
+    'Studio did not find git. Install it and open this page again.',
+    'Studio не знайшла git. Встанови його й відкрий цю сторінку знову.',
   ),
   'gitGet': ('Get git', 'Завантажити git'),
   'gitStart': (
@@ -747,8 +747,8 @@ const strings = <String, (String, String)>{
   'gitOlder': ('Older commits', 'Давніші коміти'),
   'gitOrder': ('order', 'порядок'),
   'git.none': (
-    'Git is not installed. Install it and start Studio again.',
-    'Git не встановлено. Встанови його і запусти Studio знову.',
+    'Studio did not find git. Install it and open this page again.',
+    'Studio не знайшла git. Встанови його й відкрий цю сторінку знову.',
   ),
   'git.missing': (
     'The server did not let you in, or there is no such repository. Sign in once with git in the terminal, or set up an SSH key.',
@@ -915,7 +915,12 @@ const strings = <String, (String, String)>{
     'Connect a console with a USB cable that carries data. It appears here by itself.',
     'Підключи консоль USB-кабелем, який передає дані. Вона зʼявиться тут сама.',
   ),
-  'usbConsole': ('Console on {0}', 'Консоль на {0}'),
+  'usbUnknown': ('USB device', 'USB-пристрій'),
+  'usbCheck': ('Check', 'Перевірити'),
+  'usbCheckHint': (
+    '{0}. Not recognised yet. The check restarts it; a console then shows its name.',
+    '{0}. Ще не впізнано. Перевірка його перезапустить, і приставка покаже свою назву.',
+  ),
   'developerConsoles': (
     'Your consoles in developer mode',
     'Твої консолі в режимі розробника',
@@ -929,10 +934,6 @@ const strings = <String, (String, String)>{
   'developmentRevoked': (
     'Development access revoked',
     'доступ до Development відкликано',
-  ),
-  'usbHint': (
-    'Close other programs that use this port.',
-    'Закрий інші програми, які використовують цей порт.',
   ),
   'boardGames': ('Your games on it', 'Твої ігри на ній'),
   'boardTitle': ('Games on {0}', 'Ігри на {0}'),
@@ -1013,6 +1014,26 @@ const strings = <String, (String, String)>{
     'цій Studio потрібна новіша версія',
   ),
   'toolDisk': ('{0} MB on disk', '{0} МБ на диску'),
+  'sceneBroken': (
+    'Studio cannot open the scenes',
+    'Studio не може відкрити сцени',
+  ),
+  'sceneBrokenText': (
+    'A project file has an error. Correct it on the Files page, or give this text to your agent: it can repair the file.',
+    'У файлі проєкту помилка. Виправ її на сторінці «Файли» або передай цей текст агенту: він може полагодити файл.',
+  ),
+  'sceneError': ('Error', 'Помилка'),
+  'sceneProblem': ('Scenes: {0}', 'Сцени: {0}'),
+  'agentGuide': ('Add AGENTS.md to the game', 'Додати AGENTS.md у гру'),
+  'agentGuideText': (
+    'Short rules an agent reads by itself: how the game is made and which files it must not write by hand. New games have them.',
+    'Короткі правила, які агент читає сам: як влаштована гра і які файли не можна писати вручну. У нових іграх вони вже є.',
+  ),
+  'agentGuideDone': ('Added: {0}', 'Додано: {0}'),
+  'agentGuideThere': (
+    'The game already has these files',
+    'У грі вже є ці файли',
+  ),
   'noScenes': (
     'This game has no scenes: its own C++ code draws everything. Games made from the "2D game" and "Platformer" templates have scenes.',
     'У цій грі немає сцен: усе малює її власний код C++. Сцени мають ігри, створені з шаблонів «2D-гра» та «Платформер».',

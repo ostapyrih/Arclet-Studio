@@ -2,6 +2,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../agent.dart';
 import '../canvas.dart';
 import '../core.dart';
 import '../editor.dart';
@@ -381,6 +382,26 @@ class _ScenePageState extends State<ScenePage> {
   }
 
   /// Why the scenes cannot be opened, and the way out when it is the SDK.
+  /// The files are wrong, so there is no scene to show. The text goes to an agent or a chat.
+  Widget _broken(String text) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(context.t('sceneBroken'), style: context.heading),
+            const SizedBox(height: 8),
+            Text(context.t('sceneBrokenText'), style: context.small),
+            CopyBox(studio, context.t('sceneError'), text),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _problem(String text) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
@@ -412,7 +433,7 @@ class _ScenePageState extends State<ScenePage> {
       }
       if (studio.files?['problem'] case final String text
           when editor.doc == null) {
-        return _problem(text);
+        return _broken(text);
       }
       return Focus(
         focusNode: _focus,

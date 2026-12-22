@@ -17,6 +17,7 @@ import time
 from uuid import uuid4
 
 from . import agent, platform_io
+from . import scenes
 from .core import Core
 from .picture import frame, png
 from .rpc import handle
@@ -25,11 +26,13 @@ PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 BUTTONS = ("UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "START", "SELECT", "L3", "R3")
 END = ("finished", "failed", "cancelled")
 INSTRUCTIONS = """Arclet is a handheld game console; this server edits and runs one game project for it.
-Start with project_info. Games are C++ with the Arclet SDK: read sdk_docs before writing code ("scenes" for games
+Start with project_info: it also tells what is wrong with the scenes. Games are C++ with the Arclet SDK: read sdk_docs before writing code ("scenes" for games
 with scenes, "2d" and "api" otherwise). A game with scenes has objects with components in scenes, and scripts for
 behaviour; scene_components lists every component. Usual loop: scene_edit, script_add and file_write, then run, press
 buttons, look at the picture, read the console; play pauses the game and shows the values of its objects. Scene edits
-are a draft with history until scene_save; run saves them. store_page and server_release take a finished game to the
+are a draft with history until scene_save; run saves them. Never write studio.json,
+assets.json, *.scene.json or *.prefab.json yourself, also not with your own file tools: scene_enable, scene_edit,
+script_add and the asset tools keep their format. store_page and server_release take a finished game to the
 Store; a reviewer approves and publishes it on the website. When the person has the game open in
 Arclet Studio, you share that window's draft and they see each change and can undo it. Deleting, resetting data,
 importing files from outside the project, every action on the server and starting a real console wait for the person's confirmation there."""
@@ -37,6 +40,15 @@ importing files from outside the project, every action on the server and startin
 
 class Failure(Exception):
     """What went wrong, in words the agent can act on."""
+
+
+def only_port(rows):
+    """The console on a cable: one Studio has met, else the only board there is."""
+    found = [r for r in rows if r["name"]] or rows
+    if len(found) != 1:
+        raise Failure("Connect one console by USB. Found: " +
+                      (", ".join(f"{r['port']} {r['name'] or 'not checked yet'}" for r in found) or "none"))
+    return found[0]["port"]
 
 
 class Link:
@@ -245,7 +257,13 @@ class Session:
     def save(self):
         if not (self.root / "studio.json").is_file():
             return
-        if self.scenes()["dirty"]:
+        try:
+            state = self.scenes()
+        except Failure:
+            if scenes.use(self.root)[1]:
+                return  # no draft can be open; the build says what is wrong in the files
+            raise
+        if state["dirty"]:
             result = self.call("editor.save")
             if not result["saved"]:
                 raise Failure("Files changed on disk under unsaved scene edits: " + "\n".join(result["conflicts"].values()))
@@ -306,7 +324,7 @@ def problems(event):
 
 @tool("core.info core.state tools.check project.validate project.files sdk.catalog")
 def project_info(s):
-    """The game: its manifest, SDK, scenes and scripts, whether the manifest is valid, and whether the person has it open in Arclet Studio."""
+    """The game: its manifest, SDK, whether scenes or its own code run it, what is wrong with the manifest or the scenes, and whether the person has it open in Arclet Studio."""
     info, tools = s.call("core.info"), s.call("tools.check")
     result = dict(folder=str(s.root), window=s.link.window, core=info["version"], compiler=tools["compiler"],
                   state=s.call("core.state"), manifest=json.loads((s.root / "game.json").read_text(encoding="utf-8")))
@@ -314,6 +332,12 @@ def project_info(s):
         result["check"] = s.call("project.validate")
     except Failure as error:
         result["problem"] = str(error)
+    way, problem = scenes.use(s.root)
+    result["made"] = dict(scenes="Scenes run this game: the SDK makes game_main from them, behaviour is in scripts",
+                          code="Own code: this game has its own game_main in C++, which is as current as scenes. "
+                               "Any scenes are not used by it")[way]
+    if problem:
+        result["sceneProblem"] = problem + ". Studio cannot open the scenes until this is repaired: sdk_docs studio-files"
     result["files"] = sum(e["kind"] != "folder" for e in s.call("project.files")["entries"])
     pin = result["manifest"].get("sdk")
     result["sdkInstalled"] = any(r["installed"] for r in s.call("sdk.catalog") if r["version"] == pin)
@@ -378,7 +402,9 @@ def scene_read(s, id=None):
                 scenes=[dict(id=d["id"], name=d["name"], objects=len(d["objects"]))
                         for n, d in files.items() if n.endswith(".scene.json")],
                 prefabs=[dict(id=d["id"], name=d["name"]) for n, d in files.items() if n.endswith(".prefab.json")],
-                assets=studio["assets"], scripts=studio.get("runtime", {}).get("scripts", {}))
+                assets=studio["assets"], scripts=studio.get("runtime", {}).get("scripts", {}),
+                **({"problem": wrong + ". Studio cannot show the scenes until this is repaired"}
+                   if (wrong := scenes.use(s.root)[1]) else {}))
 
 
 CHANGE = dict(type="object", required=["op", "id"], properties=dict(
@@ -644,10 +670,7 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
                 params["pair"] = pair
         else:
             params = dict(target="usb")
-            ports = found["ports"]
-            if len(ports) != 1:
-                raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
-            params["port"] = ports[0]
+            params["port"] = only_port(found["ports"])
         if development:
             fetched = ask_server(s, "fetch", target=params["target"])
             if fetched.get("changed"):
@@ -780,10 +803,7 @@ def devices(s, action="list", hardware=None, name=None, id=None):
 def console_games(s, action="games", port=None, id=None):
     """The developer's games on a real console connected by USB. It restarts the console. If developer mode is off, only the person can turn it on, on the console itself."""
     if port is None:
-        ports = s.call("devices.list")["ports"]
-        if len(ports) != 1:
-            raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
-        port = ports[0]
+        port = only_port(s.call("devices.list")["ports"])
     if action == "install":
         s.save()
         s.operation("project.build")
@@ -944,7 +964,7 @@ def git_change(s, action, message=None, paths=None, path=None, commit=None, name
 
 @tool("sdk.docs", guide=text("Name of a guide; without it, their list"))
 def sdk_docs(s, guide=None):
-    """The guides of the SDK version this game uses: scenes, 2d, 3d, api, assets, game-ui, simulator and others."""
+    """The guides of the SDK version this game uses: scenes, 2d, 3d, api, assets, game-ui, simulator and others; studio-files: the formats of studio.json, assets.json and scenes."""
     result = s.call("sdk.docs", name=guide)
     return result.get("text") or result
 

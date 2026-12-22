@@ -10,7 +10,8 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, check_sdk, game_abi, object_cache, objects, supported
-from . import tools as packages
+from . import files
+from . import tools as packages, usb
 
 
 
@@ -20,10 +21,9 @@ def provider():
 
 def devices():
     try:
-        from serial.tools.list_ports import comports
+        return {"usb": True, "ports": usb.listed()}
     except ImportError:
         return {"usb": False, "ports": []}
-    return {"usb": True, "ports": sorted(p.device for p in comports())}
 
 
 def number(pin):
@@ -93,6 +93,7 @@ def create(path, title=None, version=None, template="code", display=None):
             shutil.copytree(Path(__file__).with_name("templates") / template, made)
         manifest["display"] = [d for d in DISPLAYS if d in display]
         (made / "game.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        files.guide(made)
         made.rename(root)
     return root
 

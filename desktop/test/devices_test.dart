@@ -28,7 +28,14 @@ Studio fake(String? folder) =>
       )
       ..devices = {
         'usb': true,
-        'ports': ['/dev/ttyUSB0'],
+        'ports': [
+          {
+            'port': '/dev/ttyUSB0',
+            'board': 'breadboard-mono',
+            'name': 'Breadboard Mono',
+          },
+          {'port': 'COM7', 'board': null, 'name': null},
+        ],
         'consoles': [mono],
         'hardware': [mono],
       }
@@ -62,7 +69,7 @@ void main() {
     expect(studio.prefs.display, 'mono');
     studio.aim('usb:/dev/ttyUSB0');
     expect(studio.target, 'usb:/dev/ttyUSB0');
-    studio.devices = {...studio.devices, 'ports': <String>[]};
+    studio.devices = {...studio.devices, 'ports': []};
     expect(studio.target, '', reason: 'the cable is out');
     studio.aim('color');
     expect(studio.prefs.target, '');

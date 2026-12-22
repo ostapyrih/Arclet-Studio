@@ -258,7 +258,7 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(self.ask("release.fetch")["done"])
         self.assertEqual(package.read_bytes(), BUILD)
         self.core.environment_set("Development")
-        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=["mono"])), \
+        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=[dict(port="mono", name="Mono")])), \
                 patch("arclet_studio.core.sdk.Project.open") as project, patch.object(self.core, "start") as start, \
                 patch.object(self.core, "services", return_value={"database"}):
             project.return_value.id = "demo"
@@ -277,7 +277,7 @@ class StoreTest(unittest.TestCase):
             started.append(params)
             core.notify(dict(event="running"))
             core.notify(dict(event="finished", exitCode=0))
-        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=["mono"])), \
+        with patch("arclet_studio.core.projects.devices", return_value=dict(ports=[dict(port="mono", name="Mono")])), \
                 patch("arclet_studio.core.sdk.Project.open") as project, patch.object(Core, "start", start), \
                 patch("arclet_studio.core.projects.describe", return_value={}), \
                 patch.object(Core, "features", return_value={}), \

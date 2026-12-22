@@ -82,6 +82,7 @@ PRIVATE = {
     "editor.preview": "asset.preview shows any asset",
     "operation.cancel": "the same as session.stop",
     "sdk.list": "sdk.catalog has the same data",
+    "agents.guide": "the person adds it in the window",
     "agent.listen": "belongs to the window", "agent.answer": "belongs to the window",
     "agent.connect": "belongs to the window",
     "git.identity": "the person says who they are",

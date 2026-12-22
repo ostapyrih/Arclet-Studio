@@ -157,6 +157,9 @@ class AgentSection extends StatelessWidget {
                 Text(studio.t('agentOtherText')),
                 CopyBox(studio, studio.t('agentOther'), setup['config']),
                 const SizedBox(height: 18),
+                Text(studio.t('agentGuideText'), style: ctx.small),
+                GuideButton(studio),
+                const SizedBox(height: 18),
                 Text(studio.t('agentSafe'), style: ctx.small),
               ],
             ),
@@ -210,6 +213,41 @@ class AgentSection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Puts AGENTS.md and CLAUDE.md into the game, never over the person's own.
+class GuideButton extends StatefulWidget {
+  final Studio studio;
+  const GuideButton(this.studio, {super.key});
+  @override
+  State<GuideButton> createState() => _GuideButtonState();
+}
+
+class _GuideButtonState extends State<GuideButton> {
+  String? _done;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: _done != null
+        ? Text(_done!)
+        : OutlinedButton(
+            onPressed: () async {
+              final studio = widget.studio;
+              String text;
+              try {
+                final made = await studio.agentGuide();
+                text = made.isEmpty
+                    ? studio.t('agentGuideThere')
+                    : studio.t('agentGuideDone', [made.join(', ')]);
+              } catch (e) {
+                text = '$e';
+              }
+              if (mounted) setState(() => _done = text);
+            },
+            child: Text(context.t('agentGuide')),
+          ),
+  );
 }
 
 /// Text to take elsewhere, with a button that copies it.

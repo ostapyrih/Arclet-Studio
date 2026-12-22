@@ -3,7 +3,7 @@ import argparse
 import hashlib
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
-from . import platform_io
+from . import platform_io, usb
 import os
 import queue
 import re
@@ -361,6 +361,8 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
     if expected_board and ready[1] != expected_board.encode():
         raise ValueError(f"Expected {expected_board} firmware, got {ready[1].decode(errors='replace')}.")
+    if not proc:
+        usb.remember(getattr(conn, "port", None), ready[1].decode(errors="replace"))
     prefix = b"arc:" if ready[1] == b"heltec-v3" else b""
     if development:
         conn.write(development[0])
@@ -667,9 +669,8 @@ def main(argv=None):
         except ImportError:
             parser.error("Install arclet-studio-core[usb] for USB support.")
     if args.devices:
-        from serial.tools.list_ports import comports
-        for port in sorted(comports()):
-            print(f"{port.device}\t{port.description}")
+        for row in usb.listed():
+            print(f"{row['port']}\t{row['name'] or 'not checked yet'}")
         return 0
     if args.install or args.games or args.remove:
         if not args.port or args.development or args.installed or bool(args.game) != args.install:

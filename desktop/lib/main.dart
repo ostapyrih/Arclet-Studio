@@ -502,8 +502,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         Icons.videogame_asset_outlined,
                         '${d['name']}',
                       ),
-                    for (final port in studio.ports)
-                      ('usb:$port', Icons.usb_rounded, port),
+                    for (final p in studio.ports)
+                      if (p['name'] != null ||
+                          studio.target == 'usb:${p['port']}')
+                        (
+                          'usb:${p['port']}',
+                          Icons.usb_rounded,
+                          '${p['name'] ?? context.t('usbUnknown')} · ${p['port']}',
+                        ),
                     ('', Icons.tune_rounded, context.t('manageDevices')),
                   ])
                     DropdownMenuItem(

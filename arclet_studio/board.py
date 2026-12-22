@@ -3,6 +3,7 @@ import contextlib
 import re
 
 from .devconsole import BoardError, boot
+from . import usb
 from .run import console, send, signer, studio_reply
 
 GAME = re.compile(rb"dev (dev\.[a-z0-9][a-z0-9_-]{0,26}) (\d+\.\d+\.\d+) (\d+) (\d+) (game|driver)")
@@ -43,9 +44,16 @@ class Board:
 def connect(port):
     """Restarts the console into its developer mode. BoardError tells why it did not work."""
     with console(port) as conn:
-        boot(conn)
+        try:
+            boot(conn)
+        except BoardError as exc:
+            if exc.code == "mode_off":
+                usb.remember(port, "")
+            raise
         heard = []
         ready = studio_reply(conn, None, 30, heard.append).split()
+        if len(ready) == 2 and ready[0] == b"ready":
+            usb.remember(port, ready[1].decode(errors="replace"))
         if "[dev] install-v1" not in heard:
             raise BoardError("old_system")
         if len(ready) != 2 or ready[0] != b"ready":

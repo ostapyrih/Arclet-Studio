@@ -1,6 +1,7 @@
 """OS adapters for Core workers, QEMU UART, terminal and session transport."""
 import contextlib
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -61,6 +62,33 @@ def trust_the_web():
     refuses sites that open in the browser. OpenSSL reads this file in addition to the Windows store."""
     if WINDOWS:
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+
+
+def registry(root, key, name):
+    import winreg
+    try:
+        with winreg.OpenKey(getattr(winreg, root), key) as opened:
+            return os.path.expandvars(str(winreg.QueryValueEx(opened, name)[0]))
+    except OSError:
+        return ""
+
+
+def git():
+    """The git program. On Windows a program keeps the PATH it was started with, so a git installed
+    since, by winget for example, is looked up where Windows and its installer wrote it down."""
+    found = shutil.which("git")
+    if found or not WINDOWS:
+        return found
+    paths = [registry("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "Path"),
+             registry("HKEY_CURRENT_USER", "Environment", "Path")]
+    for root in ("HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"):
+        if folder := registry(root, r"SOFTWARE\GitForWindows", "InstallPath"):
+            paths.append(os.path.join(folder, "cmd"))
+    for name, rest in (("ProgramFiles", r"Git\cmd"), ("LOCALAPPDATA", r"Programs\Git\cmd"),
+                       ("LOCALAPPDATA", r"Microsoft\WinGet\Links")):
+        if os.environ.get(name):
+            paths.append(os.path.join(os.environ[name], rest))
+    return shutil.which("git", path=os.pathsep.join(p for p in paths if p))
 
 
 def lock_flash(file):

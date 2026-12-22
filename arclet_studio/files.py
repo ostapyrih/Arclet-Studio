@@ -151,13 +151,36 @@ def write(root, path, text=None, data=None):
     return dict(path=path, bytes=len(body))
 
 
+def studio_files():
+    """The formats Studio keeps, with the files of its own template as the example."""
+    here = Path(__file__).parent
+    text = (here / "guides/studio-files.md").read_text(encoding="utf-8")
+    base = here / "templates/2d"
+    for file in (base / "studio.json", base / "assets.json", *sorted((base / "scenes").glob("*.json"))):
+        text += f"\n`{file.relative_to(base).as_posix()}`:\n\n```json\n{file.read_text(encoding='utf-8').strip()}\n```\n"
+    return text
+
+
+def guide(root):
+    """What an agent reads first when it opens the folder, with or without the MCP server."""
+    made = []
+    for name, text in (("AGENTS.md", (Path(__file__).parent / "guides/AGENTS.md").read_text(encoding="utf-8")),
+                       ("CLAUDE.md", "@AGENTS.md\n")):
+        if not (root / name).exists() and not (root / name).is_symlink():
+            (root / name).write_text(text, encoding="utf-8", newline="\n")
+            made.append(name)
+    return dict(created=made)
+
+
 def docs(root, name=None):
     """The guides of the SDK this game is pinned to: their list, or one of them."""
     folder = sdk.sdk_root(sdk.metadata(root).get("sdk")) / "sdk/docs/en"
     names = sorted(p.stem for p in folder.glob("*.md"))
     if name is None:
-        return dict(guides=names)
-    check(name in names, "name", "expected one of " + ", ".join(names))
+        return dict(guides=[*names, "studio-files"])
+    if name == "studio-files":
+        return dict(guide=name, text=studio_files())
+    check(name in names, "name", "expected one of " + ", ".join([*names, "studio-files"]))
     return dict(guide=name, text=(folder / f"{name}.md").read_text(encoding="utf-8"))
 
 

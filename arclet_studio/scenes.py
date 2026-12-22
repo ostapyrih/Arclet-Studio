@@ -9,6 +9,9 @@ from . import check_sdk, components
 from .components import BOUND, BUTTONS, NAME as ID
 
 
+FILES = ("studio.json", "assets.json", "scenes/", "prefabs/")
+
+
 def check(ok, where, reason):
     if not ok:
         raise ValueError(f"{where}: {reason}")
@@ -18,6 +21,9 @@ def fields(data, where, required, optional=()):
     check(isinstance(data, dict), where, "expected object")
     missing = set(required) - data.keys()
     extra = data.keys() - set(required) - set(optional)
+    if where == "studio.json" and "scenes" in extra:
+        raise ValueError("studio.json: Studio did not write this file. It has no list of \"scenes\": they are the files "
+                         "scenes/*.scene.json. Its fields are schema, start, assets and runtime")
     check(not missing and not extra, where, f"missing {sorted(missing)}, unknown {sorted(extra)}")
 
 
@@ -31,6 +37,44 @@ def read(path):
         return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"{path}: invalid JSON") from exc
+
+
+def listed(entries):
+    """The assets of a game, in the only form the SDK reads."""
+    check(isinstance(entries, list), "assets.json",
+          'expected a list such as [{"type": "sprite", "name": "hero", "file": "assets/hero.png"}]')
+    for i, entry in enumerate(entries):
+        check(isinstance(entry, dict) and isinstance(entry.get("type"), str) and isinstance(entry.get("name"), str),
+              f"assets.json/{i}", "expected an object with type, name and file")
+    return entries
+
+
+def use(root):
+    """How the game is made: "scenes" run it, "code" is its own game_main; and what is wrong with the scenes."""
+    if not (root / "studio.json").is_file():
+        return "code", None
+    try:
+        index(root)
+        problem = None
+    except (ValueError, KeyError, AttributeError, TypeError) as error:
+        problem = str(error)
+    try:
+        data = read(root / "studio.json")
+    except ValueError:
+        data = None
+    return "scenes" if not isinstance(data, dict) or "runtime" in data else "code", problem
+
+
+def inspect(root):
+    """Before a build: what is wrong with the project files, instead of an error inside the compiler.
+
+    Returns what is wrong with scenes this game does not run: the build does not need them."""
+    if (root / "assets.json").is_file():
+        listed(read(root / "assets.json"))
+    way, problem = use(root)
+    if problem and way == "scenes":
+        raise ValueError(problem if problem.startswith(FILES) else "studio.json: " + problem)
+    return problem
 
 
 def version(data, pin, where):
@@ -141,7 +185,7 @@ class Index:
         check(isinstance(bindings, dict), "studio.json/assets", "expected ID to SDK name map")
         if not bindings:
             return
-        check(isinstance(entries, list), "assets.json", "expected array")
+        listed(entries)
         names = {}
         for i, entry in enumerate(entries):
             name = entry.get("name") if isinstance(entry, dict) else None

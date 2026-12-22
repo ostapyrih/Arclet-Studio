@@ -176,8 +176,7 @@ class Assets:
             self.entries = deepcopy(editor.files.get("assets.json", []))
         else:
             self.entries = scenes.read(self.file) if self.file.exists() else []
-        check(isinstance(self.entries, list) and all(isinstance(e, dict) for e in self.entries),
-              "assets.json", "expected array")
+        scenes.listed(self.entries)
 
     def find(self, name):
         found = next((i for i, e in enumerate(self.entries) if e.get("name") == name), None)

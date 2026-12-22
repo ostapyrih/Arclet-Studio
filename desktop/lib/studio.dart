@@ -409,6 +409,13 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  Future<List<String>> agentGuide() async {
+    final Json made = await core!.call('agents.guide');
+    await _files();
+    notifyListeners();
+    return List<String>.from(made['created']);
+  }
+
   /// How an agent joins this project: the command and the configuration.
   Future<Json> agentSetup() async => await core!.call('agent.connect', {
     if (!install.local) 'python': install.stable,
@@ -502,11 +509,16 @@ class Studio extends ChangeNotifier {
   }
 
   /// Reads the tree again. The start scene is what an editor shows first.
+  String? _problem;
   Future<void> _files() async {
     final Json tree = await core!.call('project.files');
     files = tree;
     artRevision++;
     if (tree['scenes'] == true && tree['problem'] == null) await editor.load();
+    if (tree['problem'] case final String text when text != _problem) {
+      note(t('sceneProblem', [text]), 'failed');
+    }
+    _problem = tree['problem'];
     if (entry == null) {
       selected = null;
       for (final Json row in tree['entries']) {
@@ -901,14 +913,16 @@ class Studio extends ChangeNotifier {
   bool _asking = false;
 
   List<Json> get consoles => List<Json>.from(devices['consoles'] ?? const []);
-  List<String> get ports => List<String>.from(devices['ports'] ?? const []);
+
+  /// Boards on USB cables. The name is null until Studio has talked to one.
+  List<Json> get ports => List<Json>.from(devices['ports'] ?? const []);
 
   /// Where the next run goes: '' is the simulator, also when the chosen
   /// console is gone.
   String get target {
     final chosen = prefs.target;
     return consoles.any((d) => 'device:${d['id']}' == chosen) ||
-            ports.any((p) => 'usb:$p' == chosen)
+            ports.any((p) => 'usb:${p['port']}' == chosen)
         ? chosen
         : '';
   }
@@ -992,6 +1006,7 @@ class Studio extends ChangeNotifier {
       });
       board = result['console'];
     });
+    await refreshDevices(); // the console has told its name
   }
 
   bool hasTool(String name) => List<Json>.from(

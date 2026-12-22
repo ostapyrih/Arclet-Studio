@@ -627,7 +627,7 @@ class Core:
                 service = self.cloud(root, service)
             elif enabled:
                 raise ValueError("Choose Development for USB Cloud Data")
-            if device is not None or port not in projects.devices()["ports"]:
+            if device is not None or not self.plugged(port):
                 raise ValueError("Choose a detected USB port")
         elif target == "qemu":
             if port is not None:
@@ -682,8 +682,12 @@ class Core:
         devices.remove(id)
         self.notify(dict(event="devices"))
 
+    @staticmethod
+    def plugged(port):
+        return any(row["port"] == port for row in projects.devices()["ports"])
+
     def on_board(self, action, port, **params):
-        if port not in projects.devices()["ports"]:
+        if not self.plugged(port):
             raise ValueError("Choose a detected USB port")
         return self.start("console." + action, port=port, **params)
 
@@ -876,6 +880,7 @@ class Core:
             "project.files": lambda: files.tree(self.project()),
             "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,
             "sdk.docs": lambda name=None: files.docs(self.project(), name),
+            "agents.guide": lambda: files.guide(self.project()),
             "agent.listen": self.agents.listen, "agent.answer": self.agents.answer, "agent.connect": self.agents.connect,
             "asset.inspect": lambda path: self.assets().inspect(path),
             "asset.propose": lambda path: self.assets().propose(path),

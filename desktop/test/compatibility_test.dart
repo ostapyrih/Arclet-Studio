@@ -52,6 +52,7 @@ void main() {
       'agent.listen',
       'agent.answer',
       'agent.connect',
+      'agents.guide',
       'player.add',
       'player.select',
       'inspector.subscribe',

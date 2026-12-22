@@ -155,24 +155,35 @@ class DevicesPage extends StatelessWidget {
           Text(context.t('noUsb'), style: context.small)
         else
           card([
-            for (final port in ports)
+            for (final p in ports)
               ListTile(
                 leading: Icon(Icons.usb_rounded, color: context.c.muted),
-                title: Text(context.t('usbConsole', [port])),
-                subtitle: Text(context.t('usbHint'), style: context.small),
+                title: Text('${p['name'] ?? context.t('usbUnknown')}'),
+                subtitle: Text(
+                  p['name'] == null
+                      ? context.t('usbCheckHint', [p['port']])
+                      : '${p['port']}',
+                  style: context.small,
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _choice(context, 'usb:$port'),
-                    const SizedBox(width: 6),
+                    if (p['name'] != null) ...[
+                      _choice(context, 'usb:${p['port']}'),
+                      const SizedBox(width: 6),
+                    ],
                     OutlinedButton(
                       onPressed: studio.busy
                           ? null
                           : () => showDialog<void>(
                               context: context,
-                              builder: (_) => BoardDialog(studio, port),
+                              builder: (_) => BoardDialog(studio, p['port']),
                             ),
-                      child: Text(context.t('boardGames')),
+                      child: Text(
+                        context.t(
+                          p['name'] == null ? 'usbCheck' : 'boardGames',
+                        ),
+                      ),
                     ),
                   ],
                 ),

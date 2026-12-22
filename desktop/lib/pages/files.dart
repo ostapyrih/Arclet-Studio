@@ -162,7 +162,10 @@ class _FilesPageState extends State<FilesPage> {
         if (studio.files?['problem'] case final String problem)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(problem, style: context.small.copyWith(color: c.rose)),
+            child: SelectableText(
+              problem,
+              style: context.small.copyWith(color: c.rose),
+            ),
           ),
         Expanded(
           child: rows.isEmpty

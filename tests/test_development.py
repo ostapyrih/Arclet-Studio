@@ -67,7 +67,7 @@ class Development(TestCase):
             (core.root / "build/game.development.arc").write_bytes(b"abc")
             with patch("arclet_studio.core.Job") as job, patch("arclet_studio.core.sdk.Project.open") as project, \
                     patch("arclet_studio.core.sdk.metadata", return_value={"version": "0.1.0", "requires": {"features": [feature]}}), \
-                    patch("arclet_studio.core.projects.devices", return_value={"ports": ["mono"]}):
+                    patch("arclet_studio.core.projects.devices", return_value={"ports": [dict(port="mono", name="Mono")]}):
                 project.return_value.id = "game"
                 for target in ("qemu", "host"):
                     with self.assertRaises(ValueError):

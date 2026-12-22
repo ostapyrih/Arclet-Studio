@@ -6,10 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 
+from . import platform_io
 from .editor import encode
 
 IGNORE = "/build/\n/dist/\n*.arc\n*.arcb\n__pycache__/\nnode_modules/\n.DS_Store\n"
@@ -45,7 +45,7 @@ def clean(text):
 
 
 def run(root, *args, data=None, codes=(0,), timeout=60, read=True):
-    program = shutil.which("git")
+    program = platform_io.git()
     if not program:
         raise GitError("Install git first", "none")
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1", GIT_EDITOR="true", LC_ALL="C.UTF-8",
@@ -119,7 +119,7 @@ def identity(root, name=None, email=None):
 
 
 def state(root):
-    if not shutil.which("git"):
+    if not platform_io.git():
         return dict(installed=False, repository=False)
     top = prefix(root)
     if top is None:
