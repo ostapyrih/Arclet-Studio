@@ -1,4 +1,5 @@
 """Run SDK service scenarios from the extracted check archive in a clean directory."""
+import os
 import argparse
 from importlib import import_module
 from pathlib import Path
@@ -27,7 +28,7 @@ def main():
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run checks without Python optimization")
-    examples = sdk_root("0.2.2") / "sdk/examples"
+    examples = sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.2")) / "sdk/examples"
     command = ["arclet"] if args.via == "cli" else [sys.executable, "-IB", "-m", "arclet_studio"]
     for service, name in PROJECTS.items():
         if args.service and args.service != service:

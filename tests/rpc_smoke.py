@@ -25,7 +25,7 @@ class Client:
         msg = json.loads(first + self.process.stdout.readline())
         if "method" in msg:
             self.events.append(msg["params"])
-            if msg["params"]["event"] != "profile":
+            if msg["params"]["event"] not in ("profile", "log"):
                 print(msg["params"]["operation"], msg["params"]["event"], flush=True)
         return msg
 
@@ -40,7 +40,7 @@ class Client:
     def wait(self, operation, event):
         while True:
             for msg in self.events:
-                if msg["operation"] == operation and msg["event"] != "profile":
+                if msg["operation"] == operation and msg["event"] not in ("profile", "log"):
                     assert msg["event"] == event, msg
                     self.events.remove(msg)
                     return msg

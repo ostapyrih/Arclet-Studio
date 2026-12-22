@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from arclet_sdk import install
+from arclet_sdk import install, install_published
 
 
 def main():
@@ -17,6 +17,9 @@ def main():
         source = Path(os.environ["ARCLET_SDK_SOURCE"])
         version = json.loads((source / "sdk.json").read_bytes())["version"]
         sdk = install(version, source=source)
+        os.environ["ARCLET_SDK_PIN"] = version
+        if version != "0.2.2":
+            install_published("0.2.2")  # the examples here pin a published SDK
         if os.environ.get("ARCLET_INSPECTOR_SMOKE") == "1":
             subprocess.run([sys.executable, Path(__file__).with_name("scene_game_smoke.py").resolve()],
                            cwd=work, check=True, timeout=300)

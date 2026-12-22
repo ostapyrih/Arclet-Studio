@@ -1,4 +1,5 @@
 """Scene Run acceptance with a clean copy of the pinned SDK example."""
+import os
 import argparse
 from pathlib import Path
 import re
@@ -50,7 +51,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        game = shutil.copytree(sdk_root("0.2.2") / "sdk/examples/scene-run", root / "scene-run")
+        game = shutil.copytree(sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.2")) / "sdk/examples/scene-run", root / "scene-run")
         subprocess.run(["arclet", "build", game], cwd=root, check=True, timeout=180)
         package = game / "build/scene-run.arc"
         print("Package bytes", package.stat().st_size)
