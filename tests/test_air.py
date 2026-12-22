@@ -32,6 +32,18 @@ class AirTest(unittest.TestCase):
             except OSError:
                 pass
 
+    def silent(self, receiver):
+        receiver.settimeout(.3)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                self.fail(f"heard {receiver.recv(256)}")
+            except TimeoutError:
+                return
+            except ConnectionResetError:
+                pass  # Windows: an earlier packet met no Studio
+        self.fail("no silence")
+
     def test_packets_reach_the_others_and_survive_the_first_studio(self):
         to = ("127.0.0.1", port())
         a, b = self.console(), self.console()
@@ -40,16 +52,12 @@ class AirTest(unittest.TestCase):
         with air.carry(to[1]):
             try:
                 self.assertEqual(self.heard(a, b, b"x" * 20, to), b"x" * 20)
-                a.settimeout(.3)
-                with self.assertRaises(TimeoutError):  # nobody hears himself
-                    a.recv(256)
+                self.silent(a)  # nobody hears himself
             finally:
                 first.__exit__(None, None, None)
             self.assertEqual(self.heard(b, a, b"y" * 250, to), b"y" * 250)
             a.sendto(b"z" * 251, to)
-            b.settimeout(.3)
-            with self.assertRaises(TimeoutError):  # longer than ESP-NOW carries
-                b.recv(256)
+            self.silent(b)  # longer than ESP-NOW carries
 
 
 if __name__ == "__main__":
