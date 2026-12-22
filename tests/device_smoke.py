@@ -7,9 +7,10 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+from unittest import mock
 
-from arclet_studio import devices, tools
-from arclet_studio.console import SAMPLES, session
+from arclet_studio import console, devices, tools
+from arclet_studio.console import SAMPLES, session, studio_reply
 from arclet_studio.platform_io import trust_the_web
 
 GAME = Path(__file__).with_name("fixtures") / "beacon-step.arc"  # beacon-step of SDK 0.2.5, unsigned
@@ -125,6 +126,32 @@ def browse(hardware, media):
         devices.remove(ident)
 
 
+def silent(hardware, media):
+    """A console that does not start is started once more, on the same flash and with a new screen."""
+    kind, log, waits = devices.HARDWARE[hardware], [], []
+    media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + SAMPLES * 2)))
+    ident = devices.create(hardware)["id"]
+
+    def reply(conn, proc, timeout, *args):
+        waits.append(timeout)
+        if len(waits) == 1:
+            raise console.NoReply()
+        return studio_reply(conn, proc, timeout, *args)
+
+    try:
+        with mock.patch.object(console, "studio_reply", reply), \
+                session(dict(device=ident, package=str(GAME), media=str(media)), lambda _, **data: log.append(data.get("text"))) as game:
+            assert waits == [30, 90] and "The console did not start. Starting it again" in log, (waits, log)
+            game.send_input(b"Q")
+            deadline = time.monotonic() + 40
+            while game.exit_code is None and time.monotonic() < deadline:
+                game.poll()
+            assert game.panel.failure is None, game.panel.failure
+        print(f"{hardware}: started again after a silent start", flush=True)
+    finally:
+        devices.remove(ident)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hardware", nargs="*", default=list(devices.HARDWARE))
@@ -137,8 +164,8 @@ def main():
     failed = []
     with tempfile.TemporaryDirectory() as work:
         for hardware in args.hardware:
-            for check in (exercise, browse):
-                faulthandler.dump_traceback_later(90, exit=True)
+            for check in (exercise, browse) + (silent,) * (hardware == args.hardware[0]):
+                faulthandler.dump_traceback_later(150, exit=True)
                 try:
                     check(hardware, Path(work) / check.__name__)
                 except Exception as exc:

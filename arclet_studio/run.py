@@ -251,6 +251,10 @@ def connection(server, proc, timeout=30):
                 raise ValueError("The emulator did not start in time.") from None
 
 
+class NoReply(ValueError):
+    """The console said nothing to Studio in time."""
+
+
 def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -265,7 +269,7 @@ def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):
             raise ValueError(line.decode(errors="replace").strip())
         if on_log and line and not line.startswith(b"[profile]"):
             on_log(line.decode(errors="replace").rstrip())
-    raise ValueError("No Studio reply. Use current developer firmware, the correct USB port and a free serial console.")
+    raise NoReply("No Studio reply. Use current developer firmware, the correct USB port and a free serial console.")
 
 
 class DevelopmentError(ValueError):
@@ -311,7 +315,7 @@ def signer(package):
     return b" " + key.encode() if known else b""
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None):
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None):
     supported = False
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
 
@@ -322,7 +326,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
         if on_log:
             on_log(line)
 
-    ready = studio_reply(conn, proc, 90 if proc else 30, greeting).split()
+    ready = (ready or studio_reply(conn, proc, 90 if proc else 30, greeting)).split()
     if development and (proc or installed or not supported or ready != [b"ready", b"breadboard-mono"]):
         raise DevelopmentError("Development requires current Breadboard Mono firmware over USB")
     if len(ready) != 2 or ready[0] != b"ready":

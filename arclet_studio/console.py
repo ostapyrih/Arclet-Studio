@@ -12,7 +12,7 @@ import threading
 import time
 
 from . import devices
-from .run import Session, SYSTEM_PROFILES, deploy, emulator, emulator_binary, studio_reply
+from .run import NoReply, Session, SYSTEM_PROFILES, deploy, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
 SAMPLES = 4096
@@ -179,8 +179,7 @@ def session(params, emit):
         if version := re.fullmatch(r"Arclet (\d+\.\d+\.\d+), system_[ab]", text):
             devices.booted(ident, version[1])
 
-    with ExitStack() as stack:
-        stack.enter_context(devices.hold(ident))
+    def start(stack, patience):
         work = stack.enter_context(tempfile.TemporaryDirectory(prefix="arclet-panel-"))
         panel = Panel(stack, params["media"], kind, work)
         profile = SYSTEM_PROFILES[data["hardware"]]
@@ -189,13 +188,34 @@ def session(params, emit):
             battery=80, flash=path / devices.FLASH, ports=panel.ports))
         line = Line(conn)
         panel.connect(stack, line)
+        ready = studio_reply(line, proc, patience, log)
+        if ready.split() != [b"ready", profile.env.encode()]:
+            raise ValueError("This console has an unexpected system. Reset it in the Device Manager")
+        return panel, line, proc, ready, profile
+
+    with ExitStack() as stack:
+        stack.enter_context(devices.hold(ident))
+        # Rarely an emulator stops while the system starts: one more start helps where waiting does not.
+        first = ExitStack()
+        try:
+            panel, line, proc, ready, profile = start(first, 30)
+        except NoReply:
+            first.close()
+            log("The console did not start. Starting it again")
+            try:
+                panel, line, proc, ready, profile = start(stack, 90)
+            except NoReply:
+                raise ValueError("The console did not start. Reset it in the Device Manager") from None
+        except BaseException:
+            first.close()
+            raise
+        else:
+            stack.push(first)
         info, prefix = None, b""
         if package:
             from arclet_compat import parse
             info = parse(package).info()
-            prefix = deploy(line, proc, package, None, profile.env, on_log=log)
-        elif studio_reply(line, proc, 90, log).split() != [b"ready", profile.env.encode()]:
-            raise ValueError("This console has an unexpected system. Reset it in the Device Manager")
+            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready)
         game = Session(line, proc, prefix, compatibility=info)
         game.panel = panel
         yield game

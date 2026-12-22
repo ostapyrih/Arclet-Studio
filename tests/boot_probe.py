@@ -21,8 +21,8 @@ console.Panel.connect = connect
 reply = console.studio_reply
 def limited(conn, proc, timeout, on_log=None, **k):
     try:
-        return reply(conn, proc, 25, on_log, **k)
-    except ValueError as exc:
+        return reply(conn, proc, min(timeout, 25), on_log, **k)
+    except console.NoReply as exc:
         panel = seen["panel"]
         print("HANG", exc, "buffer", bytes(conn.conn.buffer)[-300:], flush=True)
         panel.ended.set(); time.sleep(.6)
@@ -39,8 +39,11 @@ with tempfile.TemporaryDirectory() as work:
         media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + console.SAMPLES * 2)))
         ident = devices.create(hardware)["id"]
         try:
-            with console.session(dict(device=ident, media=str(media)), lambda e, **d: lines.append(f"{time.monotonic() - start:5.1f} {d.get('text')}")):
-                print(number, "ready", round(time.monotonic() - start, 1), flush=True)
+            with console.session(dict(device=ident, media=str(media), package=str(Path(__file__).with_name('fixtures') / 'beacon-step.arc')), lambda e, **d: lines.append(f"{time.monotonic() - start:5.1f} {d.get('text')}")):
+                took = time.monotonic() - start
+                if took > 20:
+                    bad += 1; print(number, "SLOW", *lines, sep="\n   ")
+                print(number, "ready", round(took, 1), flush=True)
         except Exception as exc:
             bad += 1; print(number, "FAILED", exc, *lines, sep="\n   ", flush=True)
         finally:
