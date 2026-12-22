@@ -190,7 +190,9 @@ python tests/qemu_smoke.py jumper/build/jumper.arc --profile h1
 Tool releases use a tag matching the wheel version. See the
 [latest release](https://github.com/ostapyrih/Arclet-Studio/releases/latest) and the [version matrix](https://ostapyrih.github.io/Arclet-Docs/versions/).
 Each GitHub Release has `release.json` (version, source commit, compatibility
-and asset digests) and `SHA256SUMS` (SHA-256 checksums including the manifest).
+and asset digests) and `SHA256SUMS` for the Python package. Every archive for a
+system has its own signed manifest beside it, such as
+`core-x86_64-pc-windows-msvc.json`, and appears when that system is built.
 When upgrading a fixed dependency, use a new tag rather than replacing an
 asset. Arclet OS also pins each required archive digest in its own lockfile.
 

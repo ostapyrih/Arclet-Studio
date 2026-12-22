@@ -1,8 +1,7 @@
 import json
 from pathlib import Path
-import subprocess
+import re
 import tempfile
-import tomllib
 import unittest
 
 from cryptography.exceptions import InvalidSignature
@@ -17,20 +16,23 @@ class DistributionTests(unittest.TestCase):
             folder = Path(tmp)
             archive = folder / "desktop-x86_64-pc-windows-msvc.zip"
             archive.write_bytes(b"fixture")
-            dist.stage(folder, "desktop")
+            with self.assertRaisesRegex(ValueError, "regular"):  # without its installer
+                dist.stage(folder, "desktop")
+            version = re.search(r"^version: (.*)\+", (dist.ROOT / "desktop/pubspec.yaml").read_text(), re.M)[1]
+            (folder / f"ArcletStudio-Setup-{version}.exe").write_bytes(b"setup")
+            manifest = dist.stage(folder, "desktop")
             key = Ed25519PrivateKey.generate()
-            dist.sign(folder, key)
-            manifest = folder / "release.json"
-            version = json.loads(manifest.read_bytes())["release_version"]
+            dist.sign(manifest, key)
+            self.assertEqual(json.loads(manifest.read_bytes())["release_version"], version)
 
             def verify():
-                return dist.verify(folder, key.public_key(), "desktop", version)
+                return dist.verify(manifest, key.public_key(), "desktop", version)
 
             self.assertEqual(verify()["assets"][archive.name]["arch"], "x64")
             with self.assertRaises(ValueError):
-                dist.verify(folder, key.public_key(), "studio", version)
+                dist.verify(manifest, key.public_key(), "studio", version)
             with self.assertRaises(InvalidSignature):
-                dist.verify(folder, Ed25519PrivateKey.generate().public_key(), "desktop", version)
+                dist.verify(manifest, Ed25519PrivateKey.generate().public_key(), "desktop", version)
             archive.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 verify()
@@ -39,25 +41,17 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaises(InvalidSignature):
                 verify()
 
-    def test_macos_joins_a_published_core(self):
-        version = tomllib.loads((dist.ROOT / "pyproject.toml").read_text())["project"]["version"]
-        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dist.ROOT, text=True).strip()
-        key = Ed25519PrivateKey.generate()
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "release.json").write_text(json.dumps(dict(
-                schema=1, component="studio", release_version=version, source_commit=commit,
-                compatibility={}, assets={})))
-            for names in (["core-x86_64-pc-windows-msvc.zip", "core-x86_64-unknown-linux-gnu.tar.gz"],
-                          ["core-aarch64-apple-darwin.tar.gz", "core-x86_64-apple-darwin.tar.gz"]):
-                before = json.loads((folder / "release.json").read_bytes())["assets"]
-                for name in names:
-                    (folder / name).write_bytes(name.encode())
-                dist.stage(folder, "studio")
-                dist.sign(folder, key)
-                after = dist.verify(folder, key.public_key(), "studio", version)["assets"]
-                self.assertEqual(after, before | {name: after[name] for name in names})
-            self.assertEqual(len(after), 4)
+    def test_every_system_has_its_own_manifest(self):
+        for name in ("core-x86_64-pc-windows-msvc.zip", "core-aarch64-apple-darwin.tar.gz"):
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                (folder / name).write_bytes(b"core")
+                manifest = dist.stage(folder, "studio")
+                self.assertEqual(manifest.name, name.replace(".zip", "").replace(".tar.gz", "") + ".json")
+                self.assertEqual(list(json.loads(manifest.read_bytes())["assets"]), [name])
+                (folder / "core-x86_64-unknown-linux-gnu.tar.gz").write_bytes(b"other")
+                with self.assertRaisesRegex(ValueError, "one system"):
+                    dist.stage(folder, "studio")
 
     def test_reject_unsafe_names(self):
         for name in ("../escape", "/absolute", "C:\\bad", "file:stream"):

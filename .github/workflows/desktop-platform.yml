@@ -1,0 +1,122 @@
+name: Desktop for one system
+# Builds, signs and publishes by itself, without waiting for the other systems.
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+      core:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev ninja-build xvfb
+      - run: python -m pip install 'cryptography>=41'
+      - name: Prepare the compiler for the installer
+        if: runner.os == 'Windows'
+        run: python tools/make_installer.py toolchain "$env:RUNNER_TEMP/tools"
+      - name: Build native shell
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -e
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build "${RUNNER_OS,,}" --release
+      - name: Install authenticated Core and test the bundle
+        env:
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+          CORE_VERSION: ${{ inputs.core }}
+        shell: bash
+        run: |
+          set -e
+          mkdir dist
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            dir=desktop/build/windows/x64/runner/Release
+            python tools/prepare_install.py "$dir" ArcletStudio.exe --published-core "$CORE_VERSION"
+            "$dir/ArcletStudio.exe" --smoke-core
+            python -m zipfile -c dist/desktop-x86_64-pc-windows-msvc.zip "$dir"/*
+          else
+            dir=desktop/build/linux/x64/release/bundle
+            python tools/prepare_install.py "$dir" arclet_studio_ui --published-core "$CORE_VERSION"
+            xvfb-run -a "$dir/arclet_studio_ui" --smoke-core
+            tar -C "$dir" -czf dist/desktop-x86_64-unknown-linux-gnu.tar.gz .
+          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python tools/make_installer.py windows "$dir" dist "$RUNNER_TEMP/tools"
+          else
+            python tools/make_installer.py debian "$dir" dist
+          fi
+      - name: Install like a new user, run a game, install again, uninstall
+        if: runner.os == 'Windows'
+        run: tools/check_installer.ps1
+      - name: Install the package, run a game, remove it
+        if: runner.os == 'Linux'
+        env:
+          ARCLET_HOME: ${{ runner.temp }}/Дані Arclet
+        run: |
+          set -e
+          sudo apt-get install -y ./dist/arclet-studio_*_amd64.deb
+          xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-core
+          xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-windows
+          xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-game
+          sudo apt-get remove -y arclet-studio
+          test ! -e /opt/arclet-studio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desktop-${{ inputs.os }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Desktop-${{ inputs.os }}
+          path: dist
+      - run: python -m pip install 'cryptography>=41'
+      - name: Sign
+        env:
+          ARCLET_RELEASE_KEY: ${{ secrets.ARCLET_RELEASE_KEY }}
+          ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
+          VERSION: ${{ inputs.version }}
+        run: python tools/sign_release.py desktop "$VERSION" dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: tools/publish.sh "desktop-v$VERSION" dist --notes-file desktop/RELEASE_NOTES.md --latest=false

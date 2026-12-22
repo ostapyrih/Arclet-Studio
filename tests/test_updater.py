@@ -47,8 +47,10 @@ class UpdatesTest(unittest.TestCase):
 
     def add(self, name, protocol="1", ver="1.1.0", unsafe=False):
         tag = u.PREFIX[name] + ver
-        self.rows.append(dict(tag_name=tag, prerelease=False, draft=False, body="Release notes"))
-        asset = ("desktop" if name == "desktop" else "core") + "-x86_64-pc-windows-msvc.zip"
+        stem = ("desktop" if name == "desktop" else "core") + "-x86_64-pc-windows-msvc"
+        asset = stem + ".zip"
+        self.rows.append(dict(tag_name=tag, prerelease=False, draft=False, body="Release notes",
+                              assets=[dict(name=stem + ".json.sig")]))
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("app.exe" if name == "desktop" else "core/" + u.PYTHON, b"binary")
@@ -58,16 +60,16 @@ class UpdatesTest(unittest.TestCase):
         item = dict(os="windows", arch="x64", size=len(data), sha256=hashlib.sha256(data).hexdigest())
         raw = json.dumps(dict(schema=1, component=name, release_version=ver,
                               compatibility=spec(protocol), assets={asset:item})).encode()
-        self.data[tag + "/release.json"] = raw
-        self.data[tag + "/release.json.sig"] = self.key.sign(raw)
+        self.data[f"{tag}/{stem}.json"] = raw
+        self.data[f"{tag}/{stem}.json.sig"] = self.key.sign(raw)
         return tag + "/" + asset
 
     def test_select_independent_versions_and_offline_restart(self):
         m = self.manager
         self.add("studio")
         self.add("desktop")
-        self.rows.extend([dict(tag_name="v2.0.0", draft=True, prerelease=False),
-                          dict(tag_name="desktop-v2.0.0-rc1", draft=False, prerelease=False)])
+        self.rows.extend([dict(tag_name="v2.0.0", draft=True, prerelease=False, assets=[]),
+                          dict(tag_name="desktop-v2.0.0-rc1", draft=False, prerelease=False, assets=[])])
         self.assertTrue(m.check()["updates"]["studio"]["alone"])
         for name in ("studio", "desktop"):
             old = m.pair()
@@ -80,6 +82,14 @@ class UpdatesTest(unittest.TestCase):
             self.assertEqual(json.loads(m.state.read_bytes())["previous"], old)
             offline = u.Manager(self.root, m.store, Mock(side_effect=OSError))
             self.assertEqual(offline.command("resolve", {})["versions"], staged["versions"])
+
+    def test_a_release_waits_for_this_system_only(self):
+        self.add("studio")
+        self.rows.append(dict(tag_name="v1.2.0", prerelease=False, draft=False, body="", assets=[
+            dict(name="core-x86_64-unknown-linux-gnu.json.sig"), dict(name="core-x86_64-pc-windows-msvc.zip"),
+            dict(name="core-x86_64-pc-windows-msvc.json")]))
+        found = self.manager.check()
+        self.assertEqual((found["updates"]["studio"]["version"], found["errors"]), ("1.1.0", {}))
 
     def test_keeps_two_pairs_and_survives_removed_download(self):
         m = self.manager
@@ -148,7 +158,7 @@ class UpdatesTest(unittest.TestCase):
         with patch.object(u, "extract") as unpack:
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 m.prepare({"studio":"1.1.0"})
-            self.data["v1.1.0/release.json.sig"] = bytes(64)
+            self.data["v1.1.0/core-x86_64-pc-windows-msvc.json.sig"] = bytes(64)
             with self.assertRaises(InvalidSignature):
                 m.prepare({"studio":"1.1.0"})
             unpack.assert_not_called()

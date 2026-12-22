@@ -1,4 +1,4 @@
-"""Run only on the release runner, after assembling every archive."""
+"""Run only on the release runner. Signs release.json of the wheel or stages and signs one archive."""
 import argparse
 import base64
 import os
@@ -21,9 +21,11 @@ def main():
     key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(secret, validate=True))
     if key.public_key().public_bytes_raw() != base64.b64decode(public, validate=True):
         raise SystemExit("Signing key does not match the embedded trust anchor")
-    stage(args.folder, args.component)
-    sign(args.folder, key)
-    verify(args.folder, key.public_key(), args.component, args.version)
+    manifest = args.folder / "release.json"
+    if not manifest.exists():
+        manifest = stage(args.folder, args.component)
+    sign(manifest, key)
+    verify(manifest, key.public_key(), args.component, args.version)
 
 
 if __name__ == "__main__":

@@ -86,6 +86,12 @@ def extract(archive, directory):
             source.extractall(directory, filter="data")
 
 
+def package(name):
+    """The archive of this system. Its signed manifest has the same name with .json."""
+    triple, system, _ = target()
+    return ("core" if name == "studio" else "desktop") + "-" + triple, ".zip" if system == "windows" else ".tar.gz"
+
+
 class Manager:
     def __init__(self, base, store=None, download=fetch):
         self.base = base.resolve()
@@ -135,16 +141,16 @@ class Manager:
     def release(self, name, ver, notes):
         version(ver)
         url = f"https://github.com/{REPO}/releases/download/{PREFIX[name]}{ver}/"
-        raw = self.download(url + "release.json", 1024 * 1024)
-        sig = self.download(url + "release.json.sig", 64)
+        stem, suffix = package(name)
+        raw = self.download(url + stem + ".json", 1024 * 1024)
+        sig = self.download(url + stem + ".json.sig", 64)
         public = (self.base / "updater/release.pub").read_bytes()
         Ed25519PublicKey.from_public_bytes(public).verify(sig, raw)
         info = json.loads(raw)
         require((info["schema"], info["component"], info["release_version"]) == (1, name, ver),
                 "Wrong component or version")
-        triple, system, cpu = target()
-        filename = ("core" if name == "studio" else "desktop") + "-" + triple
-        filename += ".zip" if system == "windows" else ".tar.gz"
+        _, system, cpu = target()
+        filename = stem + suffix
         item = info["assets"][filename]
         require((item["os"], item["arch"]) == (system, cpu) and 0 < item["size"] <= 2**31,
                 "Invalid platform asset")
@@ -157,8 +163,11 @@ class Manager:
         rows = json.loads(self.download(f"https://api.github.com/repos/{REPO}/releases?per_page=100", 8 << 20))
         updates, errors = {}, {}
         for name, prefix in PREFIX.items():
+            # Every system publishes itself when it is built; the signature arrives last.
+            ready = package(name)[0] + ".json.sig"
             versions = {r["tag_name"][len(prefix):]: r.get("body") or "" for r in rows
                         if not r["draft"] and not r["prerelease"] and
+                        any(item["name"] == ready for item in r["assets"]) and
                         re.fullmatch(prefix + r"[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])}
             ver = max(versions, key=version, default="0.0.0")
             if version(ver) <= version(pair[name]["version"]):

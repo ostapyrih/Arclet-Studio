@@ -17,17 +17,11 @@ on:
 permissions:
   contents: read
 
-# Serialize all publish attempts for this repository, from either trigger.
-concurrency:
-  group: arclet-tool-release
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-      sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,7 +46,7 @@ jobs:
             version="${REQUESTED_VERSION}"
           fi
           python tools/build_release.py --check-version "$version"
-          printf 'version=%s\nsha=%s\n' "$version" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
       - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@06f0ec2a01e05a8e74f0c92fcd7911ac377ed64b
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@0a274c03c6d1335521d0e81ec9776ca4a1161ad6
@@ -64,92 +58,50 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  portable:
+  wheel:
     if: ${{ github.event_name == 'push' || inputs.publish == true }}
     needs: build
-    uses: ./.github/workflows/portable.yml
-    with:
-      os: '["windows-2022", "ubuntu-latest"]'
-
-  publish:
-    if: ${{ github.event_name == 'push' || inputs.publish == true }}
-    needs: [build, portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-assets
-          path: dist
       - uses: actions/checkout@v4
         with:
-          path: source
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          pattern: Core-*
-          merge-multiple: true
+          name: release-assets
           path: dist
       - run: python -m pip install 'cryptography>=41'
-      - name: Sign all portable Core assets
+      - name: Sign
         env:
           ARCLET_RELEASE_KEY: ${{ secrets.ARCLET_RELEASE_KEY }}
           ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          test "$(find dist -name 'core-*' | wc -l)" = 2
-          python source/tools/sign_release.py studio "$VERSION" dist
-      - name: Verify and publish immutable version
+          test "$(jq -r .source_commit dist/release.json)" = "$GITHUB_SHA"
+          (cd dist && sha256sum -c SHA256SUMS)
+          python tools/sign_release.py studio "$VERSION" dist
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
-          SOURCE_SHA: ${{ needs.build.outputs.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="v$VERSION"
-          case "$VERSION" in
-            *[!0-9.]*|'') echo 'Invalid release version'; exit 1 ;;
-          esac
-          test "$(jq -r .release_version dist/release.json)" = "$VERSION"
-          test "$(jq -r .source_commit dist/release.json)" = "$SOURCE_SHA"
-          (cd dist && sha256sum -c SHA256SUMS)
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Release already exists. Never replacing assets.'
-            exit 1
-          fi
-          # Resolve annotated and lightweight tags to their commit. Dispatch
-          # may create the exact tag, but must never move an existing tag.
-          status="$(gh api --include "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>/dev/null | head -n 1 || true)"
-          if [[ "$status" =~ (^|[[:space:]])404([[:space:]]|$) && "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$SOURCE_SHA" >/dev/null
-          fi
-          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object')"
-          kind="$(jq -r .type <<< "$ref")"
-          resolved="$(jq -r .sha <<< "$ref")"
-          for depth in 1 2 3 4 5; do
-            [ "$kind" = tag ] || break
-            ref="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$resolved" --jq '.object')"
-            kind="$(jq -r .type <<< "$ref")"
-            resolved="$(jq -r .sha <<< "$ref")"
-          done
-          test "$kind" = commit
-          test "$resolved" = "$SOURCE_SHA" || { echo "Tag points to a different commit"; exit 1; }
-          gh release create "$tag" dist/* --verify-tag --generate-notes --draft --repo "$GITHUB_REPOSITORY"
-          gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
+        run: tools/publish.sh "v$VERSION" dist --generate-notes
 
-  # macOS joins the release when GitHub has machines for it.
-  macos:
-    needs: [build, publish]
-    runs-on: ubuntu-latest
+  platform:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest, macos-15, macos-15-intel]
     permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/dispatches" -f ref=main -f "inputs[version]=$VERSION"
+      contents: write
+    uses: ./.github/workflows/core-platform.yml
+    with:
+      os: ${{ matrix.os }}
+      version: ${{ needs.build.outputs.version }}
+      publish: ${{ github.event_name == 'push' || inputs.publish == true }}
+    secrets: inherit

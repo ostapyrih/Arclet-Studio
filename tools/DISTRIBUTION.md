@@ -10,12 +10,13 @@ through the updater.
 
 The repository owner completes [one-time setup](SIGNING.md) on a trusted PC.
 Run Release on main with the exact Core version and publish enabled only
-when approved. It signs the manifest with the Windows and Linux archives,
-publishes vX.Y.Z and starts macOS Core. That workflow builds both macOS archives
-from the tag, adds them to the release and signs the manifest again. If GitHub
-had no macOS machine, re-run its failed jobs later; nothing else waits for it. Run Desktop release on main with that exact signed
-Core version. Test the candidate first, then enable publication to create
-desktop-vX.Y.Z. Bump desktop/pubspec.yaml before each new Desktop release.
+when approved. Once the tests pass, the Python package and each system build in
+parallel, and each one signs its own manifest and publishes itself to vX.Y.Z as
+soon as it is ready. Run Desktop release on main with a Core version that is
+already out for Windows and Linux; its systems publish to desktop-vX.Y.Z the same
+way. When a system fails or GitHub has no machine for it, re-run its failed jobs,
+even days later: the others are already out, and Studio offers a version only on
+the systems that have it. Bump desktop/pubspec.yaml before each new Desktop release.
 Rewrite desktop/RELEASE_NOTES.md too.
 Use a fresh release for any correction. The Ed25519 signatures authenticate
 the update manifests. Windows Authenticode is separate.
@@ -41,31 +42,21 @@ A successful Core handshake and Desktop activation commit the current pair.
 ## Offline candidate preparation
 
 Use a trusted checkout at the exact build commit with Python 3.12 and
-cryptography. Keep Core and Desktop in separate, clean staging directories.
-Run the normal wheel and OS export first with
-`python tools/build_release.py --out dist/core-release`. Copy the matching
-`core-<target>.zip` or `.tar.gz` archives from CI into that directory. For
-Desktop, place the Windows preview ZIP in a separate directory under the name
-`desktop-x86_64-pc-windows-msvc.zip`. Use only artifacts from the same commit.
-
-Run these commands on the signing machine. Use separate raw Ed25519 key files
-outside the repository and staging directory. Never ship a private key.
-The verifier needs a public key provisioned independently of the download.
+cryptography. Put the archive of one system in a clean directory: the
+`core-<target>` archive from CI, or `desktop-<target>` together with its
+installer. Use only artifacts from the same commit. Run these commands on the
+signing machine with raw Ed25519 key files kept outside the repository and that
+directory. Never ship a private key. The verifier needs a public key provisioned
+independently of the download.
 
 ```sh
-python tools/distribution.py stage dist/core-release studio
-python tools/distribution.py sign dist/core-release "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/core-release studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.9
-python tools/distribution.py stage dist/desktop-release desktop
-python tools/distribution.py sign dist/desktop-release "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/desktop-release desktop "$TRUSTED_PUBLIC_KEY_FILE" 0.1.0
+python tools/distribution.py stage dist/windows studio
+python tools/distribution.py sign dist/windows/core-x86_64-pc-windows-msvc.json "$SIGNING_KEY_FILE"
+python tools/distribution.py verify dist/windows/core-x86_64-pc-windows-msvc.json studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.10
 ```
 
-Verify in a private staging directory before opening any archive. Only use
-assets listed in the verified manifest. The verifier checks the entire set,
-including file sizes and digests. It does not extract files. These commands
-prepare offline candidates. They do not publish or change the wheel release
-workflow.
+The verifier checks file sizes and digests and does not extract anything. Only use
+files listed in the verified manifest. These commands do not publish.
 
 ## Core 0.2.9 service acceptance
 
