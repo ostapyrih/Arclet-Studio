@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 import arclet_sdk as sdk
 
 
-DEVELOPMENT_TARGET = "esp32"  # Breadboard Mono, the only console with the Development protocol
+CHIPS = dict(usb="esp32", qemu="esp32s3")  # Breadboard Mono by USB; every virtual console
 
 
 def cli():
@@ -244,7 +244,7 @@ class Account:
                     Authorization="Bearer " + token).close()
 
     @staticmethod
-    def _fetch(root, game, version, module, base, token):
+    def _fetch(root, game, version, module, base, token, chip):
         """The exact build of the server for the console that runs in Development."""
         auth = dict(Authorization="Bearer " + token)
         try:
@@ -255,9 +255,9 @@ class Account:
                 raise
             exc.close()
             raise ValueError(f"Upload version {version} to the server first") from None
-        build = next(t for t in targets if t["target"] == DEVELOPMENT_TARGET)
+        build = next(t for t in targets if t["target"] == chip)
         if build["status"] != "built":
-            raise ValueError(f"The server has not built version {version} for {DEVELOPMENT_TARGET}: {build['status']}")
+            raise ValueError(f"The server has not built version {version} for {chip}: {build['status']}")
         with module.get(base, f"/api/v1/developer/builds/{game}/{build['sha512']}", **auth) as response:
             blob = response.read(build["bytes"] + 1)
         if len(blob) != build["bytes"] or hashlib.sha512(blob).hexdigest() != build["sha512"]:

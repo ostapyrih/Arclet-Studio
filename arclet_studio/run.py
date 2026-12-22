@@ -266,17 +266,29 @@ def studio_reply(conn, proc, timeout=20, on_log=None, *, strict=False):
             if not reply.startswith(b"memory:"):  # the sizes a virtual console reports before it is ready
                 return reply
         if b"Guru Meditation Error" in line or b"assert failed:" in line:
+            crashed(conn, on_log)
             raise ValueError(line.decode(errors="replace").strip())
         if on_log and line and not line.startswith(b"[profile]"):
             on_log(line.decode(errors="replace").rstrip())
     raise NoReply("No Studio reply. Use current developer firmware, the correct USB port and a free serial console.")
 
 
+def crashed(conn, on_log):
+    """Registers and the backtrace follow a crash: they tell where it was."""
+    until = time.monotonic() + 1.5
+    while on_log and time.monotonic() < until:
+        line = conn.readline().decode(errors="replace").strip()
+        if line:
+            on_log(line)
+        if line.startswith(("ELF file", "Rebooting")):
+            break
+
+
 class DevelopmentError(ValueError):
     """Fixed diagnostics safe to forward to Studio."""
 
 
-def development_header(package, project, version, service="database"):
+def development_header(package, project, version, service="database", chip="esp32"):
     if service not in ("database", "storage"):
         raise DevelopmentError("Unsupported Development service")
     storage = service == "storage"
@@ -290,12 +302,11 @@ def development_header(package, project, version, service="database"):
     except (ValueError, OSError) as exc:
         raise DevelopmentError("Build a signed Development package with this SDK first") from exc
     tail = package[parsed.body_end:]
-    if (info["kind"] != "game" or info["id"] != project or "mono" not in info["panels"]
-            or "esp32" not in info["arch"] or permission not in info["permissions"]
+    if (info["kind"] != "game" or info["id"] != project or chip not in info["arch"] or permission not in info["permissions"]
             or ".".join(map(str, info["version"])) != version
             or len(tail) != 72 or tail[:4] != b"ARSG" or not re.fullmatch("[a-f0-9]{64}", key)
             or tail[4:8].hex() != key[:8]):
-        raise DevelopmentError("Expected this project's signed Mono Development build")
+        raise DevelopmentError("Expected this project's signed Development build for this console")
     major, minor, patch = info["version"]
     digest = hashlib.sha512(package).hexdigest()
     header = f"{'Z' if storage else 'V'}{len(package)} {key} {digest}\n".encode()
@@ -344,8 +355,8 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
             on_log(line)
 
     ready = (ready or studio_reply(conn, proc, 90 if proc else 30, greeting)).split()
-    if development and (proc or installed or not supported or ready != [b"ready", b"breadboard-mono"]):
-        raise DevelopmentError("Development requires current Breadboard Mono firmware over USB")
+    if development and (installed or not supported):
+        raise DevelopmentError("Development needs a newer Arclet OS on this console. Update it, or reset the virtual console")
     if len(ready) != 2 or ready[0] != b"ready":
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
     if expected_board and ready[1] != expected_board.encode():
@@ -364,9 +375,9 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
             if re.fullmatch(rb"denied -?[0-9]{1,3}", reply):
                 status = int(reply.split()[1])
                 if status == -96:
-                    raise DevelopmentError("Development offline. Check Wi-Fi on Mono.")
+                    raise DevelopmentError("Development offline. Check the network of the console.")
                 if status == -100:
-                    raise DevelopmentError("Development unavailable. Check the linked profile and build on Mono.")
+                    raise DevelopmentError("Development unavailable. Sign in to Arclet ID on the console and check the build.")
                 raise DevelopmentError(f"Development access denied ({status})")
             if not reply.startswith(development[1]) or reply[len(development[1]):] not in (b"0", b"1", b"2", b"3"):
                 raise DevelopmentError("Console did not verify this Development build")
@@ -385,6 +396,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
 class Session:
     """Terminal-independent native session; GUI adapters can poll or send input."""
     extended = b"XY12345678FHTGJ;IK"
+    on_log = None
 
     def __init__(self, conn, proc, prefix, profile=None, *, compatibility=None):
         self.conn, self.proc, self.prefix = conn, proc, prefix
@@ -409,6 +421,7 @@ class Session:
         if line.startswith("[studio] exit "):
             self.exit_code = int(line.split()[-1])
         if "Guru Meditation Error" in line or line.startswith("assert failed:"):
+            crashed(self.conn, self.on_log)
             raise ValueError(line)
         return line
 

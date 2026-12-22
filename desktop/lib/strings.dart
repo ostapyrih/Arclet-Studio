@@ -512,6 +512,7 @@ const strings = <String, (String, String)>{
   'stop': ('Stop', 'Зупинити'),
   'player': ('Player {0}', 'Гравець {0}'),
   'onePlayer': ('1 player', '1 гравець'),
+  'oneConsole': ('1 console', '1 консоль'),
   'twoPlayers': ('2 players', '2 гравці'),
   'console': ('Console', 'Консоль'),
   'fullConsole': ('Show full console', 'Уся консоль'),
@@ -1061,13 +1062,13 @@ const strings = <String, (String, String)>{
     'Local keeps everything on this computer. Development uses the test services of this game on Arclet Network.',
     'Local тримає все на цьому компʼютері. Development використовує тестові сервіси гри на Arclet Network.',
   ),
-  'developmentUsb': (
-    'Development runs on Breadboard Mono by USB. Connect it and choose it next to Run.',
-    'Development працює на Breadboard Mono по USB. Підключи її й вибери біля «Запустити».',
+  'developmentConsole': (
+    'Development runs on a virtual console or on Breadboard Mono by USB. Choose one next to Run.',
+    'Development працює на віртуальній консолі або на Breadboard Mono по USB. Вибери її біля «Запустити».',
   ),
   'developmentAbout': (
-    'Run takes the build of this version from the server and starts it on Breadboard Mono by USB. The game uses its real test data on Arclet Network.',
-    '«Запустити» бере із сервера збірку цієї версії й запускає її на Breadboard Mono по USB. Гра працює зі справжніми тестовими даними на Arclet Network.',
+    'Run takes the build of this version from the server and starts it on the chosen virtual console, or on Breadboard Mono by USB. Sign in to Arclet ID on that console: the game uses its real test data on Arclet Network.',
+    '«Запустити» бере із сервера збірку цієї версії й запускає її на вибраній віртуальній консолі або на Breadboard Mono по USB. Увійди на цій консолі в Arclet ID: гра працює зі справжніми тестовими даними на Arclet Network.',
   ),
   'developmentChanged': (
     'The game has changed since this version was uploaded. The console runs the uploaded one.',

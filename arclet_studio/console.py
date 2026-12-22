@@ -11,8 +11,8 @@ import tempfile
 import threading
 import time
 
-from . import devices
-from .run import NoReply, Session, SYSTEM_PROFILES, deploy, emulator, emulator_binary, studio_reply
+from . import air, devices
+from .run import NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
 SAMPLES = 4096
@@ -172,6 +172,9 @@ def session(params, emit):
     data = devices.read(ident)
     kind, path = devices.HARDWARE[data["hardware"]], devices.folder(ident)
     package = Path(params["package"]).read_bytes() if params.get("package") else None
+    development = None
+    if params.get("development") and params["service"]:
+        development = development_header(package, params["development"], params["version"], params["service"], "esp32s3")
 
     def log(text):
         if text:
@@ -195,6 +198,7 @@ def session(params, emit):
 
     with ExitStack() as stack:
         stack.enter_context(devices.hold(ident))
+        stack.enter_context(air.carry())
         # Rarely an emulator stops while the system starts: one more start helps where waiting does not.
         first = ExitStack()
         try:
@@ -215,7 +219,11 @@ def session(params, emit):
         if package:
             from arclet_compat import parse
             info = parse(package).info()
-            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready)
+            prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development)
+        player = None
+        if development:
+            prefix, player = prefix
         game = Session(line, proc, prefix, compatibility=info)
+        game.player = player
         game.panel = panel
         yield game

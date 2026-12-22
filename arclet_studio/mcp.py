@@ -277,14 +277,14 @@ class Session:
             self.running = None
             raise Failure(f"The game ended: {event.get('reason') or 'exit code ' + str(event.get('exitCode', 0))}\n"
                           + self.lines(number=event["operation"]))
-        if "width" not in self.running:
+        if "media" not in self.running and "clients" not in self.running:
             raise Failure("A console on USB gives no picture. Read the console")
-        clients = {c["player"]: c["media"] for c in self.running.get("clients", [])} or \
-            {self.running.get("player"): self.running["media"]}
+        clients = {c["player"]: dict(self.running, **c) for c in self.running.get("clients", [])} or \
+            {self.running.get("player"): self.running}
         if player is not None and player not in clients:
             raise Failure("Players in this game: " + ", ".join(map(str, clients)))
-        path = clients[player] if player is not None else next(iter(clients.values()))
-        width, height = self.running["width"], self.running["height"]
+        client = clients[player] if player is not None else next(iter(clients.values()))
+        path, width, height = client["media"], client["width"], client["height"]
         try:
             pixels = frame(path, width, height)
         except OSError:
@@ -619,14 +619,15 @@ def asset_remove(s, name):
       target=choice("host: the simulator. device: a virtual console with the real system and memory limits. "
                     "usb: the connected console, the person confirms, and there is no picture", "host", "usb", "device"),
       device=text("The virtual console's id from devices; without it, the only one"),
+      pair=text("A second virtual console with the same game, for matches and ESP-NOW. They are players 1 and 2"),
       service=choice("Development only: the service to reach when the game uses both", "database", "storage"))
-def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en", device=None, service=None):
+def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700, target="host", language="en", device=None, pair=None, service=None):
     """Save, compile and start the game, replacing one that runs, and show its screen. Compiler errors come back by file and line. The game keeps running in real time between calls."""
     stop(s)
     s.save()
     development, note = s.call("core.state")["environment"] == "Development", None
-    if development and target != "usb":
-        raise Failure("Development runs on Breadboard Mono by USB. Use target usb, or go back to Local with services")
+    if development and target == "host":
+        raise Failure("Development runs on a virtual console or on Breadboard Mono by USB. Use target device or usb, or go back to Local with services")
     if target != "host":
         found = s.call("devices.list")
         if target == "device":
@@ -637,6 +638,10 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
                 raise Failure("Choose a virtual console, or make one with devices: " +
                               (", ".join(f"{c['id']} {c['name']}" for c in known.values()) or "none yet"))
             params = dict(target="qemu", device=device)
+            if pair:
+                if pair not in known:
+                    raise Failure("Choose another virtual console for the second player")
+                params["pair"] = pair
         else:
             params = dict(target="usb")
             ports = found["ports"]
@@ -644,7 +649,7 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
                 raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
             params["port"] = ports[0]
         if development:
-            fetched = ask_server(s, "fetch")
+            fetched = ask_server(s, "fetch", target=params["target"])
             if fetched.get("changed"):
                 note = "The sources changed since this version was uploaded; the console runs the uploaded ones"
             params["service"] = service

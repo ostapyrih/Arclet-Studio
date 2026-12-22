@@ -164,13 +164,50 @@ def compiler_errors(output):
     return [line[:400] for line in lines[max(0, first - 2):first + 30]]
 
 
-def native(params, emit):
+def consoles(params, emit):
+    """Two virtual consoles with one game, side by side. The first to leave the game ends both."""
+    ready, ended = threading.Barrier(len(params["clients"])), threading.Event()
+    results = []
+
+    def one(client):
+        def notify(event, **data):
+            if event == "running":
+                ready.wait()
+                if client is not params["clients"][0]:
+                    return
+                data = dict(device=client["device"], clients=[{k: c[k] for k in ("player", "device", "media", "width", "height")}
+                                     for c in params["clients"]])
+                emit(event, **data)
+            else:
+                emit(event, **dict(data, player=client["player"]))
+        try:
+            results.append(native({**params, **client}, notify, ended))
+        except threading.BrokenBarrierError:
+            pass  # the other console did not start and says why
+        except BaseException as exc:
+            results.append(exc)
+        finally:
+            ended.set()
+            ready.abort()
+    threads = [threading.Thread(target=one, args=(client,)) for client in params["clients"]]
+    for thread in threads:
+        thread.start()
+    try:
+        while any(thread.is_alive() for thread in threads):
+            if pipe_read(sys.stdin, 1, .1) == b"":
+                ended.set()
+    finally:
+        ended.set()
+    if isinstance(results[0], BaseException):
+        raise results[0]
+    return results[0]
+
+
+def native(params, emit, ended=None):
     dev = params.get("development")
-    service = params.get("service") or "database"
+    service = params.get("service")
     limit = (8 << 20) if service == "storage" else 4096
     prefix = "[studio-files] " if service == "storage" else "[studio-db] "
-    if dev and params["target"] != "usb":
-        raise ValueError("Invalid Development target")
     pending = None
     virtual = params["target"] == "qemu"
     if virtual:
@@ -178,13 +215,17 @@ def native(params, emit):
     else:
         launch = native_session(NativeRequest(
             Path(params["package"]), port=params["port"],
-            development=(dev, params["version"], service) if dev else None))
+            development=(dev, params["version"], service) if service else None))
     with launch as game:
-        emit("running", compatibility=game.compatibility, **({"player": game.player} if dev else {}),
+        emit("running", compatibility=game.compatibility, **({"player": game.player} if service else {}),
              **({"media": params["media"], "device": params["device"]} if virtual else {}))
+        if virtual:
+            game.on_log = lambda text: emit("log", source="console", text=text[:400])
         own = {}
         while game.exit_code is None:
-            key = pipe_read(sys.stdin, 1, 0)
+            if ended and ended.is_set():
+                break
+            key = None if ended else pipe_read(sys.stdin, 1, 0)
             if key is not None:
                 if not key:
                     break
@@ -196,7 +237,7 @@ def native(params, emit):
                 emit("log", source="game", text=line[7:407])
             elif virtual and line and not line.startswith("[profile] "):
                 emit("log", source="console", text=line[:400])
-            if dev and line.startswith(prefix):
+            if service and line.startswith(prefix):
                 line = line[len(prefix):]
                 begin = re.fullmatch(r"begin ([123]) ([0-9]{1,7})", line)
                 end = re.fullmatch(r"end (-?[0-9]{1,3}) ([0-9]{1,7})", line)
@@ -283,7 +324,8 @@ def perform(params, emit):
                 raise
             objects.trim(object_cache())
         return dict(package=str(package), compatibility=info)
-    code = host(params, emit) if params["target"] == "host" else native(params, emit)
+    run = host if params["target"] == "host" else consoles if "clients" in params else native
+    code = run(params, emit)
     return dict(exitCode=code)
 
 

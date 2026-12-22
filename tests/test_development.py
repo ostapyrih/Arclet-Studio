@@ -29,9 +29,8 @@ class Development(TestCase):
                 with self.assertRaises(DevelopmentError):
                     development_header(*args)
 
-    def test_requires_mono_and_protocol_before_upload(self):
-        for greeting in ([b"[studio] ready breadboard-mono"],
-                         [b"[dev] database-v1", b"[studio] ready heltec-v3"]):
+    def test_requires_the_protocol_before_upload(self):
+        for greeting in ([b"[studio] ready breadboard-mono"], [b"[studio] ready studio-s3"]):
             conn = Mock()
             conn.readline.side_effect = greeting
             with self.assertRaises(DevelopmentError):

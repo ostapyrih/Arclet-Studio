@@ -200,6 +200,14 @@ class Studio extends ChangeNotifier {
   int player = 1;
   bool paired = false;
 
+  /// The second virtual console of a run, or null for one console.
+  String? pair;
+  List<Json> get partners => [
+    if (target.startsWith('device:'))
+      for (final d in consoles)
+        if ('device:${d['id']}' != target) d,
+  ];
+
   List<Screen> screens = const [];
   int focused = 0;
   int? operation;
@@ -1134,6 +1142,7 @@ class Studio extends ChangeNotifier {
           'port': place.substring(4)
         else
           'device': place.substring(7),
+        ..._partner(),
       });
       final int id = result['operation'];
       if (_ended.remove(id) == null) operation = id;
@@ -1165,11 +1174,13 @@ class Studio extends ChangeNotifier {
 
   /// Runs the version on the server, byte for byte, with its test services.
   Future<void> _development(String place) async {
-    if (!place.startsWith('usb:')) throw StateError(t('developmentUsb'));
+    if (place.isEmpty) throw StateError(t('developmentConsole'));
+    final usb = place.startsWith('usb:');
+    if (!usb) await _need('emulator');
     note(t('logFetching'), 'preparing');
     final waiting = _fetching = Completer<Json>();
     try {
-      await core!.call('release.fetch');
+      await core!.call('release.fetch', {'target': usb ? 'usb' : 'qemu'});
       final answer = await waiting.future;
       if (answer['done'] != true) throw StateError('${answer['reason']}');
       if (answer['changed'] == true) note(t('developmentChanged'));
@@ -1177,8 +1188,9 @@ class Studio extends ChangeNotifier {
       _fetching = null;
     }
     final Json result = await core!.call('session.start', {
-      'target': 'usb',
-      'port': place.substring(4),
+      'target': usb ? 'usb' : 'qemu',
+      if (usb) 'port': place.substring(4) else 'device': place.substring(7),
+      if (!usb) ..._partner(),
       if (features['services'].length > 1) 'service': cloudService,
     });
     final int id = result['operation'];
@@ -1214,6 +1226,8 @@ class Studio extends ChangeNotifier {
     if (features['runtime'] == true) 'service': 'runtime',
     if (paired) 'players': players.take(2).toList(),
   };
+
+  Json _partner() => {if (partners.any((d) => d['id'] == pair)) 'pair': pair};
 
   /// Builds the game again with what was saved, and runs it from the start.
   Future<void> restart() async {
@@ -1769,7 +1783,11 @@ class Studio extends ChangeNotifier {
         opened.add(
           Screen(
             client['player'] ?? 1,
-            Video(client['media'], e['width'], e['height']),
+            Video(
+              client['media'],
+              client['width'] ?? e['width'],
+              client['height'] ?? e['height'],
+            ),
           ),
         );
       }

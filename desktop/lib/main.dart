@@ -436,7 +436,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           ),
           if (!studio.manager) ...[
             AgentChip(studio, wide: width > 900, setup: () => go('project')),
-            if (studio.features['pair'] == true)
+            if (studio.partners.isNotEmpty)
+              DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: studio.partners.any((d) => d['id'] == studio.pair)
+                      ? studio.pair
+                      : '',
+                  style: TextStyle(fontSize: 13, color: c.text),
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text(context.t('oneConsole')),
+                    ),
+                    for (final d in studio.partners)
+                      DropdownMenuItem(
+                        value: d['id'],
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: width > 1100 ? 170 : 110,
+                          ),
+                          child: Text(
+                            '+ ${d['name']}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                  ],
+                  onChanged: studio.busy
+                      ? null
+                      : (value) => setState(() => studio.pair = value),
+                ),
+              )
+            else if (studio.features['pair'] == true)
               DropdownButtonHideUnderline(
                 child: DropdownButton<bool>(
                   value: studio.paired,

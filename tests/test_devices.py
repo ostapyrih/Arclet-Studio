@@ -74,6 +74,25 @@ class DevicesTest(Home):
         with self.assertRaises(ValueError):
             core.methods()["session.start"](target="host", home=True)
 
+    def test_two_consoles_start_with_one_game(self):
+        core = Core(lambda event: None)
+        self.addCleanup(core.close)
+        a, b = (devices.create(kind)["id"] for kind in ("breadboard-mono", "kodeck-v05"))
+        core.root = self.home / "game"
+        (core.root / "build").mkdir(parents=True)
+        (core.root / "build/game.arc").write_bytes(b"abc")
+        with patch.object(tools, "ready", return_value=True), patch("arclet_studio.core.Job") as job, \
+                patch("arclet_studio.core.sdk.Project.open") as project, \
+                patch("arclet_studio.core.sdk.metadata", return_value={"version": "0.1.0"}):
+            project.return_value.id = "game"
+            for pair in (a, "00000000", 5):
+                with self.assertRaises(ValueError):
+                    core.launch("qemu", device=a, pair=pair)
+            with self.assertRaisesRegex(ValueError, "second virtual console"):
+                core.launch("host", pair=b)
+            core.launch("qemu", device=a, pair=b)
+        self.assertEqual(job.call_args.args[1]["clients"], [dict(player=1, device=a), dict(player=2, device=b)])
+
 
 class ToolsTest(Home):
     def pack(self, code="#!/bin/sh\necho ready\n", name="qemu/bin/qemu-system-xtensa"):

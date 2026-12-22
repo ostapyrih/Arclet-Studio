@@ -16,7 +16,7 @@ import arclet_sdk as sdk
 from . import object_cache
 from . import assets, components, devices, files, git, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
 from .inspector import Inspector
-from .account import Account
+from .account import Account, CHIPS
 from .agent import Agents
 from .performance import Performance
 from .profiler import Profiler
@@ -38,7 +38,7 @@ class Job:
         self.work = tempfile.TemporaryDirectory(prefix="studio-job-")
         self.media = Path(self.work.name) / "media"
         self.dimensions = None
-        self.screens = {}
+        self.screens, self.sizes = {}, {}
         try:
             if "preview" in params:
                 from .scene_preview import prepare
@@ -49,11 +49,20 @@ class Job:
                 params["root"] = str(folder)
                 params["saves"] = self.work.name
             if self.target == "qemu":
-                kind = devices.HARDWARE[devices.read(params["device"])["hardware"]]
-                self.dimensions = dict(width=kind.width, height=kind.height)
-                with self.media.open("xb") as file:
-                    file.truncate(8 + 2 * (8 + kind.width * kind.height * 2 + 8192))
-                params["media"] = str(self.media)
+                for client in params.get("clients", [params]):
+                    kind = devices.HARDWARE[devices.read(client["device"])["hardware"]]
+                    size = dict(width=kind.width, height=kind.height)
+                    path = self.media
+                    if "clients" in params:
+                        path = path.with_name(f"media-{client['player']}")
+                        self.screens[client["player"]] = path
+                        self.sizes[client["player"]] = size
+                        client.update(size)
+                    else:
+                        self.dimensions = size
+                    with path.open("xb") as file:
+                        file.truncate(8 + 2 * (8 + kind.width * kind.height * 2 + 8192))
+                    client["media"] = str(path)
             if self.target == "host":
                 width, height = (128, 64) if params["display"] == "mono" else (320, 240)
                 self.dimensions = dict(width=width, height=height)
@@ -415,10 +424,11 @@ class Core:
             params["profileRuntime"] = True
             capture.operation = self.number
         live = set()
+        pending = {}  # the database or storage request of each player
 
         def event(data):
             nonlocal request
-            if data["event"] == "running" and params.get("development"):
+            if data["event"] == "running" and params.get("development") and "player" in data:
                 tags["player"] = data["player"]
             source = dict(tags, player=data["player"]) if "clients" in params and "player" in data else tags
             if data["event"] in ("sample", "runtime.client"):
@@ -466,21 +476,24 @@ class Core:
                 self.inspector.finish(ident, 400 if data["status"] < 0 else 204, achievement=data)
                 return
             if data["event"] in ("database.begin", "storage.begin"):
-                request = self.inspector.begin(source, params["target"], data["event"].split(".")[0], data["action"], params["version"])
+                pending[data.get("player")] = self.inspector.begin(
+                    source, params["target"], data["event"].split(".")[0], data["action"], params["version"])
                 return
             if data["event"] in ("database.end", "storage.end"):
-                self.inspector.transfer(request, data["sent"], data["received"])
-                self.inspector.finish(request, data["code"])
-                request = None
+                ident = pending.pop(data.get("player"), None)
+                self.inspector.transfer(ident, data["sent"], data["received"])
+                self.inspector.finish(ident, data["code"])
                 return
             if data["event"] == "transfer":
-                if request is not None:
-                    self.inspector.transfer(request, data.get("sent"), data.get("received"))
+                for ident in pending.values() if request is None else (request,):
+                    self.inspector.transfer(ident, data.get("sent"), data.get("received"))
                 return
-            if request is not None and data["event"] in ("finished", "failed", "cancelled"):
+            if data["event"] in ("finished", "failed", "cancelled"):
                 fallback = {"finished": "success" if method == "project.sync" else "cancelled",
                             "failed": "disconnected", "cancelled": "cancelled"}
-                self.inspector.finish(request, data.pop("outcome", fallback[data["event"]]))
+                outcome = data.pop("outcome", fallback[data["event"]])
+                for ident in ([request] if request is not None else []) + list(pending.values()):
+                    self.inspector.finish(ident, outcome)
             if method == "tools.install" and data["event"] == "finished":
                 tools.environment()  # builds and consoles of this Studio find it at once
             message = dict(tags, **data)
@@ -519,6 +532,11 @@ class Core:
         self.settled()  # the website's changes come back into game.json
         return self.account.request(self.project(), "sync", prefer=prefer)
 
+    def fetch(self, target="usb"):
+        if target not in CHIPS:
+            raise ValueError("Expected usb or qemu")
+        return self.account.request(self.project(), "fetch", chip=CHIPS[target])
+
     def link(self, game):
         self.idle()  # a run and its saves belong to the Game ID
         return self.account.request(self.project(), "link", to=sdk.game_id(game))
@@ -534,13 +552,15 @@ class Core:
     def capture(self, operation, player=None):
         """What the running game shows now, as a screenshot of the Store page."""
         job = self.active(operation)
-        if job.dimensions is None:
-            raise ValueError("A console on USB gives no picture")
-        width, height = job.dimensions["width"], job.dimensions["height"]
+        size = job.sizes.get(player, job.dimensions)
+        if size is None:
+            raise ValueError("Select a player in this paired session" if job.sizes else "A console on USB gives no picture")
+        width, height = size["width"], size["height"]
         pixels = picture.frame(job.screens.get(player, job.media), width, height)
         return listing.add(self.project(), "screenshot", picture.png(width, height, pixels, 5 if width < 200 else 2))
 
-    def launch(self, target="host", display="mono", frames=0, device=None, port=None, service=None, players=None, language="en", home=False):
+    def launch(self, target="host", display="mono", frames=0, device=None, port=None, service=None, players=None, language="en", home=False,
+               pair=None):
         development = self.environment == "Development"
         if players is not None:
             self.local()
@@ -563,8 +583,10 @@ class Core:
                 raise ValueError("Runtime requires two seats")
         elif not development and service is not None:
             raise ValueError("Service selection requires Development")
-        if development and target != "usb":
-            raise ValueError("Development requires Breadboard Mono over USB")
+        if development and target not in ("usb", "qemu"):
+            raise ValueError("Development needs a virtual console, or Breadboard Mono over USB")
+        if pair is not None and (target != "qemu" or home or type(pair) is not str or pair == device):
+            raise ValueError("Expected a second virtual console")
         if home:
             if target != "qemu" or players or service or port or frames:
                 raise ValueError("Only a virtual console starts without a game")
@@ -602,10 +624,7 @@ class Core:
         if target == "usb":
             enabled = self.services(root)
             if development:
-                if service is None and len(enabled) == 1:
-                    service = next(iter(enabled))
-                if not isinstance(service, str) or service not in enabled:
-                    raise ValueError("Select one declared Development service (database or storage)")
+                service = self.cloud(root, service)
             elif enabled:
                 raise ValueError("Choose Development for USB Cloud Data")
             if device is not None or port not in projects.devices()["ports"]:
@@ -614,14 +633,29 @@ class Core:
             if port is not None:
                 raise ValueError("Choose a virtual console or a USB port, not both")
             self.emulated(device)
+            if pair:
+                self.emulated(pair)
+            if development:
+                service = self.cloud(root, service)
         else:
             raise ValueError("Unknown target")
         package = root / "build" / (project.id + (".development.arc" if development else ".arc"))
         if not package.is_file():
             raise ValueError("Run release.fetch first: Development takes the build of the server" if development
                              else "Run project.build first")
-        return self.start("session.start", target=target, device=device, port=port, package=str(package),
+        clients = dict(clients=[dict(player=n, device=d) for n, d in enumerate((device, pair), 1)]) if pair else {}
+        return self.start("session.start", target=target, device=device, port=port, package=str(package), **clients,
                           development=project.id if development else None, service=service, version=sdk.metadata(root).get("version"))
+
+    def cloud(self, root, service):
+        """The service a Development run proves its access to. A game with matches alone has none."""
+        enabled = self.services(root)
+        if service is None and len(enabled) == 1:
+            service = next(iter(enabled))
+        if service not in enabled if enabled else service or not sdk.metadata(root).get("sessions"):
+            raise ValueError("Select one declared Development service (database or storage)" if enabled
+                             else "This game uses no services of Arclet Network")
+        return service
 
     def emulated(self, device):
         devices.read(device)
@@ -814,7 +848,7 @@ class Core:
             "release.sync": self.sync_listing, "release.link": self.link,
             "release.upload": lambda: self.account.request(self.project(), "upload"),
             "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
-            "release.fetch": lambda: self.account.request(self.project(), "fetch"),
+            "release.fetch": self.fetch,
             "release.submit": lambda: self.account.request(self.project(), "submit"),
             "listing.read": lambda: listing.read(self.project()), "listing.write": self.write_listing,
             "listing.image": self.listing_image, "listing.capture": self.capture,
@@ -872,5 +906,5 @@ class Core:
 
     def info(self):
         return dict(version=version("arclet-studio-core"), protocol="1.0", methods=sorted(self.methods()), sync=bool(projects.provider()),
-                    localRuntime=True, developmentLaunch=True, developmentTargets=["usb"], usb=projects.devices()["usb"], media="mmap-v1",
+                    localRuntime=True, developmentLaunch=True, developmentTargets=["usb", "qemu"], usb=projects.devices()["usb"], media="mmap-v1",
                     byteOrder=sys.byteorder, audioRate=22050)
