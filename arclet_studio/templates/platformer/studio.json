@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "start": "level1",
+  "assets": {
+    "hero_art": "hero",
+    "coin_art": "coin",
+    "flag_art": "flag",
+    "ground_art": "ground",
+    "platform_art": "platform"
+  },
+  "runtime": {
+    "scripts": {
+      "scripts/player.cpp": {
+        "type": "Player",
+        "fields": {
+          "speed": "int",
+          "jump": "int",
+          "width": "int"
+        }
+      },
+      "scripts/solid.cpp": {
+        "type": "Solid",
+        "fields": {}
+      },
+      "scripts/coin.cpp": {
+        "type": "Coin",
+        "fields": {}
+      },
+      "scripts/goal.cpp": {
+        "type": "Goal",
+        "fields": {}
+      },
+      "scripts/hud.cpp": {
+        "type": "Hud",
+        "fields": {
+          "player": "object"
+        }
+      }
+    }
+  }
+}

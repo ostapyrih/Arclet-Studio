@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "id": "level2",
+  "name": "Level 2",
+  "objects": [
+    {
+      "id": "l2_ground1",
+      "name": "Ground 1",
+      "components": [
+        {
+          "id": "l2_ground1_position",
+          "type": "Position2D",
+          "x": 0,
+          "y": 56
+        },
+        {
+          "id": "l2_ground1_sprite",
+          "type": "Sprite",
+          "asset": "ground_art"
+        },
+        {
+          "id": "l2_ground1_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_ground2",
+      "name": "Ground 2",
+      "components": [
+        {
+          "id": "l2_ground2_position",
+          "type": "Position2D",
+          "x": 104,
+          "y": 56
+        },
+        {
+          "id": "l2_ground2_sprite",
+          "type": "Sprite",
+          "asset": "ground_art"
+        },
+        {
+          "id": "l2_ground2_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_ground3",
+      "name": "Ground 3",
+      "components": [
+        {
+          "id": "l2_ground3_position",
+          "type": "Position2D",
+          "x": 216,
+          "y": 56
+        },
+        {
+          "id": "l2_ground3_sprite",
+          "type": "Sprite",
+          "asset": "ground_art"
+        },
+        {
+          "id": "l2_ground3_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_platform1",
+      "name": "Platform 1",
+      "components": [
+        {
+          "id": "l2_platform1_position",
+          "type": "Position2D",
+          "x": 60,
+          "y": 42
+        },
+        {
+          "id": "l2_platform1_sprite",
+          "type": "Sprite",
+          "asset": "platform_art"
+        },
+        {
+          "id": "l2_platform1_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_platform2",
+      "name": "Platform 2",
+      "components": [
+        {
+          "id": "l2_platform2_position",
+          "type": "Position2D",
+          "x": 120,
+          "y": 38
+        },
+        {
+          "id": "l2_platform2_sprite",
+          "type": "Sprite",
+          "asset": "platform_art"
+        },
+        {
+          "id": "l2_platform2_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_platform3",
+      "name": "Platform 3",
+      "components": [
+        {
+          "id": "l2_platform3_position",
+          "type": "Position2D",
+          "x": 166,
+          "y": 30
+        },
+        {
+          "id": "l2_platform3_sprite",
+          "type": "Sprite",
+          "asset": "platform_art"
+        },
+        {
+          "id": "l2_platform3_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_platform4",
+      "name": "Platform 4",
+      "components": [
+        {
+          "id": "l2_platform4_position",
+          "type": "Position2D",
+          "x": 196,
+          "y": 44
+        },
+        {
+          "id": "l2_platform4_sprite",
+          "type": "Sprite",
+          "asset": "platform_art"
+        },
+        {
+          "id": "l2_platform4_script",
+          "type": "Script",
+          "source": "scripts/solid.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_coin1",
+      "name": "Coin 1",
+      "components": [
+        {
+          "id": "l2_coin1_position",
+          "type": "Position2D",
+          "x": 72,
+          "y": 32
+        }
+      ],
+      "prefab": "coin"
+    },
+    {
+      "id": "l2_coin2",
+      "name": "Coin 2",
+      "components": [
+        {
+          "id": "l2_coin2_position",
+          "type": "Position2D",
+          "x": 132,
+          "y": 28
+        }
+      ],
+      "prefab": "coin"
+    },
+    {
+      "id": "l2_coin3",
+      "name": "Coin 3",
+      "components": [
+        {
+          "id": "l2_coin3_position",
+          "type": "Position2D",
+          "x": 178,
+          "y": 20
+        }
+      ],
+      "prefab": "coin"
+    },
+    {
+      "id": "l2_coin4",
+      "name": "Coin 4",
+      "components": [
+        {
+          "id": "l2_coin4_position",
+          "type": "Position2D",
+          "x": 208,
+          "y": 34
+        }
+      ],
+      "prefab": "coin"
+    },
+    {
+      "id": "l2_flag",
+      "name": "Flag",
+      "components": [
+        {
+          "id": "l2_flag_position",
+          "type": "Position2D",
+          "x": 264,
+          "y": 40
+        },
+        {
+          "id": "l2_flag_sprite",
+          "type": "Sprite",
+          "asset": "flag_art"
+        },
+        {
+          "id": "l2_flag_script",
+          "type": "Script",
+          "source": "scripts/goal.cpp",
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "l2_player",
+      "name": "Player",
+      "components": [
+        {
+          "id": "l2_player_position",
+          "type": "Position2D",
+          "x": 8,
+          "y": 44
+        },
+        {
+          "id": "l2_player_sprite",
+          "type": "Sprite",
+          "asset": "hero_art"
+        },
+        {
+          "id": "l2_player_script",
+          "type": "Script",
+          "source": "scripts/player.cpp",
+          "values": {
+            "speed": 2,
+            "jump": 6,
+            "width": 280
+          }
+        }
+      ]
+    },
+    {
+      "id": "l2_hud",
+      "name": "HUD",
+      "components": [
+        {
+          "id": "l2_hud_script",
+          "type": "Script",
+          "source": "scripts/hud.cpp",
+          "values": {
+            "player": "l2_player"
+          }
+        }
+      ]
+    }
+  ]
+}

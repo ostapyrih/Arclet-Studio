@@ -71,6 +71,7 @@ def convert(editor, files, ident, *, header=False):
 
 
 def sprites(doc, docs, x=0, y=0):
+    """Each sprite with the object of `doc` that brings it, also through prefabs."""
     objects = {o["id"]: o for o in doc["objects"]}
     for obj in objects.values():
         px, py = x, y
@@ -82,10 +83,11 @@ def sprites(doc, docs, x=0, y=0):
                     py += c["y"]
             parent = objects.get(parent.get("parent"))
         if "prefab" in obj:
-            yield from sprites(docs[obj["prefab"]], docs, px, py)
+            for _, asset, sx, sy in sprites(docs[obj["prefab"]], docs, px, py):
+                yield obj["id"], asset, sx, sy
         for c in obj["components"]:
             if c["type"] == "Sprite":
-                yield c["asset"], px, py
+                yield obj["id"], c["asset"], px, py
 
 
 def prepare(editor, folder, selected):
@@ -121,7 +123,7 @@ def prepare(editor, folder, selected):
                 transitions.append(f"if (arc::pressed(ARC_BTN_{button.upper()})) {{ scene={order.index(target)}; break; }}")
         transitions.append("break;")
         draw.append(f'case {i}: arc::text("{scene}", 2, 2, 7);')
-        for ident, x, y in sprites(docs[scene], docs):
+        for _, ident, x, y in sprites(docs[scene], docs):
             if ident not in art:
                 ns = f"art_{len(art)}"
                 header = convert(editor, files, ident, header=True)

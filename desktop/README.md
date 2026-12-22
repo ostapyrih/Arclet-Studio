@@ -12,12 +12,13 @@ is common to this computer. Each project opens in an **editor** window of its ow
 
 | Manager | What it does |
 | --- | --- |
-| Projects | recent games, open a folder, create a game from the SDK template |
+| Projects | recent games, open a folder, create a game: empty 2D, platformer or own code |
 | SDK | installed and available versions, build tools on PATH |
 | Settings | English or Ukrainian, dark or light theme, updates, keyboard shortcuts |
 
 | Editor | What it does |
 | --- | --- |
+| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts, file import |
 | Game | run on a Color or Mono display, one or two players, input and frame telemetry |
 | Services | requests of the Local environment with filters and details, test players, reset |
 | Project | the folder and SDK version of this game, Arclet ID sign-in and the server builds of this version for each console |

@@ -1,0 +1,32 @@
+[
+  {
+    "type": "sprite",
+    "name": "hero",
+    "file": "assets/hero.png",
+    "bpp": 4
+  },
+  {
+    "type": "sprite",
+    "name": "coin",
+    "file": "assets/coin.png",
+    "bpp": 4
+  },
+  {
+    "type": "sprite",
+    "name": "flag",
+    "file": "assets/flag.png",
+    "bpp": 4
+  },
+  {
+    "type": "sprite",
+    "name": "ground",
+    "file": "assets/ground.png",
+    "bpp": 4
+  },
+  {
+    "type": "sprite",
+    "name": "platform",
+    "file": "assets/platform.png",
+    "bpp": 4
+  }
+]

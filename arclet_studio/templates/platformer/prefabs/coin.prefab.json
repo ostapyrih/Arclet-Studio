@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "coin",
+  "name": "Coin",
+  "objects": [
+    {
+      "id": "coin_body",
+      "name": "Coin",
+      "components": [
+        {
+          "id": "coin_body_sprite",
+          "type": "Sprite",
+          "asset": "coin_art"
+        },
+        {
+          "id": "coin_body_script",
+          "type": "Script",
+          "source": "scripts/coin.cpp",
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

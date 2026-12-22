@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 import arclet_sdk as sdk
-from . import projects, platform_io, scenes
+from . import files, projects, platform_io, scenes
 from .inspector import Inspector
 from .account import Account
 from .profiler import Profiler
@@ -182,9 +182,22 @@ class Core:
         self.root = root
         return dict(result, features=self.features(root))
 
-    def create(self, path, title=None, sdk=None):
+    def create(self, path, title=None, sdk=None, template="code", display=None):
         self.idle()
-        return self.open(projects.create(path, title, sdk))
+        return self.open(projects.create(path, title, sdk, template, display))
+
+    def add_file(self, kind, folder="", name="", source=None):
+        root = self.project()
+        self.idle()
+        editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
+        return dict(path=files.add(root, editor, kind, folder, name, source))
+
+    def current(self, write=False):
+        """The scene editor, opened again when its files changed on disk and it holds no edits."""
+        editor = self.editing()
+        if not editor.pending and not editor.dirty() and editor.compare():
+            self.editor = None
+        return self.editing(write)
 
     def features(self, root):
         """What the game declares, so a client can offer only launches that Core accepts."""
@@ -194,7 +207,8 @@ class Core:
         seats = policy.get("max_players")
         seats = seats if type(seats) is int else 0
         runtime = bool(meta.get("server")) and policy.get("wasm") is True and 1 <= seats <= 32
-        return dict(services=sorted(self.services(root)), achievements=bool(declarations(root)), runtime=runtime,
+        return dict(services=sorted(self.services(root)), scenes=(root / "studio.json").is_file(),
+                    achievements=bool(declarations(root)), runtime=runtime,
                     pair=seats >= 2 and (runtime or bool(policy.get("relay"))))
 
     def environment_set(self, name):
@@ -590,7 +604,9 @@ class Core:
             "release.status": lambda: self.account.release(self.project()),
             "project.bundle": lambda: projects.bundle(self.project()),
             "sdk.install": self.install_sdk, "sdk.catalog": projects.catalog,
-            "project.create": self.create, "tools.check": projects.tools,
+            "project.create": self.create, "project.add": self.add_file,
+            "project.files": lambda: files.tree(self.project()),
+            "scene.layout": lambda id: files.layout(self.current().files, id), "tools.check": projects.tools,
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "devices.list": projects.devices,
             "profiles.list": lambda: {k: v._asdict() for k, v in PROFILES.items()},

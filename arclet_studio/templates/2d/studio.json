@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "start": "main",
+  "assets": {
+    "hero_art": "hero"
+  },
+  "runtime": {
+    "scripts": {}
+  }
+}

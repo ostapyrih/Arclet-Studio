@@ -68,7 +68,7 @@ def change(files, op):
     ident = op["id"]
     check(isinstance(ident, str) and scenes.ID.fullmatch(ident), "id", "invalid ID")
     if action == "create":
-        path = f"scenes/{ident}.scene.json"
+        path = f"{op.get('folder', 'scenes')}/{ident}.scene.json"
         check(path.casefold() not in {p.casefold() for p in files}, path, "already exists")
         files[path] = dict(schema=1, id=ident, name=op["name"], objects=[])
     elif action == "import":
@@ -288,7 +288,7 @@ class Editor:
                 return dict(saved=False, conflicts=self.compare())
             if name not in self.files:
                 check(name in self.created and (name == "assets.json" or
-                      re.fullmatch(r"scenes/[A-Za-z_][A-Za-z0-9_-]*\.scene\.json", name))
+                      re.fullmatch(r"scenes/(?:[^/]+/)*[A-Za-z_][A-Za-z0-9_-]*\.scene\.json", name))
                       and path.resolve().is_relative_to(self.root), name, "cannot undo creation")
                 path.unlink()
                 del self.base[name]

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'benchmark.dart';
+import 'pages/files.dart';
 import 'pages/project.dart';
 import 'pages/projects.dart';
 import 'pages/sdk.dart';
@@ -107,6 +108,7 @@ const managerPages = {
   'settings': Icons.settings_outlined,
 };
 const editorPages = {
+  'files': Icons.folder_outlined,
   'game': Icons.videogame_asset_outlined,
   'services': Icons.cloud_queue_rounded,
   'project': Icons.tune_rounded,
@@ -125,8 +127,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Timer? _updates, _editors;
   Map<String, IconData> get pages =>
       studio.manager ? managerPages : editorPages;
-  String get page =>
-      pages.containsKey(prefs.page) ? prefs.page : pages.keys.first;
+  String get page => pages.containsKey(prefs.page)
+      ? prefs.page
+      : studio.manager
+      ? pages.keys.first
+      : studio.features['scenes'] == true
+      ? 'files'
+      : 'game';
 
   @override
   void initState() {
@@ -172,6 +179,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       prefs.reload();
+      studio.refreshFiles();
     } else {
       studio.send(0);
     }
@@ -359,7 +367,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 ],
                 onChanged: studio.busy
                     ? null
-                    : (value) => prefs.change(() => prefs.display = value!),
+                    : (value) {
+                        prefs.change(() => prefs.display = value!);
+                        studio.refreshFiles();
+                      },
               ),
             ),
             SizedBox(width: gap),
@@ -440,6 +451,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       final size = MediaQuery.sizeOf(context), c = context.c;
       final content = switch (page) {
         'game' => _game(size.width - 104),
+        'files' => FilesPage(studio),
         'services' => ServicesPage(studio),
         'project' => ProjectPage(studio),
         'sdk' => SdkPage(studio),

@@ -1,0 +1,8 @@
+[
+  {
+    "type": "sprite",
+    "name": "hero",
+    "file": "assets/hero.png",
+    "bpp": 4
+  }
+]

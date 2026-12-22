@@ -1,0 +1,205 @@
+"""The Project tree: what an open game holds, and new folders, scenes, scripts and assets."""
+import os
+from pathlib import Path
+import re
+import shutil
+
+import arclet_sdk as sdk
+from . import scenes
+from .scenes import check
+
+# The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
+SKIP_TOP = {"build", "dist", "studio"}
+SKIP = {"__pycache__", "node_modules"}
+SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".key", ".pem"}
+LIMIT = 5000
+KINDS = {"script": {".c", ".cc", ".cpp", ".h", ".hpp", ".ino"},
+         "image": {".png"},
+         "sound": {".wav", ".song"},
+         "text": {".json", ".csv", ".txt", ".md", ".bdf"}}
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
+RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
+
+SCRIPT = """#include "scene_data.h"
+
+namespace {{
+using namespace arc::scene;
+
+void create(World &w, Actor &a) {{
+}}
+
+void update(World &w, Actor &a) {{
+}}
+}}  // namespace
+
+const Behaviour game_scripts::{name} = {{create, update}};
+"""
+
+
+def kind(name):
+    if name.endswith(".scene.json"):
+        return "scene"
+    if name.endswith(".prefab.json"):
+        return "prefab"
+    suffix = Path(name).suffix.lower()
+    return next((k for k, suffixes in KINDS.items() if suffix in suffixes), "file")
+
+
+def tree(root):
+    """Folders and files of the game, parents first, folders before files."""
+    rows = []
+
+    def walk(folder):
+        entries = sorted(os.scandir(folder), key=lambda e: (not e.is_dir(), e.name.casefold(), e.name))
+        for entry in entries:
+            if entry.name.startswith(".") or entry.is_symlink():
+                continue
+            path = Path(entry.path).relative_to(root).as_posix()
+            if entry.is_dir():
+                if entry.name in SKIP or folder == root and entry.name in SKIP_TOP:
+                    continue
+                rows.append(dict(path=path, kind="folder"))
+                walk(Path(entry.path))
+            elif Path(entry.name).suffix.lower() not in SKIP_SUFFIXES:
+                rows.append(dict(path=path, kind=kind(entry.name)))
+            check(len(rows) <= LIMIT, "project", f"more than {LIMIT} files")
+
+    walk(root)
+    start = None
+    if (root / "studio.json").is_file():
+        try:
+            index = scenes.index(root)
+            start = index.start
+            where = {item["location"]: ident for ident, item in index.items.items()
+                     if item["kind"] in ("scene", "prefab")}
+            for row in rows:
+                if row["path"] in where:
+                    row["id"] = where[row["path"]]
+        except (ValueError, KeyError, AttributeError, TypeError) as error:
+            # A broken scene must not hide the files that repair it.
+            return dict(entries=rows, scenes=True, start=None, problem=str(error))
+    return dict(entries=rows, scenes=start is not None, start=start)
+
+
+def place(root, folder):
+    """An existing folder of the game, never one outside it."""
+    check(isinstance(folder, str), "folder", "expected a path in the project")
+    path = root
+    for part in folder.split("/") if folder else []:
+        check(part not in ("", ".", "..") and "\\" not in part and ":" not in part and not part.startswith("."),
+              "folder", "expected a path in the project")
+        path = path / part
+        check(path.is_dir() and not path.is_symlink(), "folder", f"no folder {folder}")
+    top = folder.split("/")[0]
+    check(top not in SKIP_TOP and not SKIP.intersection(folder.split("/")), "folder", "not part of the game sources")
+    return path
+
+
+def fresh(folder, name):
+    """A name free on every system: Windows and macOS ignore case."""
+    check(name.casefold() not in {p.name.casefold() for p in folder.iterdir()}, name, "already exists")
+    return folder / name
+
+
+def symbol(stem):
+    name = re.sub(r"\W", "_", stem, flags=re.ASCII)
+    return "_" + name if name[:1].isdigit() else name
+
+
+def unused(name, taken):
+    number, free = 2, name
+    while free in taken:
+        free, number = f"{name}_{number}", number + 1
+    return free
+
+
+def edit(editor, change):
+    """One change of the scene documents, saved at once like the file that came with it."""
+    result = editor.apply([change])
+    check(result["applied"], change["id"], result.get("diagnostic", {}).get("reason", "invalid change"))
+    try:
+        saved = editor.save()
+        check(saved["saved"], "project", "files changed on disk; reopen the project")
+    except BaseException:
+        editor.step("undo")
+        if not editor.dirty():
+            editor.discard()
+        raise
+
+
+def add(root, editor, kind, folder="", name="", source=None):
+    """Create one entry. `editor` returns the scene editor, or None in a game of plain code."""
+    check(kind in ("folder", "scene", "script", "asset"), "kind", "expected folder, scene, script or asset")
+    if kind == "asset":
+        check(isinstance(source, str) and Path(source).is_absolute() and Path(source).is_file(),
+              "source", "expected a file to import")
+        name = name or re.sub(r"[^A-Za-z0-9_-]+", "_", Path(source).stem).strip("_-") or "asset"
+    check(isinstance(name, str) and NAME.fullmatch(name) and not RESERVED.fullmatch(name),
+          "name", "use Latin letters, digits, _ and -")
+    where = place(root, folder)
+    path = lambda file: file.relative_to(root).as_posix()
+    if kind == "folder":
+        made = fresh(where, name)
+        check(not (where == root and name in SKIP_TOP) and name not in SKIP, name, "not part of the game sources")
+        made.mkdir()
+        return path(made)
+
+    scene_editor = editor()
+    if scene_editor is not None:
+        check(not scene_editor.dirty(), "scenes", "save or discard the scene changes first")
+        files = scene_editor.files
+    if kind == "scene":
+        check(scene_editor is not None, "studio.json", "this game is plain code and has no scenes")
+        check(scenes.ID.fullmatch(name), "name", "a scene name starts with a letter")
+        check(folder.split("/")[0] == "scenes", "folder", "scenes belong to the scenes folder")
+        made = fresh(where, f"{name}.scene.json")
+        edit(scene_editor, dict(op="create", id=name, name=name, folder=folder))
+        return path(made)
+    if kind == "script":
+        made = fresh(where, f"{name}.cpp")
+        if scene_editor is None or "runtime" not in files["studio.json"]:
+            made.write_text("#include <arclet/arclet.h>\n", encoding="utf-8")
+            return path(made)
+        check(folder.split("/")[0] == "scripts", "folder", "scripts belong to the scripts folder")
+        taken = {s["type"] for s in files["studio.json"]["runtime"].get("scripts", {}).values()}
+        words = [w for w in re.split(r"[_-]+", name) if w]
+        name = unused(symbol("".join(w[0].upper() + w[1:] for w in words) or "Script"), taken)
+        made.write_text(SCRIPT.format(name=name), encoding="utf-8")
+        change = dict(op="register", id=name, source=path(made), fields={})
+    else:
+        suffix = Path(source).suffix.lower()
+        check(suffix not in SKIP_SUFFIXES, "source", "not a game asset")
+        made = fresh(where, name + suffix)
+        shutil.copyfile(source, made)
+        if scene_editor is None or suffix != ".png":
+            return path(made)
+        ident = unused(symbol(name), {a.get("name") for a in files.get("assets.json", [])})
+        entry = dict(type="sprite", name=ident, file=path(made), bpp=4)
+        ids = scenes.Index(root, scene_editor.pin, files).items
+        change = dict(op="import", id=unused(ident + "_art", ids), asset=entry)
+    try:
+        edit(scene_editor, change)
+    except BaseException:
+        made.unlink()
+        raise
+    return path(made)
+
+
+def layout(files, ident):
+    """A scene as the player first sees it: its objects in order, with their sprites."""
+    docs = {d["id"]: d for name, d in files.items() if name.endswith((".scene.json", ".prefab.json"))}
+    check(ident in docs, "scene", f"unknown scene {ident}")
+    from .scene_preview import sprites
+    doc, rows = docs[ident], []
+    parents = {o["id"]: o.get("parent") for o in doc["objects"]}
+    placed = {o["id"]: [] for o in doc["objects"]}
+    for owner, asset, x, y in sprites(doc, docs):
+        placed[owner].append(dict(asset=asset, x=x, y=y))
+    for obj in doc["objects"]:
+        depth, parent = 0, obj.get("parent")
+        while parent:
+            depth, parent = depth + 1, parents[parent]
+        rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, prefab=obj.get("prefab"),
+                         scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"],
+                         sprites=placed[obj["id"]]))
+    return dict(id=ident, name=doc["name"], objects=rows)

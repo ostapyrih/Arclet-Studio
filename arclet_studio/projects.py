@@ -10,6 +10,7 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, game_abi
+from .scenes import FORMATS
 
 FIRST_COMPATIBLE = (0, 2, 0)  # the first published SDK with ENGINE_ABI
 
@@ -43,13 +44,24 @@ def catalog():
                 fits = False
         else:
             fits = number(pin) >= FIRST_COMPATIBLE
-        rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits))
+        rows.append(dict(version=pin, installed=pin in installed, published=pin in sdk.RELEASES, compatible=fits,
+                         scenes=pin in FORMATS))
     return rows
 
 
-def create(path, title=None, version=None):
+TEMPLATES = ("2d", "platformer", "code")
+DISPLAYS = ("color", "mono")
+
+
+def create(path, title=None, version=None, template="code", display=None):
+    """A new game in a new folder named by its ID: scenes from Studio, or the SDK's own code template."""
     if not isinstance(path, str) or title is not None and not isinstance(title, str):
         raise ValueError("Expected a folder and an optional title")
+    if template not in TEMPLATES:
+        raise ValueError("Expected a template: " + ", ".join(TEMPLATES))
+    display = list(DISPLAYS) if display is None else display
+    if not isinstance(display, list) or not display or any(d not in DISPLAYS for d in display):
+        raise ValueError("Choose a color or mono display, or both")
     root = Path(path)
     if not root.is_absolute() or not root.parent.is_dir():
         raise ValueError("Choose an existing parent folder")
@@ -60,7 +72,22 @@ def create(path, title=None, version=None):
         raise ValueError("Install a compatible SDK first")
     if root.exists():
         raise ValueError("This folder already exists")
-    return sdk.Project.create(root, title and title.strip() or None, pin=version).path
+    if template != "code" and version not in FORMATS:
+        raise ValueError(f"SDK {version} has no scenes. Choose another SDK or the code template")
+    sdk.game_id(root.name)
+    title = title and title.strip() or None
+    # The folder appears complete: a failure leaves nothing behind.
+    with tempfile.TemporaryDirectory(dir=root.parent, prefix=".arclet-new-") as work:
+        made = Path(work) / root.name
+        sdk.Project.create(made, title, pin=version)
+        manifest = json.loads((made / "game.json").read_text(encoding="utf-8"))
+        if template != "code":
+            shutil.rmtree(made)
+            shutil.copytree(Path(__file__).with_name("templates") / template, made)
+        manifest["display"] = [d for d in DISPLAYS if d in display]
+        (made / "game.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        made.rename(root)
+    return root
 
 
 def bundle(root):

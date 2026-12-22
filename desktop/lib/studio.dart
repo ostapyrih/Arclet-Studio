@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'core.dart';
 import 'prefs.dart';
+import 'scene.dart';
 import 'strings.dart';
 import 'updates.dart';
 import 'windows.dart';
@@ -95,6 +97,12 @@ class Studio extends ChangeNotifier {
   Json account = const {};
   Json? release;
   final requests = <int, Json>{};
+
+  /// The Project tree, the path selected in it and what that file holds.
+  Json? files, scene;
+  String? selected, source;
+  Map<String, ui.Image> art = const {};
+  int _looking = 0;
   List<int> players = const [1];
   int player = 1;
   bool paired = false;
@@ -234,6 +242,7 @@ class Studio extends ChangeNotifier {
     if (features['pair'] != true) paired = false;
     _state(await core!.call('core.state'));
     prefs.remember(result['path']);
+    await _files();
   }
 
   void _state(Json state) {
@@ -247,13 +256,21 @@ class Studio extends ChangeNotifier {
     note(t('logOpened', [project!['id'], project!['sdk'] ?? '—']), 'ready');
   });
 
-  Future<bool> create(String folder, String title, String sdk) async {
+  Future<bool> create(
+    String folder,
+    String title,
+    String sdk, {
+    String template = 'code',
+    List<String> display = const ['color', 'mono'],
+  }) async {
     String? made;
     await _guard(() async {
       final Json result = await core!.call('project.create', {
         'path': folder,
         'title': title,
         'sdk': sdk,
+        'template': template,
+        'display': display,
       });
       made = result['path'];
     });
@@ -261,6 +278,133 @@ class Studio extends ChangeNotifier {
     prefs.remember(made!);
     await edit(made!);
     return true;
+  }
+
+  // Files and scenes
+
+  Json? get entry {
+    for (final Json row in files?['entries'] ?? const []) {
+      if (row['path'] == selected) return row;
+    }
+    return null;
+  }
+
+  /// Reads the tree again. The start scene is what an editor shows first.
+  Future<void> _files() async {
+    final Json tree = await core!.call('project.files');
+    files = tree;
+    if (entry == null) {
+      selected = null;
+      for (final Json row in tree['entries']) {
+        if (row['kind'] == 'scene' && row['id'] == tree['start']) {
+          selected = row['path'];
+        }
+      }
+    }
+    await _look();
+  }
+
+  Future<void> refreshFiles() async {
+    if (core == null || project == null || busy) return;
+    try {
+      await _files();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  Future<void> select(String path) async {
+    selected = path;
+    notifyListeners();
+    try {
+      await _look();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  /// Loads the selected file. Only the latest request reaches the screen.
+  Future<void> _look() async {
+    final request = ++_looking;
+    final row = entry;
+    Json? layout;
+    String? text;
+    final loaded = <String, ui.Image>{};
+    try {
+      if (row?['kind'] == 'scene' || row?['kind'] == 'prefab') {
+        if (row!['id'] case final String id) {
+          final Json found = await core!.call('scene.layout', {'id': id});
+          final assets = {
+            for (final Json object in found['objects'])
+              for (final Json sprite in object['sprites'])
+                sprite['asset'] as String,
+          };
+          for (final asset in assets) {
+            final Json art = await core!.call('editor.preview', {'id': asset});
+            final Json variants = art['variants'];
+            loaded[asset] = await decodeSprite(
+              (prefs.display == 'mono' ? variants['art_mono'] : null) ??
+                  variants['art'] ??
+                  variants.values.first,
+              art['palette'],
+            );
+          }
+          layout = found;
+        }
+      }
+      if (layout == null &&
+          const {'scene', 'prefab', 'script', 'text'}.contains(row?['kind'])) {
+        final file = File('$path/${row!['path']}');
+        if (await file.length() <= 256 << 10) {
+          text = const Utf8Decoder(
+            allowMalformed: true,
+          ).convert(await file.readAsBytes());
+        }
+      }
+    } finally {
+      if (request == _looking && !closed) {
+        scene = layout;
+        source = text;
+        _replaceArt(loaded);
+        notifyListeners();
+      } else {
+        for (final image in loaded.values) {
+          image.dispose();
+        }
+      }
+    }
+  }
+
+  void _replaceArt(Map<String, ui.Image> next) {
+    final previous = art.values.toList();
+    art = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final image in previous) {
+        image.dispose();
+      }
+    });
+  }
+
+  Future<bool> add(
+    String kind,
+    String folder,
+    String name,
+    String? from,
+  ) async {
+    var done = false;
+    lastError = null;
+    await _guard(() async {
+      final Json made = await core!.call('project.add', {
+        'kind': kind,
+        'folder': folder,
+        'name': name,
+        'source': ?from,
+      });
+      done = true;
+      selected = made['path'];
+      await _files();
+    });
+    return done;
   }
 
   // Windows

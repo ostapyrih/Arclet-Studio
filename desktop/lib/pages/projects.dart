@@ -105,6 +105,8 @@ class _NewGameState extends State<NewGame> {
   late final folder = TextEditingController(text: home);
   String? sdk, error;
   bool working = false;
+  String template = '2d';
+  final displays = {'color', 'mono'};
 
   /// The folder of the last project is where the next one usually goes.
   String get home {
@@ -123,7 +125,14 @@ class _NewGameState extends State<NewGame> {
   bool get valid =>
       RegExp(r'^[a-z0-9_-]{1,27}$').hasMatch(id.text) &&
       folder.text.trim().isNotEmpty &&
-      ready.isNotEmpty;
+      ready.isNotEmpty &&
+      displays.isNotEmpty &&
+      (template == 'code' || scenes);
+
+  String get chosen => sdk ?? ready.first;
+  bool get scenes => widget.studio.catalog.any(
+    (row) => row['version'] == chosen && row['scenes'] == true,
+  );
 
   Future<void> create() async {
     if (!valid || working) return;
@@ -134,7 +143,9 @@ class _NewGameState extends State<NewGame> {
     final done = await widget.studio.create(
       '${folder.text.trim()}${Platform.pathSeparator}${id.text}',
       title.text.trim(),
-      sdk ?? ready.first,
+      chosen,
+      template: template,
+      display: [...displays],
     );
     if (!mounted) return;
     if (done) {
@@ -155,6 +166,44 @@ class _NewGameState extends State<NewGame> {
     super.dispose();
   }
 
+  Widget _option(String name) {
+    final c = context.c, on = template == name;
+    return Material(
+      color: on ? c.mint.withValues(alpha: .1) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: on ? c.mint : c.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: working ? null : () => setState(() => template = name),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.t('template_$name'),
+                      style: TextStyle(color: c.text, fontSize: 14),
+                    ),
+                    Text(
+                      context.t('template_${name}_hint'),
+                      style: context.small,
+                    ),
+                  ],
+                ),
+              ),
+              if (on) Icon(Icons.check_rounded, size: 18, color: c.mint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(context.t('newGame')),
@@ -165,6 +214,14 @@ class _NewGameState extends State<NewGame> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(context.t('template'), style: context.small),
+            const SizedBox(height: 6),
+            for (final name in const ['2d', 'platformer', 'code'])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _option(name),
+              ),
+            const SizedBox(height: 10),
             TextField(
               controller: id,
               autofocus: true,
@@ -204,7 +261,23 @@ class _NewGameState extends State<NewGame> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(context.t('displays'), style: context.small),
+                for (final name in const ['color', 'mono'])
+                  FilterChip(
+                    label: Text(context.t('display_$name')),
+                    selected: displays.contains(name),
+                    onSelected: (on) => setState(
+                      () => on ? displays.add(name) : displays.remove(name),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
             if (ready.isEmpty)
               Text(
                 context.t('needSdk'),
@@ -212,7 +285,7 @@ class _NewGameState extends State<NewGame> {
               )
             else
               DropdownButton<String>(
-                value: sdk ?? ready.first,
+                value: chosen,
                 items: [
                   for (final version in ready)
                     DropdownMenuItem(
@@ -221,6 +294,11 @@ class _NewGameState extends State<NewGame> {
                     ),
                 ],
                 onChanged: (value) => setState(() => sdk = value),
+              ),
+            if (ready.isNotEmpty && template != 'code' && !scenes)
+              Text(
+                context.t('templateSdk', [chosen]),
+                style: context.small.copyWith(color: context.c.rose),
               ),
             if (error != null)
               Text(

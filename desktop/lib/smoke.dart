@@ -63,6 +63,7 @@ Future<void> smokeGame() async {
       'path': '${dir.path}/smoke-game',
       'title': 'Моя гра',
       'sdk': version,
+      'template': 'platformer',
     });
     await core.call('project.open', {'path': game['path']});
     final session = await core.call('session.start', {'display': 'color'});
