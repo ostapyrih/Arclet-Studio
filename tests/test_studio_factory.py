@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -26,7 +27,7 @@ def fixture():
 
 def manifest(image):
     meta = {"format": 0, "version": "0.2.6", "factory": {"studio-s3": {
-        "url": f"{factory._RELEASES}/studio-s3-v0.2.6/factory-studio-s3.bin",
+        "url": f"{factory._RELEASES}/v0.2.6/factory-studio-s3.bin",
         "sha512": hashlib.sha512(image).hexdigest(),
         "size": len(image), "partitions": "arclet_16mb_fs"}}}
     return json.dumps(meta).encode()
@@ -44,22 +45,14 @@ class SignedFactory(unittest.TestCase):
         self.key.write_text(self.pub.hex())
         self.sig = b"ARSG" + self.pub[:4] + self.root_key.sign(self.meta)
 
-    def test_unified_channel_and_legacy_transition(self):
-        cache = self.root / "cache"
-        url = factory._CHANNEL
-        def error(n): return factory.HTTPError(url,n,"HTTP error",None,None)
-        for response, first_channel in ((self.meta.replace(b"/studio-s3-v", b"/v"), url),
-                                       (self.meta, factory._LEGACY_CHANNEL)):
-            signature = b"ARSG" + self.pub[:4] + self.root_key.sign(response)
-            replies = ([error(404)] if first_channel != url else []) + [response,signature,self.image]
-            with patch.object(factory,"download",side_effect=replies) as fetch:
-                self.assertEqual(factory.official_factory(cache,self.key),self.image)
-                calls = [call.args[0] for call in fetch.call_args_list]
-                self.assertEqual(calls[:2] if first_channel == url else calls[:3],
-                                 [url,url+".sig"] if first_channel == url else [url,first_channel,first_channel+".sig"])
-        with patch.object(factory,"download",side_effect=error(503)) as fetch:
-            with self.assertRaises(factory.HTTPError): factory.official_factory(cache,self.key)
-            self.assertEqual(fetch.call_count,1)
+    def test_one_channel(self):
+        cache, url = self.root / "cache", factory._CHANNEL
+        with patch.object(factory, "download", side_effect=[self.meta, self.sig, self.image]) as fetch:
+            self.assertEqual(factory.official_factory(cache, self.key), self.image)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list][:2], [url, url + ".sig"])
+        with patch.object(factory, "download", side_effect=HTTPError(url, 404, "HTTP error", None, None)) as fetch:
+            with self.assertRaises(HTTPError): factory.official_factory(cache, self.key)
+            self.assertEqual(fetch.call_count, 1)
         with patch.object(factory,"download",side_effect=[self.meta,b"not a signature"]) as fetch:
             with self.assertRaisesRegex(ValueError,"signature"): factory.official_factory(cache,self.key)
             self.assertEqual(fetch.call_count,2)

@@ -8,12 +8,10 @@ from pathlib import Path
 import re
 import struct
 import tempfile
-from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 _RELEASES = "https://github.com/ostapyrih/Arclet/releases/download"
-_LEGACY_CHANNEL = f"{_RELEASES}/studio-s3/firmware.json"
 _CHANNEL = "https://github.com/ostapyrih/Arclet/releases/latest/download/firmware-studio-s3.json"
 _LAYOUT = "arclet_16mb_fs"
 _CAPACITY = 16 << 20
@@ -59,8 +57,7 @@ def verify_manifest(raw, envelope, project_key):
         valid = (
             type(data["format"]) is int and data["format"] == 0
             and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
-            and url in (f"{_RELEASES}/v{version}/factory-studio-s3.bin",
-                        f"{_RELEASES}/studio-s3-v{version}/factory-studio-s3.bin")
+            and url == f"{_RELEASES}/v{version}/factory-studio-s3.bin"
             and type(size) is int and 0x10000 < size <= _CAPACITY
             and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{128}", digest)
             and partitions == _LAYOUT
@@ -139,17 +136,8 @@ def _verified(raw, size, digest):
 def official_factory(cache, key_path):
     # Fetch the signed channel pair on a first launch of each flash, not on
     # every boot. A content-addressed image cache is shared across profiles.
-    channel = _CHANNEL
-    try:
-        manifest = download(channel, 64 << 10)
-    except HTTPError as exc:
-        # Prior to the first combined release the asset does not exist. Never
-        # fall back on signature errors, malformed data or connectivity failures.
-        if exc.code != 404:
-            raise
-        channel = _LEGACY_CHANNEL
-        manifest = download(channel, 64 << 10)
-    url, size, digest = verify_manifest(manifest, download(channel + ".sig", 200),
+    manifest = download(_CHANNEL, 64 << 10)
+    url, size, digest = verify_manifest(manifest, download(_CHANNEL + ".sig", 200),
                                         bytes.fromhex(key_path.read_text().strip()))
     cache.mkdir(parents=True, exist_ok=True)
     asset = cache / f"{digest}.bin"
