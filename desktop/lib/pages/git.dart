@@ -25,6 +25,10 @@ class _GitPageState extends State<GitPage> {
   final left = <String>{};
   bool history = false, lines = false;
   String? commit;
+
+  /// The history of one file instead of the whole game.
+  String? only;
+  List<Json> past = const [];
   List<Json> changed = const [];
   Json? file, difference;
   List<Json>? parts;
@@ -105,19 +109,44 @@ class _GitPageState extends State<GitPage> {
       final Json answer = await studio.gitRead('show', {'commit': id});
       if (!mounted || commit != id) return;
       setState(() => changed = List<Json>.from(answer['files']));
-      if (changed.isNotEmpty) await _open(changed.first);
+      if (changed.isNotEmpty) {
+        await _open(
+          changed.firstWhere(
+            (f) => f['path'] == only,
+            orElse: () => changed.first,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => problem = errorText(e));
     }
   }
 
-  void _side(bool past) => setState(() {
-    history = past;
+  void _side(bool history) => setState(() {
+    this.history = history;
+    only = null;
     commit = null;
     changed = const [];
     file = difference = parts = null;
     problem = null;
   });
+
+  Future<void> _fileHistory(String path) async {
+    try {
+      final Json log = await studio.gitRead('log', {
+        'path': path,
+        'count': 200,
+      });
+      if (!mounted) return;
+      _side(true);
+      setState(() {
+        only = path;
+        past = List<Json>.from(log['commits']);
+      });
+    } catch (e) {
+      if (mounted) setState(() => problem = errorText(e));
+    }
+  }
 
   /// One or two lines of text. Null when the person changed their mind.
   Future<List<String>?> _ask(
@@ -386,7 +415,18 @@ class _GitPageState extends State<GitPage> {
 
     return ListView(
       children: [
-        for (final c in studio.commits) ...[
+        if (only != null)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 8),
+            title: Text(only!, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: context.t('gitHistory'),
+              icon: const Icon(Icons.close, size: 17),
+              onPressed: () => _side(true),
+            ),
+          ),
+        for (final c in only == null ? studio.commits : past) ...[
           InkWell(
             onTap: () => _commit(c['id']),
             child: Container(
@@ -420,7 +460,7 @@ class _GitPageState extends State<GitPage> {
               child: Column(children: [for (final f in changed) _row(f)]),
             ),
         ],
-        if (studio.moreCommits)
+        if (only == null && studio.moreCommits)
           TextButton(
             onPressed: studio.olderCommits,
             child: Text(context.t('gitOlder')),
@@ -660,6 +700,12 @@ class _GitPageState extends State<GitPage> {
               TextButton(
                 onPressed: () => setState(() => lines = !lines),
                 child: Text(context.t(lines ? 'gitFields' : 'gitLines')),
+              ),
+            if (only == null && file!['status'] != 'added')
+              IconButton(
+                tooltip: context.t('gitFileHistory'),
+                icon: const Icon(Icons.history_rounded, size: 19),
+                onPressed: () => _fileHistory(file!['path']),
               ),
             if (commit != null && file!['status'] != 'deleted')
               TextButton(

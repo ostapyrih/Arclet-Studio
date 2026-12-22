@@ -677,6 +677,7 @@ const strings = <String, (String, String)>{
   'gitInit': ('Start the history', 'Почати історію'),
   'gitChanges': ('Changes', 'Зміни'),
   'gitHistory': ('History', 'Історія'),
+  'gitFileHistory': ('History of this file', 'Історія цього файлу'),
   'gitClean': (
     'Everything is in the last commit.',
     'Усе вже в останньому коміті.',

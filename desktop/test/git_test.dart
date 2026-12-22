@@ -93,6 +93,7 @@ void main() {
     await tester.tap(find.text('By lines'));
     await tester.pump();
     expect(find.text('line'), findsOneWidget);
+    expect(find.byTooltip('History of this file'), findsOneWidget);
     await tester.tap(find.byType(Checkbox).last);
     await tester.enterText(find.byType(TextField), 'Hero moves');
     await tester.pump();

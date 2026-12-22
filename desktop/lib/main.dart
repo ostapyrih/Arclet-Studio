@@ -231,7 +231,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       prefs.reload();
       studio.refreshFiles();
-      if (page == 'git') studio.refreshGit();
+      if (page == 'git' || page == 'files') studio.refreshGit();
       studio.noticeAccount();
     } else {
       studio.send(0);

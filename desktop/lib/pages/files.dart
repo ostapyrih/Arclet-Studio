@@ -57,7 +57,10 @@ class _FilesPageState extends State<FilesPage> {
   @override
   void initState() {
     super.initState();
-    if (studio.core != null && studio.project != null) studio.refreshFiles();
+    if (studio.core != null && studio.project != null) {
+      studio.refreshFiles();
+      studio.refreshGit();
+    }
   }
 
   @override
@@ -179,6 +182,14 @@ class _FilesPageState extends State<FilesPage> {
     );
   }
 
+  /// How git sees a file, null when it is as in the last commit.
+  String? _changed(String path) {
+    for (final Json f in studio.git?['files'] ?? const []) {
+      if (f['path'] == path) return f['status'];
+    }
+    return null;
+  }
+
   Widget _row(Json row, bool searching) {
     final c = context.c;
     final String path = row['path'];
@@ -244,6 +255,20 @@ class _FilesPageState extends State<FilesPage> {
                   child: Icon(Icons.sync_problem, size: 16, color: c.mint),
                 ),
               if (start) Text(context.t('startScene'), style: context.small),
+              if (_changed(path) case final String status)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Tooltip(
+                    message: context.t('gitChanges'),
+                    child: Text(
+                      status == 'added' ? '+' : '•',
+                      style: TextStyle(
+                        color: status == 'conflict' ? c.rose : c.mint,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
