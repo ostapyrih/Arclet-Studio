@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // Core 0.2.7, the first release this Desktop is published with.
+  // Core 0.2.8, the first release this Desktop is published with.
   const current = {
     'protocol': '1.0',
     'media': 'mmap-v1',

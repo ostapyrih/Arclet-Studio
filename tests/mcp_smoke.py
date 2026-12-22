@@ -100,7 +100,8 @@ def main():
     ready = [r["version"] for r in projects.catalog() if r["compatible"] and r["scenes"] and
              (r["installed"] or r["published"])]
     pin = ready[0]
-    sdk.install_published(pin)
+    if not next(r for r in projects.catalog() if r["version"] == pin)["installed"]:
+        sdk.install_published(pin)
     keep = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     with tempfile.TemporaryDirectory() as work:
         root = projects.create(str(Path(work).resolve() / "agent-game"), "Agent game", pin, "2d")
