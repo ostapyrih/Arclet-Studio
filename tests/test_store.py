@@ -285,7 +285,7 @@ class StoreTest(unittest.TestCase):
             self.server.source = "0" * 128
             self.assertEqual(run.development(self.root, "mono"), 0)
         self.assertEqual((started[0]["development"], started[0]["service"], started[0]["package"]),
-                         ("demo", "database", str(self.root / "build/demo.development.arc")))
+                         ("demo", "database", str(self.root.resolve() / "build/demo.development.arc")))
 
 
 if __name__ == "__main__":
