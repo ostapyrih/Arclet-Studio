@@ -831,8 +831,8 @@ def performance(s, last=60, player=None):
     return s.call("performance.read", last=last, player=player)
 
 
-@tool("profile.start profile.read profile.pause profile.resume profile.stop profile.compare", ["action"],
-      action=choice("start before run with runtime; read any time", "start", "read", "pause", "resume", "stop", "compare"),
+@tool("profile.start profile.list profile.read profile.pause profile.resume profile.stop profile.compare", ["action"],
+      action=choice("start before run with runtime; read any time", "start", "list", "read", "pause", "resume", "stop", "compare"),
       run_id=number("Capture to read; the last one by default"), before=number("compare: the first capture"),
       after=number("compare: the second capture"))
 def profile(s, action, run_id=None, before=None, after=None):

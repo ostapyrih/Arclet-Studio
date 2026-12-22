@@ -13,5 +13,5 @@
               "account.projects", "release.create", "release.sync", "release.upload", "release.rebuild", "release.submit", "release.fetch",
               "listing.read", "listing.write", "listing.image", "listing.capture",
               "editor.run", "file.write", "play.change", "play.changes", "play.control", "play.keep",
-              "play.state", "performance.read", "scene.components", "script.hints"]
+              "play.state", "performance.read", "profile.start", "profile.list", "profile.read", "profile.pause", "profile.resume", "profile.stop", "profile.export", "profile.compare", "scene.components", "script.hints"]
 }

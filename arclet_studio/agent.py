@@ -52,7 +52,7 @@ POLICY = {
     "inspector.list": READ, "database.request": READ, "storage.request": READ,
     "achievements.list": READ, "achievements.connection": READ, "achievements.sync": READ,
     "performance.read": READ,
-    "profile.start": READ, "profile.read": READ, "profile.pause": READ, "profile.resume": READ,
+    "profile.start": READ, "profile.list": READ, "profile.read": READ, "profile.pause": READ, "profile.resume": READ,
     "profile.stop": READ, "profile.compare": READ,
     "sdk.catalog": READ, "sdk.install": WRITE, "sdk.select": WRITE, "sdk.remove": ALWAYS, "sdk.docs": READ,
     "account.state": READ, "release.status": READ, "release.fetch": READ,

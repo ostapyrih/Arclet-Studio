@@ -40,6 +40,7 @@ class Account:
         self.notify = notify
         self.waiting = None  # set to give up the sign-in in progress
         self.reading = threading.Lock()
+        self.held = None  # the last answer about a version on the server
 
     def store(self):
         module = cli()
@@ -161,7 +162,15 @@ class Account:
                 result["signedOut"] = True
         finally:
             self.reading.release()
+        self.held = result
         self.notify(result)
+
+    def released(self, root):
+        """Where and as what the server holds this version, after `release.status`."""
+        meta, held = sdk.metadata(root), self.held or {}
+        if (held.get("path"), held.get("version")) != (str(root), str(meta.get("version"))) or not held.get("source"):
+            raise ValueError("Upload this version to the server first, or read release.status again")
+        return self.store()[1], held["source"]
 
     @staticmethod
     def look(result, module, base, token):

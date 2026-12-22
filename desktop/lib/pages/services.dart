@@ -5,6 +5,7 @@ import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
 import 'account.dart';
+import 'server_profile.dart';
 
 const serviceNames = {
   'project': 'Project',
@@ -545,6 +546,10 @@ class _ServicesPageState extends State<ServicesPage> {
   Widget build(BuildContext context) {
     final rows = studio.services;
     final open = rows.where((r) => r['service'] == studio.service).firstOrNull;
+    final profile =
+        studio.profiling &&
+        open?['service'] == 'runtime' &&
+        open?['declared'] == true;
     return PageFrame(
       title: context.t('services'),
       actions: _actions(),
@@ -582,11 +587,48 @@ class _ServicesPageState extends State<ServicesPage> {
                               style: context.small,
                             ),
                           ),
-                        if (open != null) ...[
+                        if (open?['service'] == 'runtime' &&
+                            open?['declared'] == true) ...[
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: SegmentedButton<bool>(
+                              showSelectedIcon: false,
+                              segments: [
+                                ButtonSegment(
+                                  value: false,
+                                  label: Text(context.t('serverData')),
+                                ),
+                                ButtonSegment(
+                                  value: true,
+                                  label: Text(context.t('serverProfile')),
+                                ),
+                              ],
+                              selected: {studio.profiling},
+                              onSelectionChanged: (v) =>
+                                  setState(() => studio.profiling = v.single),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (profile)
+                          Expanded(
+                            child: ServerProfile(
+                              studio,
+                              key: ValueKey(studio.environment),
+                              onRequest: (id) => setState(() {
+                                studio.profiling = false;
+                                player = null;
+                                ok = null;
+                                selected = id;
+                              }),
+                            ),
+                          )
+                        else if (open != null) ...[
                           Expanded(child: Card(child: _holds(open))),
                           const SizedBox(height: 14),
                         ],
-                        if (open == null || open['declared'] == true)
+                        if (!profile &&
+                            (open == null || open['declared'] == true))
                           Expanded(child: _requests()),
                       ],
                     ),

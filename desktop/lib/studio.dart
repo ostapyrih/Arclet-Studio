@@ -980,7 +980,10 @@ class Studio extends ChangeNotifier {
       if (_ended.remove(id) == null) operation = id;
       return;
     }
-    if (features['runtime'] == true) await _need('server');
+    if (features['runtime'] == true) {
+      await _need('server');
+      if (prefs.record) await _record();
+    }
     final one = prefs.oneScene && features['scenes'] == true && editor.isScene;
     final result = await core!.call(one ? 'editor.run' : 'session.start', {
       'display': prefs.display,
@@ -991,6 +994,15 @@ class Studio extends ChangeNotifier {
     final int id = result['operation'];
     if (_ended.remove(id) == null) operation = id;
   });
+
+  /// Starts a capture for the next run, unless one waits for it already.
+  Future<void> _record() async {
+    await readProfiles();
+    if (profiles.lastOrNull case final last? when last['stopped'] != true) {
+      return;
+    }
+    await core!.call('profile.start');
+  }
 
   /// Runs the version on the server, byte for byte, with its test services.
   Future<void> _development(String place) async {
@@ -1332,6 +1344,28 @@ class Studio extends ChangeNotifier {
     try {
       await core!.call('achievements.connection', {'online': online});
       await readServices();
+    } catch (e) {
+      failure(e);
+    }
+  }
+
+  // Captures of the server code
+
+  bool profiling = false; // the page of the server code shows its profiler
+  List<Json> profiles = const [];
+
+  Future<void> readProfiles() async {
+    if (core == null) return;
+    final Json all = await core!.call('profile.list');
+    profiles = List<Json>.from(all['runs']);
+    notifyListeners();
+  }
+
+  /// `start`, `pause`, `resume` or `stop` of the capture in progress.
+  Future<void> record(String action) async {
+    try {
+      await core!.call('profile.$action');
+      await readProfiles();
     } catch (e) {
       failure(e);
     }

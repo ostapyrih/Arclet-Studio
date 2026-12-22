@@ -738,7 +738,8 @@ class Core:
     def methods(self):
         return {
             "performance.read": self.performance_read,
-            "profile.start": self.profiler.start, "profile.read": self.profiler.read,
+            "profile.start": self.profiler.start, "profile.list": self.profiler.list,
+            "profile.read": self.profiler.read,
             "profile.pause": lambda: self.profiler.control("pause"),
             "profile.resume": lambda: self.profiler.control("resume"),
             "profile.stop": lambda: self.profiler.control("stop"),

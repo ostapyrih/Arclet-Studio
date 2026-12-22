@@ -475,6 +475,8 @@ serialization, excluding compilation and UI. Peak RSS sums process RSS,
 so shared pages can count more than once. Traffic counts UDP payloads
 including Arclet headers. Heartbeats can vary with scheduling.
 
+- `profile.list` returns the captures Core still holds, oldest first: `run`, `environment`,
+  `operation`, `buildVersion`, `paused`, `stopped`, `calls` and `durationMs`.
 - `profile.pause` suspends recording while gameplay continues. `profile.resume`
   continues the same run. `profile.stop` finalizes the recording. A Local
   operation also finalizes on exit. Start the next capture before launching
@@ -500,8 +502,9 @@ including Arclet headers. Heartbeats can vary with scheduling.
 ### Development captures
 
 Sign in with Arclet CLI as the project owner. Open the corresponding
-project and select `Development` with `environment.set`. Call
-`profile.start` with `network` set to the canonical HTTPS origin and
+project and select `Development` with `environment.set`. After `release.status`
+found this version on the server, `profile.start` needs no parameters. For another
+server call it with `network` set to the canonical HTTPS origin and
 `buildSHA512` set to the uploaded build digest. Core uses the exact version
 from the project and the CLI credential for that origin. No token belongs
 in JSON-RPC. Use `profile.read` during live play and `profile.stop` within

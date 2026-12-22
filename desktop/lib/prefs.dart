@@ -23,6 +23,9 @@ class Prefs extends ChangeNotifier {
   String target = '';
   bool sound = true;
 
+  /// Whether each run records what the server code of the game does.
+  bool record = true;
+
   /// How games run here: their language, and the open scene or all of the game.
   String gameLanguage = 'en';
   bool oneScene = false;
@@ -42,6 +45,7 @@ class Prefs extends ChangeNotifier {
     display = read('display', display) == 'mono' ? 'mono' : 'color';
     target = read('target', target);
     sound = read('sound', sound);
+    record = read('record', record);
     gameLanguage = read('gameLanguage', gameLanguage) == 'uk' ? 'uk' : 'en';
     oneScene = read('oneScene', oneScene);
     telemetryLeft = read('telemetryLeft', telemetryLeft);
@@ -115,6 +119,7 @@ class Prefs extends ChangeNotifier {
     'display': display,
     'target': target,
     'sound': sound,
+    'record': record,
     'gameLanguage': gameLanguage,
     'oneScene': oneScene,
     'telemetryLeft': telemetryLeft,

@@ -179,6 +179,8 @@ class Profiler:
         self.core.idle()
         if self.active():
             raise ValueError("Stop the current capture first")
+        if self.core.environment == "Development" and network is None and buildSHA512 is None:
+            network, buildSHA512 = self.core.account.released(self.core.project())
         run = Run(self.number+1, self.core.environment, self.core.project(), network, buildSHA512)
         self.number += 1
         if run.env == "Development":
@@ -189,6 +191,13 @@ class Profiler:
             if len(self.runs) > 4:
                 del self.runs[min(self.runs)]
         return dict(run=self.number)
+
+    def list(self):
+        with self.lock:
+            return dict(runs=[dict(
+                run=run.number, environment=run.env, operation=run.operation, buildVersion=run.version_text,
+                paused=run.paused, stopped=run.stopped, calls=sum(p["action"] == "rpc" for p in run.rows),
+                durationMs=max((p["atMs"] for p in run.rows), default=0)) for run in self.runs.values()])
 
     def control(self, action):
         run = self.active()

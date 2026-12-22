@@ -34,8 +34,23 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(result["summary"]["overBudget"],1)
         self.assertIsNone(result["summary"]["cpuUs"])
         self.assertEqual(self.profile.compare(1,2,1,rpc="private")["delta"]["serverUs"]["p95"],5)
+        runs = self.profile.list()["runs"]
+        self.assertEqual([(r["run"], r["calls"], r["stopped"], r["durationMs"]) for r in runs],
+                         [(1, 2, True, 2500), (2, 2, True, 2500)])
         for word in ('"player"', "private", "requestId"):
             self.assertNotIn(word,json.dumps(self.profile.export()))
+
+    def test_development_takes_the_build_the_server_holds(self):
+        self.core.environment_set("Development")
+        with self.assertRaisesRegex(ValueError, "Upload this version"):
+            self.profile.start()
+        self.core.account.held = dict(path="fixture", version="0.1.0", source="b"*128)
+        with (patch("arclet_studio.account.sdk.metadata", return_value={"id": "example", "version": "0.1.0"}),
+              patch.object(self.core.account, "store", return_value=(None, "https://example.org", None)),
+              patch("arclet_studio.profiler.remote", return_value=dict(capture="c", cursor=0, lost=0, points=[]))):
+            self.profile.start()
+        run = self.profile.active()
+        self.assertEqual((run.network, run.digest), ("https://example.org", "b"*128))
 
     def test_development_probe_and_revocation(self):
         self.core.environment_set("Development")
