@@ -120,20 +120,20 @@ class Core {
   }
 }
 
-final _lib = Platform.isWindows
+final nativeLibrary = Platform.isWindows
     ? DynamicLibrary.executable()
     : DynamicLibrary.process();
-final _map = _lib
+final _map = nativeLibrary
     .lookupFunction<
       Pointer<Void> Function(Pointer<Utf8>, Int32),
       Pointer<Void> Function(Pointer<Utf8>, int)
     >('studio_map');
-final _read = _lib
+final _read = nativeLibrary
     .lookupFunction<
       Uint32 Function(Pointer<Void>, Uint32, Pointer<Uint8>),
       int Function(Pointer<Void>, int, Pointer<Uint8>)
     >('studio_frame');
-final _unmap = _lib
+final _unmap = nativeLibrary
     .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
       'studio_unmap',
     );

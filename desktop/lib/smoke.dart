@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'core.dart';
+import 'prefs.dart';
+import 'updates.dart';
+import 'windows.dart';
 
 // Exercise the actual packaged executable, including exported native symbols.
 Future<void> smoke() async {
@@ -81,4 +85,41 @@ Future<void> smokeGame() async {
       // Windows can hold the game for a moment longer.
     }
   }
+}
+
+/// Opens a real editor process, finds it again, and survives its crash.
+/// Uses the profile in ARCLET_HOME, so give it an empty one.
+Future<void> smokeWindows() async {
+  final install = Installation(
+    File(Platform.resolvedExecutable).parent.path,
+    false,
+  );
+  final folder = Directory('${Prefs.path().parent.path}/windows');
+  final windows = Windows(folder, install);
+  final dir = Directory.systemTemp.createTempSync('Studio вікно ');
+  final game = Windows.canonical(dir.path);
+  File('$game/game.json').writeAsStringSync('{"id":"smoke","sdk":"0.2.1"}');
+  final record = File('${folder.path}/${Windows.key(game)}.json');
+  int owner() => jsonDecode(record.readAsStringSync())['pid'];
+
+  Future<void> until(bool open) async {
+    while ((await windows.editors()).contains(game) != open) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
+
+  await windows.open(game);
+  await until(true);
+  final first = owner();
+  final again = await Process.run(Platform.resolvedExecutable, [game]);
+  if (again.exitCode != 0 || owner() != first || !await windows.show(game)) {
+    throw StateError('The project opened twice');
+  }
+  Process.killPid(first, ProcessSignal.sigkill);
+  await until(false);
+  await windows.open(game);
+  await until(true);
+  if (owner() == first) throw StateError('The editor did not start again');
+  Process.killPid(owner(), ProcessSignal.sigkill);
+  await until(false);
 }

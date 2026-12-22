@@ -14,11 +14,24 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// An editor is named after its project folder, the last plain argument.
+static gchar* window_title(char** arguments) {
+  const gchar* folder = nullptr;
+  for (char** a = arguments; a && *a; ++a)
+    if (!g_str_has_prefix(*a, "--")) folder = *a;
+  if (!folder) return g_strdup("Arclet Studio");
+  g_autofree gchar* name = g_path_get_basename(folder);
+  g_autofree gchar* text = g_utf8_make_valid(name, -1);
+  return g_strdup_printf("%s — Arclet Studio", text);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+
+  g_autofree gchar* title = window_title(self->dart_entrypoint_arguments);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -40,11 +53,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Arclet Studio");
+    gtk_header_bar_set_title(header_bar, title);
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Arclet Studio");
+    gtk_window_set_title(window, title);
   }
 
   gtk_widget_set_size_request(GTK_WIDGET(window), 840, 560);

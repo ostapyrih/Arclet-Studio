@@ -8,9 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Studio fake([Prefs? prefs]) => Studio(
-  (prefs ?? Prefs(null))..language = 'en',
+Studio fake({String? folder}) => Studio(
+  Prefs(null)..language = 'en',
   Installation('/does-not-exist', false)..version = '0.1.0',
+  folder: folder,
 );
 
 Map<String, dynamic> request(int id, String service, int code) => {
@@ -58,18 +59,37 @@ void main() {
     expect(again.code, 'uk');
     file.writeAsStringSync('{"recent": 5, "page');
     expect(Prefs(file).recent, isEmpty);
-    file.writeAsStringSync('{"recent": 5, "panelWidth": 9999}');
+    File(
+      '${file.parent.path}/editor.json',
+    ).writeAsStringSync('{"console": 5, "panelWidth": 9999}');
     expect(Prefs(file).panelWidth, 480);
   });
 
-  testWidgets('shell switches pages, language and theme', (tester) async {
+  test('windows share preferences without undoing each other', () {
+    final dir = Directory.systemTemp.createTempSync('prefs');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/desktop.json');
+    final manager = Prefs(file), editor = Prefs(file);
+    manager.change(() => manager.theme = ThemeMode.dark);
+    editor.remember('/a');
+    editor.change(() => editor.console = false);
+    manager.remember('/b');
+    editor.reload();
+    expect(editor.recent, ['/b', '/a']);
+    expect(editor.theme, ThemeMode.dark);
+    expect(Prefs(file).console, isFalse);
+  });
+
+  testWidgets('manager switches pages, language and theme', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake();
     await tester.pumpWidget(StudioApp(studio));
     expect(find.text('New game'), findsOneWidget);
-    for (final page in ['Game', 'Services', 'SDK', 'Settings']) {
+    expect(find.text('Run'), findsNothing);
+    expect(find.text('Services'), findsNothing);
+    for (final page in ['SDK', 'Settings']) {
       await tester.tap(find.text(page).first);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -84,7 +104,7 @@ void main() {
       Brightness.light,
     );
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(studio.prefs.page, 'sdk');
@@ -95,43 +115,48 @@ void main() {
     tester.view.physicalSize = const Size(760, 520);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake()
-      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.0'}
-      ..features = {
-        'pair': true,
-        'services': ['database'],
+    for (final folder in [null, '/game']) {
+      final studio = fake(folder: folder)
+        ..project = folder == null
+            ? null
+            : {'path': '/game', 'id': 'game', 'sdk': '0.2.0'}
+        ..features = {
+          'pair': true,
+          'services': ['database'],
+        }
+        ..tools = {
+          'compiler': false,
+          'compilerName': 'g++',
+          'runtime': {'node': false},
+        }
+        ..catalog = [
+          {
+            'version': '0.2.0',
+            'installed': true,
+            'published': true,
+            'compatible': true,
+          },
+        ];
+      studio.event(request(1, 'database', 200));
+      for (final language in ['en', 'uk']) {
+        studio.prefs.language = language;
+        await tester.pumpWidget(StudioApp(studio));
+        for (final page in (folder == null ? managerPages : editorPages).keys) {
+          studio.prefs.change(() => studio.prefs.page = page);
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$language $page');
+        }
       }
-      ..tools = {
-        'compiler': false,
-        'compilerName': 'g++',
-        'runtime': {'node': false},
-      }
-      ..catalog = [
-        {
-          'version': '0.2.0',
-          'installed': true,
-          'published': true,
-          'compatible': true,
-        },
-      ];
-    studio.event(request(1, 'database', 200));
-    for (final language in ['en', 'uk']) {
-      studio.prefs.language = language;
-      await tester.pumpWidget(StudioApp(studio));
-      for (final page in pages.keys) {
-        studio.prefs.change(() => studio.prefs.page = page);
-        await tester.pump();
-        expect(tester.takeException(), isNull, reason: '$language $page');
-      }
+      await tester.pumpWidget(const SizedBox());
     }
-    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('inspector filters by result and shows details', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake()..project = {'path': '/game', 'id': 'game'};
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game'};
     studio.prefs.page = 'services';
     studio
       ..event(request(1, 'database', 200))
@@ -151,7 +176,7 @@ void main() {
 
   test('losing Core ends the session and keeps the project', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final studio = fake()
+    final studio = fake(folder: '/game')
       ..project = {'path': '/game', 'id': 'game'}
       ..operation = 4;
     studio.event({'event': 'finished', 'operation': 3});

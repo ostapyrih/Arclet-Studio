@@ -8,7 +8,7 @@ import '../theme.dart';
 
 Future<void> openProject(Studio studio) async {
   final folder = await getDirectoryPath();
-  if (folder != null) await studio.open(folder);
+  if (folder != null) await studio.edit(folder);
 }
 
 Future<void> newProject(BuildContext context, Studio studio) =>
@@ -30,7 +30,7 @@ class ProjectsPage extends StatelessWidget {
       title: context.t('projects'),
       actions: [
         OutlinedButton.icon(
-          onPressed: studio.busy ? null : () => openProject(studio),
+          onPressed: () => openProject(studio),
           icon: const Icon(Icons.folder_open_rounded, size: 18),
           label: Text(context.t('openProject')),
         ),
@@ -53,38 +53,35 @@ class ProjectsPage extends StatelessWidget {
                     child: Builder(
                       builder: (context) {
                         final exists = File('$folder/game.json').existsSync();
-                        final active = studio.path == folder;
+                        final active = studio.editors.contains(folder);
                         return Card(
                           clipBehavior: Clip.antiAlias,
                           child: ListTile(
-                            enabled: exists && !studio.busy,
-                            onTap: () => studio.open(folder),
+                            enabled: exists,
+                            onTap: () => studio.edit(folder),
                             leading: Icon(
                               Icons.videogame_asset_outlined,
                               color: active ? c.mint : c.muted,
                             ),
-                            title: Text(
-                              folder
-                                  .split(RegExp(r'[/\\]'))
-                                  .lastWhere(
-                                    (part) => part.isNotEmpty,
-                                    orElse: () => folder,
-                                  ),
-                            ),
+                            title: Text(projectName(folder)),
                             subtitle: Text(
                               exists ? folder : context.t('missingFolder'),
                               style: context.small,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            trailing: IconButton(
-                              tooltip: context.t('forget'),
-                              icon: const Icon(Icons.close, size: 17),
-                              onPressed: () => studio.prefs.change(
-                                () => studio.prefs.recent = [
-                                  ...recent.where((p) => p != folder),
-                                ],
-                              ),
-                            ),
+                            trailing: active
+                                ? Tag(context.t('openNow'), c.mint)
+                                : IconButton(
+                                    tooltip: context.t('forget'),
+                                    icon: const Icon(Icons.close, size: 17),
+                                    onPressed: () => studio.prefs.change(
+                                      () => studio.prefs.recent = [
+                                        ...studio.prefs.recent.where(
+                                          (p) => p != folder,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                           ),
                         );
                       },

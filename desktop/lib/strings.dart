@@ -7,7 +7,19 @@ const strings = <String, (String, String)>{
   'services': ('Services', 'Сервіси'),
   'sdk': ('SDK', 'SDK'),
   'settings': ('Settings', 'Налаштування'),
-  'noProject': ('No project', 'Немає проєкту'),
+  'project': ('Project', 'Проєкт'),
+  'manager': ('Manager', 'Менеджер'),
+  'showManager': ('Show the manager', 'Показати менеджер'),
+  'openNow': ('Open', 'Відкрито'),
+  'notProject': (
+    'No game.json in {0}. Choose the folder of a game.',
+    'У {0} немає game.json. Вибери папку гри.',
+  ),
+  'sdkVersion': ('SDK version', 'Версія SDK'),
+  'sdkMore': (
+    'Install other versions in the manager.',
+    'Інші версії встановлюй у менеджері.',
+  ),
   'newGame': ('New game', 'Нова гра'),
   'openProject': ('Open project', 'Відкрити проєкт'),
   'openHint': (
@@ -83,8 +95,6 @@ const strings = <String, (String, String)>{
   'installed': ('Installed', 'Встановлено'),
   'available': ('Available', 'Доступний'),
   'incompatible': ('Not for this Core', 'Не для цього Core'),
-  'inProject': ('Used by this project', 'У цьому проєкті'),
-  'useInProject': ('Use in project', 'Вибрати для проєкту'),
   'useSdkTitle': ('Switch to SDK {0}?', 'Перейти на SDK {0}?'),
   'useSdkText': (
     'The version in game.json will change after a check.',
@@ -189,8 +199,12 @@ const strings = <String, (String, String)>{
   ),
   'updDownloading': ('Downloading and verifying…', 'Завантажую й перевіряю…'),
   'updWaiting': (
-    'Verified. Waiting for the active session to finish…',
-    'Перевірено. Чекаю, поки завершиться гра…',
+    'Verified. Close these projects, and the update installs itself:',
+    'Перевірено. Закрий ці проєкти, і оновлення встановиться саме:',
+  ),
+  'updBusy': (
+    'Verified. Waiting for the current task to finish…',
+    'Перевірено. Чекаю, поки завершиться поточна дія…',
   ),
   'updDone': ('Core updated.', 'Core оновлено.'),
   'updFailed': (

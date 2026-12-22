@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'benchmark.dart';
+import 'pages/project.dart';
 import 'pages/projects.dart';
 import 'pages/sdk.dart';
 import 'pages/services.dart';
@@ -17,12 +18,15 @@ import 'strings.dart';
 import 'studio.dart';
 import 'theme.dart';
 import 'updates.dart';
+import 'windows.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (args.length == 1 && args.single.startsWith('--smoke-')) {
     try {
-      if (args.single == '--smoke-game') {
+      if (args.single == '--smoke-windows') {
+        await smokeWindows().timeout(const Duration(minutes: 2));
+      } else if (args.single == '--smoke-game') {
         await smokeGame().timeout(const Duration(minutes: 5));
       } else {
         await smoke().timeout(const Duration(seconds: 40));
@@ -41,20 +45,28 @@ Future<void> main(List<String> args) async {
   );
   await install.start(args);
   final benchmark = args.contains('--benchmark');
-  final prefs = Prefs(benchmark ? null : Prefs.path());
+  final named = args.where((a) => !a.startsWith('--')).lastOrNull;
+  final folder = named == null ? null : Windows.canonical(named);
+  final file = Prefs.path();
+  final prefs = Prefs(benchmark ? null : file);
   if (args.contains('--mono')) prefs.display = 'mono';
-  final studio = Studio(prefs, install);
-  if (benchmark) {
-    prefs.page = 'game';
-    Benchmark(studio);
+  Windows? windows;
+  if (!benchmark) {
+    windows = Windows(Directory('${file.parent.path}/windows'), install);
+    try {
+      if (!await windows.claim(folder)) exit(0);
+    } on FileSystemException {
+      windows = null; // A read-only profile: this window works on its own.
+    }
   }
+  final studio = Studio(prefs, install, windows: windows, folder: folder);
+  if (benchmark) Benchmark(studio);
   runApp(StudioApp(studio));
-  final folder = args.where((a) => !a.startsWith('--')).firstOrNull;
-  if (folder != null) prefs.change(() => prefs.page = 'game');
-  await launch(studio, folder);
+  await launch(studio);
+  if (benchmark && studio.project != null) await studio.start();
 }
 
-Future<void> launch(Studio studio, String? folder) async {
+Future<void> launch(Studio studio) async {
   final install = studio.install;
   try {
     await studio.attach(
@@ -66,11 +78,7 @@ Future<void> launch(Studio studio, String? folder) async {
     studio.failure(error);
     return;
   }
-  final last = folder ?? studio.prefs.recent.firstOrNull;
-  if (last == null) return;
-  if (folder == null && !File('$last/game.json').existsSync()) return;
-  await studio.open(last);
-  if (folder != null && studio.project != null) await studio.start();
+  if (studio.folder case final String folder) await studio.open(folder);
 }
 
 class StudioApp extends StatelessWidget {
@@ -80,7 +88,9 @@ class StudioApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: studio.prefs,
     builder: (context, _) => MaterialApp(
-      title: 'Arclet Studio',
+      title: studio.manager
+          ? 'Arclet Studio'
+          : '${projectName(studio.folder!)} — Arclet Studio',
       debugShowCheckedModeBanner: false,
       theme: studioTheme(Brightness.light),
       darkTheme: studioTheme(Brightness.dark),
@@ -91,12 +101,15 @@ class StudioApp extends StatelessWidget {
   );
 }
 
-const pages = {
+const managerPages = {
   'projects': Icons.folder_copy_outlined,
-  'game': Icons.videogame_asset_outlined,
-  'services': Icons.cloud_queue_rounded,
   'sdk': Icons.inventory_2_outlined,
   'settings': Icons.settings_outlined,
+};
+const editorPages = {
+  'game': Icons.videogame_asset_outlined,
+  'services': Icons.cloud_queue_rounded,
+  'project': Icons.tune_rounded,
 };
 
 class Shell extends StatefulWidget {
@@ -109,7 +122,11 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Studio get studio => widget.studio;
   Prefs get prefs => studio.prefs;
-  Timer? _updates;
+  Timer? _updates, _editors;
+  Map<String, IconData> get pages =>
+      studio.manager ? managerPages : editorPages;
+  String get page =>
+      pages.containsKey(prefs.page) ? prefs.page : pages.keys.first;
 
   @override
   void initState() {
@@ -125,7 +142,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           action: studio.t('installSdk'),
           cancel: studio.t('cancel'),
         );
-    if (studio.updates.enabled) {
+    if (studio.manager) {
+      studio.watchEditors();
+      _editors = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => studio.watchEditors(),
+      );
+    }
+    if (studio.manager && studio.updates.enabled) {
       studio.updates.check();
       _updates = Timer.periodic(
         const Duration(hours: 6),
@@ -139,13 +163,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_key);
     _updates?.cancel();
+    _editors?.cancel();
     studio.shutdown();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) studio.send(0);
+    if (state == AppLifecycleState.resumed) {
+      prefs.reload();
+    } else {
+      studio.send(0);
+    }
   }
 
   @override
@@ -156,16 +185,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   void go(String page) {
     if (page != 'game') studio.send(0);
-    prefs.change(() => prefs.page = page);
+    setState(() => prefs.page = page);
   }
 
   void run() {
-    if (studio.project == null) {
-      go('projects');
-    } else if (!studio.busy) {
-      go('game');
-      studio.start();
-    }
+    if (studio.manager || studio.busy) return;
+    go('game');
+    studio.start();
   }
 
   static final _buttons = {
@@ -191,34 +217,36 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final command = keys.isControlPressed || keys.isMetaPressed;
     if (event is KeyDownEvent) {
       final key = event.logicalKey;
+      final digit = key.keyId - LogicalKeyboardKey.digit1.keyId;
       final VoidCallback? action = key == LogicalKeyboardKey.f5
-          ? (keys.isShiftPressed ? studio.stop : run)
+          ? studio.manager
+                ? null
+                : (keys.isShiftPressed ? studio.stop : run)
           : !command
           ? null
-          : {
-              LogicalKeyboardKey.keyR: run,
-              LogicalKeyboardKey.keyO: () {
-                if (!studio.busy) openProject(studio);
-              },
+          : digit >= 0 && digit < pages.length
+          ? () => go(pages.keys.elementAt(digit))
+          : studio.manager
+          ? {
+              LogicalKeyboardKey.keyO: () => openProject(studio),
               LogicalKeyboardKey.keyN: () {
                 if (!studio.busy) newProject(context, studio);
               },
+            }[key]
+          : {
+              LogicalKeyboardKey.keyR: run,
+              LogicalKeyboardKey.keyM: () => studio.showManager(),
               LogicalKeyboardKey.keyJ: () =>
                   prefs.change(() => prefs.console = !prefs.console),
               LogicalKeyboardKey.keyT: () =>
                   prefs.change(() => prefs.telemetry = !prefs.telemetry),
-              LogicalKeyboardKey.digit1: () => go('projects'),
-              LogicalKeyboardKey.digit2: () => go('game'),
-              LogicalKeyboardKey.digit3: () => go('services'),
-              LogicalKeyboardKey.digit4: () => go('sdk'),
-              LogicalKeyboardKey.digit5: () => go('settings'),
             }[key];
       if (action != null) {
         action();
         return true;
       }
     }
-    if (bit == null || command || !studio.live || prefs.page != 'game') {
+    if (bit == null || command || !studio.live || page != 'game') {
       return false;
     }
     studio.press(bit, true);
@@ -292,77 +320,81 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           SizedBox(width: gap),
           Expanded(
             child: Text(
-              studio.project?['id'] ?? context.t('noProject'),
+              studio.manager
+                  ? ''
+                  : studio.project?['id'] ?? projectName(studio.folder!),
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: c.muted, fontSize: 14),
             ),
           ),
-          if (studio.features['pair'] == true)
+          if (!studio.manager) ...[
+            if (studio.features['pair'] == true)
+              DropdownButtonHideUnderline(
+                child: DropdownButton<bool>(
+                  value: studio.paired,
+                  style: TextStyle(fontSize: 13, color: c.text),
+                  items: [
+                    DropdownMenuItem(
+                      value: false,
+                      child: Text(context.t('onePlayer')),
+                    ),
+                    DropdownMenuItem(
+                      value: true,
+                      child: Text(context.t('twoPlayers')),
+                    ),
+                  ],
+                  onChanged: studio.busy
+                      ? null
+                      : (value) => setState(() => studio.paired = value!),
+                ),
+              ),
+            SizedBox(width: gap),
             DropdownButtonHideUnderline(
-              child: DropdownButton<bool>(
-                value: studio.paired,
+              child: DropdownButton<String>(
+                value: prefs.display,
                 style: TextStyle(fontSize: 13, color: c.text),
-                items: [
-                  DropdownMenuItem(
-                    value: false,
-                    child: Text(context.t('onePlayer')),
-                  ),
-                  DropdownMenuItem(
-                    value: true,
-                    child: Text(context.t('twoPlayers')),
-                  ),
+                items: const [
+                  DropdownMenuItem(value: 'color', child: Text('320 × 240')),
+                  DropdownMenuItem(value: 'mono', child: Text('Mono 128 × 64')),
                 ],
                 onChanged: studio.busy
                     ? null
-                    : (value) => setState(() => studio.paired = value!),
+                    : (value) => prefs.change(() => prefs.display = value!),
               ),
             ),
-          SizedBox(width: gap),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: prefs.display,
-              style: TextStyle(fontSize: 13, color: c.text),
-              items: const [
-                DropdownMenuItem(value: 'color', child: Text('320 × 240')),
-                DropdownMenuItem(value: 'mono', child: Text('Mono 128 × 64')),
-              ],
-              onChanged: studio.busy
+            SizedBox(width: gap),
+            FilledButton.icon(
+              style: running
+                  ? FilledButton.styleFrom(
+                      backgroundColor: c.rose.withValues(alpha: .16),
+                      foregroundColor: c.rose,
+                    )
+                  : null,
+              onPressed: running
+                  ? studio.stop
+                  : studio.busy
                   ? null
-                  : (value) => prefs.change(() => prefs.display = value!),
+                  : run,
+              icon: Icon(
+                running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                size: 19,
+              ),
+              label: Text(context.t(running ? 'stop' : 'run')),
             ),
-          ),
-          SizedBox(width: gap),
-          FilledButton.icon(
-            style: running
-                ? FilledButton.styleFrom(
-                    backgroundColor: c.rose.withValues(alpha: .16),
-                    foregroundColor: c.rose,
-                  )
-                : null,
-            onPressed: running
-                ? studio.stop
-                : studio.busy || studio.project == null
-                ? null
-                : run,
-            icon: Icon(
-              running ? Icons.stop_rounded : Icons.play_arrow_rounded,
-              size: 19,
+            SizedBox(width: gap),
+            toggle(
+              Icons.terminal,
+              'toggleConsole',
+              prefs.console,
+              () => prefs.console = !prefs.console,
             ),
-            label: Text(context.t(running ? 'stop' : 'run')),
-          ),
-          SizedBox(width: gap),
-          toggle(
-            Icons.terminal,
-            'toggleConsole',
-            prefs.console,
-            () => prefs.console = !prefs.console,
-          ),
-          toggle(
-            Icons.graphic_eq,
-            'toggleTelemetry',
-            prefs.telemetry,
-            () => prefs.telemetry = !prefs.telemetry,
-          ),
+            toggle(
+              Icons.graphic_eq,
+              'toggleTelemetry',
+              prefs.telemetry,
+              () => prefs.telemetry = !prefs.telemetry,
+            ),
+          ],
         ],
       ),
     );
@@ -380,12 +412,22 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             _RailItem(
               icon: entry.value,
               label: context.t(entry.key),
-              selected: prefs.page == entry.key,
+              selected: page == entry.key,
               badge:
                   entry.key == 'settings' &&
                   studio.updates.available.isNotEmpty,
               onTap: () => go(entry.key),
             ),
+          if (!studio.manager) ...[
+            const Divider(height: 24, indent: 18, endIndent: 18),
+            _RailItem(
+              icon: Icons.grid_view_rounded,
+              label: context.t('manager'),
+              selected: false,
+              badge: false,
+              onTap: studio.showManager,
+            ),
+          ],
         ],
       ),
     ),
@@ -396,9 +438,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     listenable: studio,
     builder: (context, _) {
       final size = MediaQuery.sizeOf(context), c = context.c;
-      final page = switch (prefs.page) {
+      final content = switch (page) {
         'game' => _game(size.width - 104),
         'services' => ServicesPage(studio),
+        'project' => ProjectPage(studio),
         'sdk' => SdkPage(studio),
         'settings' => SettingsPage(studio),
         _ => ProjectsPage(studio),
@@ -416,8 +459,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   Expanded(
                     child: Column(
                       children: [
-                        Expanded(child: page),
-                        if (prefs.console) ...[
+                        Expanded(child: content),
+                        if (!studio.manager && prefs.console) ...[
                           DividerHandle(
                             (d) => setState(
                               () => prefs.logHeight = (prefs.logHeight - d)
@@ -460,10 +503,22 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   ),
                   const SizedBox(width: 9),
                   Text(context.t(studio.status), style: context.small),
-                  const Spacer(),
+                  const SizedBox(width: 14),
+                  // The manager has no console, so a problem is named here.
+                  Expanded(
+                    child: Text(
+                      studio.manager && studio.status == 'error'
+                          ? studio.lastError ?? ''
+                          : '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.small.copyWith(color: c.rose),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
                   Text(
                     [
-                      'Local',
+                      if (!studio.manager) 'Local',
                       if (studio.project?['sdk'] != null)
                         'SDK ${studio.project!['sdk']}',
                       if (studio.coreVersion.isNotEmpty)

@@ -84,6 +84,7 @@ jobs:
           set -e
           sudo apt-get install -y ./dist/arclet-studio_*_amd64.deb
           xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-core
+          xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-windows
           xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-game
           sudo apt-get remove -y arclet-studio
           test ! -e /opt/arclet-studio

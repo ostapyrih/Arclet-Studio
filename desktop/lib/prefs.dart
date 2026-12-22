@@ -4,37 +4,68 @@ import 'package:flutter/material.dart';
 
 import 'core.dart';
 
-/// Window layout and preferences of this computer. Never project or account data.
+/// Preferences of this computer. Never project or account data.
+///
+/// Several windows share them: what is common is read again before each change,
+/// and the editor layout is a file of its own that the last editor to change wins.
 class Prefs extends ChangeNotifier {
   final File? file;
-  String language = 'system', page = 'projects', display = 'color';
+  String language = 'system';
   ThemeMode theme = ThemeMode.system;
   List<String> recent = [];
+
+  /// The page of this window; it is not kept.
+  String page = '';
+
+  String display = 'color';
   bool telemetryLeft = false, console = true, telemetry = true;
   double panelWidth = 312, logHeight = 152;
+  late String _layout;
 
   Prefs(this.file) {
+    _shared();
+    final data = _read(_layoutFile);
+    T read<T>(String key, T fallback) =>
+        data[key] is T ? data[key] as T : fallback;
+    display = read('display', display) == 'mono' ? 'mono' : 'color';
+    telemetryLeft = read('telemetryLeft', telemetryLeft);
+    console = read('console', console);
+    telemetry = read('telemetry', telemetry);
+    panelWidth = read<num>('panelWidth', panelWidth).toDouble().clamp(260, 480);
+    logHeight = read<num>('logHeight', logHeight).toDouble().clamp(90, 340);
+    _layout = _encodeLayout();
+  }
+
+  File? get _layoutFile =>
+      file == null ? null : File('${file!.parent.path}/editor.json');
+
+  static Json _read(File? file) {
     try {
-      if (file?.existsSync() != true) return;
-      final Json data = jsonDecode(file!.readAsStringSync());
-      T read<T>(String key, T fallback) =>
-          data[key] is T ? data[key] as T : fallback;
-      language = read('language', language);
-      page = read('page', page);
-      display = read('display', display) == 'mono' ? 'mono' : 'color';
-      theme = ThemeMode.values.asNameMap()[data['theme']] ?? theme;
-      recent = read<List>('recent', []).whereType<String>().take(12).toList();
-      telemetryLeft = read('telemetryLeft', telemetryLeft);
-      console = read('console', console);
-      telemetry = read('telemetry', telemetry);
-      panelWidth = read<num>(
-        'panelWidth',
-        panelWidth,
-      ).toDouble().clamp(260, 480);
-      logHeight = read<num>('logHeight', logHeight).toDouble().clamp(90, 340);
+      if (file?.existsSync() == true) {
+        return jsonDecode(file!.readAsStringSync());
+      }
     } catch (_) {
-      // A damaged preferences file only costs the saved layout.
+      // A damaged preferences file only costs what it kept.
     }
+    return {};
+  }
+
+  void _shared() {
+    if (file?.existsSync() != true) return;
+    final data = _read(file);
+    final Object? code = data['language'], paths = data['recent'];
+    language = code is String ? code : language;
+    theme = ThemeMode.values.asNameMap()[data['theme']] ?? theme;
+    recent = paths is List
+        ? paths.whereType<String>().take(12).toList()
+        : recent;
+  }
+
+  /// Takes what the other windows changed.
+  void reload() {
+    final before = _encodeShared();
+    _shared();
+    if (_encodeShared() != before) notifyListeners();
   }
 
   static File path() {
@@ -52,33 +83,38 @@ class Prefs extends ChangeNotifier {
       change(() => recent = [path, ...recent.where((p) => p != path).take(11)]);
 
   void change(void Function() edit) {
+    _shared();
     edit();
     notifyListeners();
     save();
   }
 
+  String _encodeShared() =>
+      jsonEncode({'language': language, 'theme': theme.name, 'recent': recent});
+
+  String _encodeLayout() => jsonEncode({
+    'display': display,
+    'telemetryLeft': telemetryLeft,
+    'console': console,
+    'telemetry': telemetry,
+    'panelWidth': panelWidth,
+    'logHeight': logHeight,
+  });
+
   void save() {
-    final target = file;
-    if (target == null) return;
+    if (file == null) return;
+    _write(file!, _encodeShared());
+    final layout = _encodeLayout();
+    if (layout != _layout) _write(_layoutFile!, layout);
+    _layout = layout;
+  }
+
+  static void _write(File target, String text) {
     try {
       target.parent.createSync(recursive: true);
-      final temporary = File('${target.path}.new')
-        ..writeAsStringSync(
-          jsonEncode({
-            'language': language,
-            'page': page,
-            'display': display,
-            'theme': theme.name,
-            'recent': recent,
-            'telemetryLeft': telemetryLeft,
-            'console': console,
-            'telemetry': telemetry,
-            'panelWidth': panelWidth,
-            'logHeight': logHeight,
-          }),
-          flush: true,
-        );
-      temporary.renameSync(target.path);
+      File('${target.path}.$pid')
+        ..writeAsStringSync(text, flush: true)
+        ..renameSync(target.path);
     } on FileSystemException {
       // A read-only profile must not stop the editor.
     }

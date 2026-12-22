@@ -6,11 +6,12 @@ import '../theme.dart';
 import '../updates.dart';
 
 const shortcuts = {
-  'F5 / Ctrl+R': 'run',
-  'Shift+F5': 'stop',
   'Ctrl+N': 'newGame',
   'Ctrl+O': 'openProject',
-  'Ctrl+1…5': 'switchPage',
+  'Ctrl+1…3': 'switchPage',
+  'F5 / Ctrl+R': 'run',
+  'Shift+F5': 'stop',
+  'Ctrl+M': 'showManager',
   'Ctrl+J': 'toggleConsole',
   'Ctrl+T': 'toggleTelemetry',
 };

@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'core.dart';
 import 'prefs.dart';
 import 'strings.dart';
 import 'updates.dart';
+import 'windows.dart';
 
 /// One simulated console. Its frames come from Core through shared memory.
 class Screen {
@@ -69,10 +71,13 @@ class Screen {
   }
 }
 
-/// The open project, its session and everything Core reported about them.
+/// One window and its Core: the manager when [folder] is null, otherwise the
+/// editor of that project, with its session and everything Core reported.
 class Studio extends ChangeNotifier {
   final Prefs prefs;
   final Installation install;
+  final Windows? windows;
+  final String? folder;
   late final Updates updates = Updates(install, t);
   final time = Stopwatch()..start();
   final telemetry = ValueNotifier<int>(0);
@@ -109,7 +114,11 @@ class Studio extends ChangeNotifier {
   void Function(Screen screen)? onShown;
   void Function(Object error)? onFailure;
 
-  Studio(this.prefs, this.install) {
+  /// Projects open in editors, as the manager last saw them.
+  List<String> editors = const [];
+  bool get manager => folder == null;
+
+  Studio(this.prefs, this.install, {this.windows, this.folder}) {
     prefs.addListener(notifyListeners);
     _pulse = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (live) telemetry.value++;
@@ -179,7 +188,7 @@ class Studio extends ChangeNotifier {
   Future<void> _reconnect() async {
     if (core != null) return;
     await attach(install.interpreter);
-    if (path case final String current) await _open(current);
+    if (path ?? folder case final String current) await _open(current);
   }
 
   Future<void> _guard(Future<void> Function() work) async {
@@ -235,18 +244,50 @@ class Studio extends ChangeNotifier {
   });
 
   Future<bool> create(String folder, String title, String sdk) async {
-    var done = false;
+    String? made;
     await _guard(() async {
       final Json result = await core!.call('project.create', {
         'path': folder,
         'title': title,
         'sdk': sdk,
       });
-      await _open(result['path']);
-      note(t('logOpened', [project!['id'], sdk]), 'ready');
-      done = true;
+      made = result['path'];
     });
-    return done;
+    if (made == null) return false;
+    prefs.remember(made!);
+    await edit(made!);
+    return true;
+  }
+
+  // Windows
+
+  /// Opens [folder] in its own editor window, or shows the one it already has.
+  Future<void> edit(String folder) => _window(() async {
+    if (!File('$folder/game.json').existsSync()) {
+      throw StateError(t('notProject', [folder]));
+    }
+    final path = Windows.canonical(folder);
+    await windows!.open(path);
+    prefs.remember(path);
+  });
+
+  Future<void> showManager() => _window(() => windows!.open(null));
+
+  Future<void> _window(Future<void> Function() work) async {
+    if (switching || closed || windows == null) return;
+    lastError = null;
+    try {
+      await work();
+    } catch (error) {
+      failure(error);
+    }
+  }
+
+  Future<void> watchEditors() async {
+    final found = await windows?.editors() ?? const [];
+    if (closed || listEquals(found, editors)) return;
+    editors = found;
+    notifyListeners();
   }
 
   Future<void> refreshSdk() async {
@@ -280,9 +321,8 @@ class Studio extends ChangeNotifier {
   // Session
 
   Future<void> start() => _guard(() async {
-    if (project == null) return;
-    note(project!['path'], 'preparing');
-    await _open(path!);
+    note(path ?? folder!, 'preparing');
+    await _open(path ?? folder!);
     await refreshSdk();
     if (project!['sdk'] case final String pin
         when !catalog.any((r) => r['version'] == pin && r['installed'])) {
@@ -454,10 +494,18 @@ class Studio extends ChangeNotifier {
     updates.report('updDownloading');
     try {
       final staged = await install.invoke('prepare', {'choices': choices});
-      updates.report('updWaiting');
-      while (busy) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+      // An editor may hold a running game or unsaved work, so it closes itself.
+      String? shown;
+      while (true) {
+        await watchEditors();
         if (closed) return;
+        if (editors.isEmpty && !busy) break;
+        final names = editors.map(projectName).join(', ');
+        if (names != shown) {
+          updates.report(names.isEmpty ? 'updBusy' : 'updWaiting', names);
+        }
+        shown = names;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       switching = true;
       notifyListeners();
@@ -467,15 +515,15 @@ class Studio extends ChangeNotifier {
       core = null;
       try {
         if (choices.containsKey('desktop')) {
-          await install.restart(staged['token'], {'path': path ?? ''});
+          windows?.release(); // the new version takes this window over
+          await install.restart(staged['token'], {});
           exit(0);
         }
         await attach(staged['python'], staged['token']);
       } catch (_) {
+        await windows?.claim(null);
         await attach(previous);
         rethrow;
-      } finally {
-        if (core != null && path != null) await _open(path!);
       }
       updates.available.remove('studio');
       updates.report('updDone');
@@ -494,6 +542,12 @@ class Studio extends ChangeNotifier {
     closed = true;
     _ticker?.cancel();
     _pulse?.cancel();
+    windows?.release();
     await core?.close();
   }
 }
+
+/// The folder name, which New game also makes the game ID.
+String projectName(String folder) => folder
+    .split(RegExp(r'[/\\]'))
+    .lastWhere((part) => part.isNotEmpty, orElse: () => folder);

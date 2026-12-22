@@ -13,7 +13,6 @@ class SdkPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final tools = studio.tools;
-    final pin = studio.project?['sdk'];
     final missing = [
       for (final entry in (tools?['runtime'] as Map? ?? {}).entries)
         if (entry.value != true) entry.key,
@@ -51,26 +50,7 @@ class SdkPage extends StatelessWidget {
           child: Text(context.t('install')),
         );
       }
-      if (version == pin) return Tag(context.t('inProject'), c.mint);
-      if (studio.project == null || !row['compatible']) {
-        return const SizedBox();
-      }
-      return OutlinedButton(
-        onPressed: studio.busy
-            ? null
-            : () async {
-                if (await confirm(
-                  context,
-                  title: studio.t('useSdkTitle', [version]),
-                  text: studio.t('useSdkText'),
-                  action: studio.t('switchSdk'),
-                  cancel: studio.t('cancel'),
-                )) {
-                  await studio.selectSdk(version);
-                }
-              },
-        child: Text(context.t('useInProject')),
-      );
+      return const SizedBox();
     }
 
     return PageFrame(

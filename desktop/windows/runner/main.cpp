@@ -2,6 +2,9 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <filesystem>
+#include <string>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -22,12 +25,21 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  // An editor is named after its project folder, the last plain argument.
+  std::wstring title = L"Arclet Studio";
+  for (const std::string& argument : command_line_arguments) {
+    if (argument.rfind("--", 0) == 0) continue;
+    auto folder = std::filesystem::u8path(argument);
+    if (!folder.has_filename()) folder = folder.parent_path();
+    title = folder.filename().wstring() + L" \u2014 Arclet Studio";
+  }
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Arclet Studio", origin, size)) {
+  if (!window.Create(title, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -17,6 +17,7 @@ function Run($file, $arguments, $seconds) {
 $silent = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
 Run $setup $silent 600
 Run "$app\ArcletStudio.exe" '--smoke-core' 60
+Run "$app\ArcletStudio.exe" '--smoke-windows' 130
 Run "$app\ArcletStudio.exe" '--smoke-game' 320
 Set-Content "$app\core\stale.txt" x
 Run $setup $silent 600

@@ -7,17 +7,30 @@ play audio yet.
 
 ![A new game running in Studio](docs/studio-linux.png)
 
-| Page | What it does |
+Studio opens as two kinds of window. The **manager** starts first and holds what
+is common to this computer. Each project opens in an **editor** window of its own.
+
+| Manager | What it does |
 | --- | --- |
 | Projects | recent games, open a folder, create a game from the SDK template |
-| Game | run on a Color or Mono display, one or two players, input and frame telemetry |
-| Services | requests of the Local environment with filters and details, test players, reset |
-| SDK | installed and available versions, the version of the project, build tools on PATH |
+| SDK | installed and available versions, build tools on PATH |
 | Settings | English or Ukrainian, dark or light theme, updates, keyboard shortcuts |
 
+| Editor | What it does |
+| --- | --- |
+| Game | run on a Color or Mono display, one or two players, input and frame telemetry |
+| Services | requests of the Local environment with filters and details, test players, reset |
+| Project | the folder and the SDK version of this game |
+
+Every window is a process with its own Core, so a failure in one project leaves
+the others running. A project that is already open comes forward instead of
+opening twice (`lib/windows.dart`). Only the manager installs updates, and it waits
+until the editors are closed.
+
 Games with `sessions` for two or more players offer **2 players**: click a screen
-to give it the keyboard. Layout and recent projects are kept in
-`ARCLET_HOME/studio/desktop.json`.
+to give it the keyboard. Language, theme and recent
+projects are kept in `ARCLET_HOME/studio/desktop.json`, the editor layout in
+`editor.json` beside it.
 
 ![Local service requests](docs/studio-services.png)
 
@@ -39,8 +52,9 @@ project SDK is downloaded separately on confirmation. The `desktop-*` archives i
 a release are for the updater. See [packaging](../tools/DISTRIBUTION.md).
 
 `--smoke-core` checks the embedded Core and the native frame reader, and
-`--smoke-game` also installs the SDK, creates a game and runs it. Both exit with
-code zero on success.
+`--smoke-game` also installs the SDK, creates a game and runs it.
+`--smoke-windows` opens an editor, asks for the same project again and restarts
+it after a crash. All exit with code zero on success.
 
 ## Linux source build
 
@@ -59,8 +73,8 @@ flutter build linux --release
 build/linux/x64/release/bundle/arclet_studio_ui --local-core ../../Arclet-SDK/sdk/examples/beacon-step
 ```
 
-Use `--local-core` to run `arclet-studio` on PATH. A project argument opens and
-runs that game; without one the last project is opened. Use the arrow keys to
+Use `--local-core` to run `arclet-studio` on PATH. A project argument opens the
+editor of that game; without one the manager opens. Use the arrow keys to
 move, Z for A, X for B, F5 to run and Shift+F5 to stop.
 
 ## Reproduce the benchmark

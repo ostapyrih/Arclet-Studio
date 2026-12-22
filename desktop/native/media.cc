@@ -3,9 +3,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <filesystem>
+#include <cwchar>
 #define EXPORT extern "C" __declspec(dllexport)
 #else
 #include <fcntl.h>
+#include <gtk/gtk.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -84,3 +86,31 @@ EXPORT uint32_t studio_frame(Mapping* m, uint32_t last, uint8_t* out) {
   std::atomic_thread_fence(std::memory_order_acquire);
   return seq == counter->load(std::memory_order_relaxed) ? seq : 0;
 }
+
+// Brings this process's window forward. Called from the Dart thread.
+#ifdef _WIN32
+EXPORT void studio_allow_front(uint32_t process) { AllowSetForegroundWindow(process); }
+
+static BOOL CALLBACK show_own(HWND window, LPARAM) {
+  DWORD process = 0;
+  wchar_t name[64] = L"";
+  GetWindowThreadProcessId(window, &process);
+  GetClassNameW(window, name, 64);
+  if (process != GetCurrentProcessId() || wcscmp(name, L"FLUTTER_RUNNER_WIN32_WINDOW"))
+    return TRUE;
+  if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
+  SetForegroundWindow(window);
+  return FALSE;
+}
+
+EXPORT void studio_show() { EnumWindows(show_own, 0); }
+#else
+static gboolean show_own(gpointer) {
+  GApplication* app = g_application_get_default();
+  GtkWindow* window = app ? gtk_application_get_active_window(GTK_APPLICATION(app)) : nullptr;
+  if (window) gtk_window_present_with_time(window, GDK_CURRENT_TIME);
+  return G_SOURCE_REMOVE;
+}
+
+EXPORT void studio_show() { g_idle_add(show_own, nullptr); }
+#endif
