@@ -374,7 +374,7 @@ class Core:
 
     def start(self, method, **params):
         self.idle()
-        free = method in ("sdk.install", "tools.install") or params.get("target") == "qemu" and not params["package"]
+        free = method in ("sdk.install", "tools.install", "console.games", "console.remove") or params.get("target") == "qemu" and not params["package"]
         root = Path.cwd() if free and not self.root else self.project()
         self.number += 1
         tags = dict(operation=self.number, environment=self.environment, player=self.state()["player"])
@@ -627,6 +627,18 @@ class Core:
         devices.remove(id)
         self.notify(dict(event="devices"))
 
+    def on_board(self, action, port, **params):
+        if port not in projects.devices()["ports"]:
+            raise ValueError("Choose a detected USB port")
+        return self.start("console." + action, port=port, **params)
+
+    def board_install(self, port):
+        project = sdk.Project.open(self.project())
+        package = project.path / "build" / (project.id + ".arc")
+        if not package.is_file():
+            raise ValueError("Run project.build first")
+        return self.on_board("install", port, package=str(package))
+
     def install_tool(self, name):
         if name not in tools.TOOLS:
             raise ValueError("Unknown tool")
@@ -803,6 +815,9 @@ class Core:
             "sdk.list": lambda: sorted(p.parent.name for p in (sdk.home() / "sdks").glob("*/sdk.json")),
             "sdk.select": self.select, "sdk.remove": self.remove_sdk, "devices.list": self.device_list,
             "devices.create": self.created, "devices.rename": self.renamed,
+            "console.games": lambda port: self.on_board("games", port),
+            "console.install": self.board_install,
+            "console.remove": lambda port, id: self.on_board("remove", port, id=id),
             "devices.reset": self.device_reset, "devices.remove": self.device_removed,
             "session.start": self.launch, "session.input": self.input, "session.stop": self.cancel,
             "operation.cancel": self.cancel, "player.add": self.add, "player.select": self.choose,

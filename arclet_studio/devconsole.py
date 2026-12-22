@@ -11,17 +11,36 @@ from pathlib import Path
 
 
 
+class BoardError(ValueError):
+    """Why a console on USB cannot be used, with a fixed code for the window."""
+    TEXT = dict(
+        mode_off="Developer mode is off on this console. Turn it on there: Settings > About, five presses of A on the system version.",
+        silent="The console does not answer. Check the cable, the port and that no other program uses it.",
+        old_system="This console needs Arclet OS 0.2.23 or newer: Settings > System update.",
+        refused="The console refused it")
+
+    def __init__(self, code, detail=""):
+        super().__init__(self.TEXT[code] + (f": {detail}" if detail else ""))
+        self.code = code
+
+
 def boot(conn):
     conn.rts = True
     time.sleep(0.12)
     conn.reset_input_buffer()
     conn.rts = False
     deadline = time.monotonic() + 5
+    asked = 0
     while time.monotonic() < deadline:
-        conn.write(b"--arclet-dev\n")
-        if b"[dev] ready" in conn.read_until(b"[dev] ready\n", 2048):
+        if time.monotonic() - asked >= .1:
+            conn.write(b"--arclet-dev\n")
+            asked = time.monotonic()
+        line = conn.readline()
+        if b"[dev] off" in line:
+            raise BoardError("mode_off")
+        if b"[dev] ready" in line:
             return
-    raise ValueError("No developer handshake. Check the port, reset wiring and developer firmware.")
+    raise BoardError("silent")
 
 
 def message(conn, prefix, deadline):

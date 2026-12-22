@@ -1,5 +1,7 @@
 import 'package:arclet_studio_ui/main.dart';
+import 'package:arclet_studio_ui/pages/devices.dart';
 import 'package:arclet_studio_ui/prefs.dart';
+import 'package:arclet_studio_ui/strings.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
 import 'package:flutter/material.dart';
@@ -100,5 +102,22 @@ void main() {
       }
     }
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the games on a real console open in a dialog', (tester) async {
+    final studio = fake('/game');
+    await tester.pumpWidget(
+      Language(
+        code: 'en',
+        child: MaterialApp(home: BoardDialog(studio, '/dev/ttyUSB0')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Install this game'), findsOneWidget);
+    // What the person sees for the code Core sends.
+    expect(studio.t('board.mode_off'), contains('five times'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    studio.dispose();
   });
 }

@@ -696,6 +696,38 @@ const strings = <String, (String, String)>{
     'Start this game on the console connected to {0}.',
     'Запустити цю гру на консолі, підключеній до {0}.',
   ),
+  'ask.console.install': (
+    'Install this game on the console connected to {0}. The console restarts.',
+    'Встановити цю гру на консоль, підключену до {0}. Консоль перезапуститься.',
+  ),
+  'ask.console.remove': (
+    'Delete {0} and its saves from the connected console.',
+    'Видалити {0} та її збереження з підключеної консолі.',
+  ),
+  'ask.devices.reset': (
+    'Erase the games and saves of a virtual console ({0}).',
+    'Стерти ігри та збереження віртуальної консолі ({0}).',
+  ),
+  'ask.devices.remove': (
+    'Delete a virtual console with its games and saves ({0}).',
+    'Видалити віртуальну консоль з іграми та збереженнями ({0}).',
+  ),
+  'ask.tools.install': (
+    'Download and install: {0}.',
+    'Завантажити та встановити: {0}.',
+  ),
+  'ask.tools.remove': (
+    'Delete from this computer: {0}.',
+    'Видалити з цього комп’ютера: {0}.',
+  ),
+  'ask.release.link': (
+    'Link this game to another project of your Arclet ID.',
+    'Привʼязати цю гру до іншого проєкту твого Arclet ID.',
+  ),
+  'ask.environment.set': (
+    'Switch this game to {0}.',
+    'Перемкнути цю гру на {0}.',
+  ),
   'ask.project.add': (
     'Copy this file from outside the project into the game: {0}',
     'Скопіювати в гру файл ззовні проєкту: {0}',
@@ -731,6 +763,33 @@ const strings = <String, (String, String)>{
   'usbHint': (
     'Close other programs that use this port.',
     'Закрий інші програми, які використовують цей порт.',
+  ),
+  'boardGames': ('Your games on it', 'Твої ігри на ній'),
+  'boardTitle': ('Games on {0}', 'Ігри на {0}'),
+  'boardAbout': (
+    'Games you installed over USB. They have their own saves, apart from the Store. Turning developer mode off on the console removes them all.',
+    'Ігри, які ти встановив по USB. У них окремі збереження, не ті, що в іграх зі Store. Якщо вимкнути режим розробника на консолі, вони всі зникнуть.',
+  ),
+  'boardEmpty': ('None yet.', 'Ще жодної.'),
+  'boardWait': ('Talking to the console', 'Зʼєднуюсь із консоллю'),
+  'boardInstall': ('Install this game', 'Встановити цю гру'),
+  'boardRemove': ('Delete with its saves', 'Видалити зі збереженнями'),
+  'boardRemoveText': (
+    '{0} and its saves are deleted from the console.',
+    '{0} та її збереження зітруться з консолі.',
+  ),
+  'boardRow': ('{0} KB, saves {1} B', '{0} КБ, збереження {1} Б'),
+  'board.mode_off': (
+    'Developer mode is off on this console. On the console open Settings > About, press A five times on the system version and connect again.',
+    'На консолі вимкнено режим розробника. Відкрий на ній «Налаштування» > «Про систему», натисни A п’ять разів на версії системи й підключись знову.',
+  ),
+  'board.silent': (
+    'The console does not answer. Check the cable and that no other program uses this port.',
+    'Консоль не відповідає. Перевір кабель і чи не використовує цей порт інша програма.',
+  ),
+  'board.old_system': (
+    'This console needs Arclet OS 0.2.23 or newer: Settings > System update.',
+    'Цій консолі потрібна Arclet OS 0.2.23 або новіша: «Налаштування» > «Оновлення системи».',
   ),
   'turnOn': ('Turn on', 'Увімкнути'),
   'turnOff': ('Turn off', 'Вимкнути'),

@@ -315,6 +315,23 @@ def signer(package):
     return b" " + key.encode() if known else b""
 
 
+def send(conn, proc, package, on_log=None, progress=None):
+    """The console asks for one piece at a time, as much as its buffer holds."""
+    offset = 0
+    while offset < len(package):
+        reply = studio_reply(conn, proc, on_log=on_log)
+        fields = reply.split()
+        if len(fields) != 3 or fields[0] != b"send" or int(fields[1]) != offset:
+            raise ValueError(f"Upload refused: {reply.decode(errors='replace')}")
+        count = int(fields[2])
+        if not 0 < count <= min(512, len(package) - offset):
+            raise ValueError("Invalid upload chunk length.")
+        conn.write(package[offset:offset + count])
+        offset += count
+        if progress:
+            progress(offset, len(package))
+
+
 def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None):
     supported = False
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
@@ -340,17 +357,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
         conn.write(prefix + b"T%d%s\n" % (len(package), signer(package)))
-    offset = 0
-    while offset < len(package):
-        reply = studio_reply(conn, proc, on_log=on_log)
-        fields = reply.split()
-        if len(fields) != 3 or fields[0] != b"send" or int(fields[1]) != offset:
-            raise ValueError(f"Upload refused: {reply.decode(errors='replace')}")
-        count = int(fields[2])
-        if not 0 < count <= min(512, len(package) - offset):
-            raise ValueError("Invalid upload chunk length.")
-        conn.write(package[offset:offset + count])
-        offset += count
+    send(conn, proc, package, on_log)
     if development:
         try:
             reply = studio_reply(conn, proc, 60, on_log, strict=True)
@@ -584,11 +591,38 @@ def development(root, port, service=None):
         core.close()
 
 
+def keep(args):
+    """The developer's games on a real console, from a terminal."""
+    from . import board
+    package = None
+    if args.install:
+        path = args.game
+        if path.is_dir():
+            from arclet_sdk import Project
+            path = Project.open(path).build()
+        package = Path(path).read_bytes()
+    with board.connect(args.port) as console:
+        if package:
+            print(f"Installed {console.install(package)} on {console.name}")
+        elif args.remove:
+            ident = args.remove if args.remove.startswith("dev.") else "dev." + args.remove
+            console.remove(ident)
+            print(f"Removed {ident} and its saves")
+        else:
+            for row in console.games():
+                print(f"{row['id']:32} {row['version']:10} {row['bytes'] // 1024} KB, saves {row['saves']} B")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", nargs="?", type=Path, help="Game source directory or built .arc")
     parser.add_argument("--installed", metavar="ID", help="Launch an existing library ID, including an installed MIDlet")
     parser.add_argument("--port", help="Run on this USB serial device instead of QEMU")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--install", action="store_true", help="With --port: keep the game on the console, which is in developer mode")
+    action.add_argument("--games", action="store_true", help="With --port: list the developer's games on the console")
+    action.add_argument("--remove", metavar="ID", help="With --port: remove one of them with its saves")
     parser.add_argument("--development", action="store_true",
                         help="With --port: run the server's build of this version in Development, as Studio does")
     parser.add_argument("--service", choices=("database", "storage"), help="Development service, when the game declares both")
@@ -624,6 +658,10 @@ def main(argv=None):
         for port in sorted(comports()):
             print(f"{port.device}\t{port.description}")
         return 0
+    if args.install or args.games or args.remove:
+        if not args.port or args.development or args.installed or bool(args.game) != args.install:
+            parser.error("--install takes a game and --port; --games and --remove only --port.")
+        return keep(args)
     system = not args.game and not args.installed
     if args.game and args.installed or args.port and (args.headless or system):
         parser.error("Specify a game or --installed ID; --headless applies only to the emulator.")

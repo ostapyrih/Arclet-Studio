@@ -19,8 +19,11 @@ Future<bool> askAgent(
   final Json params = question['params'];
   final about =
       params['source'] ??
-      params['name'] ??
+      (params['name'] is String && question['method'].startsWith('tools.')
+          ? studio.t('tool.${params['name']}')
+          : params['name']) ??
       params['version'] ??
+      params['id'] ??
       params['port'] ??
       '';
   final route = DialogRoute<bool>(

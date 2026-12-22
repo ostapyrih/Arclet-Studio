@@ -160,7 +160,22 @@ class DevicesPage extends StatelessWidget {
                 leading: Icon(Icons.usb_rounded, color: context.c.muted),
                 title: Text(context.t('usbConsole', [port])),
                 subtitle: Text(context.t('usbHint'), style: context.small),
-                trailing: _choice(context, 'usb:$port'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _choice(context, 'usb:$port'),
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      onPressed: studio.busy
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => BoardDialog(studio, port),
+                            ),
+                      child: Text(context.t('boardGames')),
+                    ),
+                  ],
+                ),
               ),
           ]),
         const SizedBox(height: 26),
@@ -195,6 +210,118 @@ class DevicesPage extends StatelessWidget {
           : list,
     );
   }
+}
+
+/// The games a developer keeps on a real console.
+class BoardDialog extends StatefulWidget {
+  final Studio studio;
+  final String port;
+  const BoardDialog(this.studio, this.port, {super.key});
+  @override
+  State<BoardDialog> createState() => _BoardDialogState();
+}
+
+class _BoardDialogState extends State<BoardDialog> {
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _do('games'));
+  }
+
+  Future<void> _do(String action, [String? id]) async {
+    if (_busy || !mounted) return;
+    setState(() => _busy = true);
+    await widget.studio.readBoard(widget.port, action, id);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = widget.studio.board == null ? widget.studio.lastError : null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.studio,
+    builder: (context, _) {
+      final studio = widget.studio;
+      final games = List<Json>.from(studio.board?['games'] ?? const []);
+      return AlertDialog(
+        title: Text(context.t('boardTitle', [widget.port])),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(context.t('boardAbout'), style: context.small),
+              const SizedBox(height: 14),
+              if (_busy) ...[
+                Text(context.t('boardWait')),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: studio.progress > 0 && studio.progress < 1
+                      ? studio.progress
+                      : null,
+                ),
+              ] else if (_error != null)
+                Text(_error!, style: TextStyle(color: context.c.rose))
+              else if (games.isEmpty)
+                Text(context.t('boardEmpty'))
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final g in games)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('${g['game']} ${g['version']}'),
+                          subtitle: Text(
+                            context.t('boardRow', [
+                              (g['bytes'] / 1024).ceil(),
+                              g['saves'],
+                            ]),
+                            style: context.small,
+                          ),
+                          trailing: IconButton(
+                            tooltip: context.t('boardRemove'),
+                            icon: const Icon(Icons.delete_outline, size: 20),
+                            onPressed: () async {
+                              if (await confirm(
+                                context,
+                                title: context.t('boardRemove'),
+                                text: context.t('boardRemoveText', [g['game']]),
+                                action: context.t('remove'),
+                                cancel: context.t('cancel'),
+                              )) {
+                                await _do('remove', g['id']);
+                              }
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.t('done')),
+          ),
+          if (!studio.manager)
+            FilledButton(
+              onPressed: _busy ? null : () => _do('install'),
+              child: Text(context.t('boardInstall')),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 /// The programs that virtual and real consoles need, with a button for each.

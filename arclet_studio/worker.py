@@ -22,6 +22,7 @@ import time
 from . import build_info, native_session, NativeRequest, simulation, tools
 from .projects import provider, validate
 from .play import Live
+from .devconsole import BoardError
 from .run import DevelopmentError
 
 
@@ -246,6 +247,14 @@ def perform(params, emit):
     if params["method"] == "tools.install":
         tools.install(params["name"], lambda done, total: emit("progress", done=done, total=total))
         return dict(tool=params["name"])
+    if params["method"].startswith("console."):
+        from . import board
+        with board.connect(params["port"]) as console:
+            if params["method"] == "console.install":
+                console.install(Path(params["package"]).read_bytes(), lambda done, total: emit("progress", done=done, total=total))
+            elif params["method"] == "console.remove":
+                console.remove(params["id"])
+            return dict(console=dict(port=params["port"], board=console.name, games=console.games()))
     if params["method"] == "sdk.install":
         import arclet_sdk
         arclet_sdk.install_published(params["pin"])
@@ -319,6 +328,8 @@ def main():
     except subprocess.CalledProcessError as exc:
         emit("failed", reason="Compilation failed. Check the SDK, toolchain and game sources.",
              output=compiler_errors(exc.output), problems=problems(params["root"], exc.output))
+    except BoardError as exc:
+        emit("failed", reason=str(exc), code=exc.code)
     except DevelopmentError as exc:
         emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:

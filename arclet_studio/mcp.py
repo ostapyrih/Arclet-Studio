@@ -767,6 +767,23 @@ def devices(s, action="list", hardware=None, name=None, id=None):
     return s.call("devices.list")
 
 
+@tool("console.games console.install console.remove project.build devices.list",
+      action=choice("games by default. install: build this game and keep it on the console, the person confirms; "
+                    "remove: delete one with its saves, the person confirms", "games", "install", "remove"),
+      port=text("The USB port from devices; without it, the only one"), id=text("remove: the id from games, dev.<game>"))
+def console(s, action="games", port=None, id=None):
+    """The developer's games on a real console connected by USB. It restarts the console. If developer mode is off, only the person can turn it on, on the console itself."""
+    if port is None:
+        ports = s.call("devices.list")["ports"]
+        if len(ports) != 1:
+            raise Failure("Connect one console by USB. Found: " + (", ".join(ports) or "none"))
+        port = ports[0]
+    if action == "install":
+        s.save()
+        s.operation("project.build")
+    return s.operation("console." + action, port=port, **(dict(id=id) if action == "remove" else {}))["console"]
+
+
 @tool("tools.install tools.remove tools.check", action=choice("list by default. install, remove: the person confirms",
                                                              "list", "install", "remove"),
       name=choice("emulator: for virtual consoles. device: the compiler for virtual and real consoles. "

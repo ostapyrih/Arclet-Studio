@@ -336,10 +336,15 @@ class Studio extends ChangeNotifier {
     final early = _ended.remove(id);
     final result = early ?? await (_waiting[id] = Completer<Json>()).future;
     if (result['event'] != 'finished') {
-      throw StateError(result['reason'] ?? 'Operation cancelled');
+      throw StateError(_why(result) ?? 'Operation cancelled');
     }
     return result;
   }
+
+  /// Why an operation failed, in the person's language when Core gave a code.
+  String? _why(Json e) => strings.containsKey('board.${e['code']}')
+      ? t('board.${e['code']}')
+      : e['reason'];
 
   // Project and SDK
 
@@ -834,6 +839,30 @@ class Studio extends ChangeNotifier {
       failure(e);
       return false;
     }
+  }
+
+  /// The developer's games on the console at a USB port; null until it answered.
+  Json? board;
+
+  Future<void> readBoard(
+    String port, [
+    String action = 'games',
+    String? id,
+  ]) async {
+    board = null;
+    await _guard(() async {
+      if (action == 'install') {
+        await _saveScenes();
+        await _need('device');
+        await _build();
+      }
+      progress = 0;
+      final result = await _job('console.$action', {
+        'port': port,
+        if (id != null) 'id': id,
+      });
+      board = result['console'];
+    });
   }
 
   bool hasTool(String name) => List<Json>.from(
@@ -1587,7 +1616,7 @@ class Studio extends ChangeNotifier {
       _release();
       if (kind == 'failed') {
         _failed(e);
-        failure(e['reason'] ?? 'Session failed');
+        failure(_why(e) ?? 'Session failed');
       } else {
         note(t('logClosed'), 'ready');
       }
