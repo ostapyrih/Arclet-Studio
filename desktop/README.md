@@ -1,6 +1,6 @@
 # Arclet Studio Desktop
 
-A Flutter client of Studio Core for Windows and Linux. Core owns the project,
+A Flutter client of Studio Core for Windows, macOS and Linux. Core owns the project,
 SDKs, simulation, saves and Local services. Desktop shows them and reads
 double-buffered RGB565 frames through a small native FFI adapter. It does not
 play audio yet.
@@ -53,6 +53,10 @@ Open [Releases](https://github.com/ostapyrih/Arclet-Studio/releases) and take th
   Microsoft certificate yet, so SmartScreen may ask: **More info → Run anyway**.
 - **Ubuntu 22.04+ and Debian 12+, x64:** `sudo apt install ./arclet-studio_X.Y.Z_amd64.deb`.
   This also installs g++ and zlib.
+- **macOS 11+:** open `ArcletStudio-X.Y.Z-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) and
+  drag the app to Applications. It has no Apple signature, so macOS stops the first start: allow it once in
+  System Settings → Privacy & Security → Open Anyway. The compiler and git come from Apple's Command
+  Line Tools; Studio offers to install them.
 
 Later versions install from **Settings**, which checks their signature. The
 project SDK is downloaded separately on confirmation. The `desktop-*` archives in

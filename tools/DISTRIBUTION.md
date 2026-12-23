@@ -13,16 +13,17 @@ Run Release on main with the exact Core version and publish enabled only
 when approved. Once the tests pass, the Python package and each system build in
 parallel, and each one signs its own manifest and publishes itself to vX.Y.Z as
 soon as it is ready. Run Desktop release on main with a Core version that is
-already out for Windows and Linux; its systems publish to desktop-vX.Y.Z the same
-way. When a system fails or GitHub has no machine for it, re-run its failed jobs,
-even days later: the others are already out, and Studio offers a version only on
+already out for all four systems; its systems publish to desktop-vX.Y.Z the same
+way. When GitHub has no machine for a system, the Retry workflow starts it again up to
+seven times. After another failure, or later, re-run the failed jobs, even days later: the others are already out, and Studio offers a version only on
 the systems that have it. Bump desktop/pubspec.yaml before each new Desktop release.
 Rewrite desktop/RELEASE_NOTES.md too.
 Use a fresh release for any correction. The Ed25519 signatures authenticate
 the update manifests. Windows Authenticode is separate.
 
 People install `ArcletStudio-Setup-X.Y.Z.exe` or `arclet-studio_X.Y.Z_amd64.deb`.
-`tools/make_installer.py` builds both from the same bundle as the archives. The
+On a Mac it is `ArcletStudio-X.Y.Z-arm64.dmg` or `-x64.dmg`.
+`tools/make_installer.py` builds them from the same bundle as the archives. The
 Windows installer adds the C++ compiler and zlib from MSYS2 with their licences
 in `toolchain/`, installs for the current user without administrator rights and
 replaces an older version in place. The `.deb` depends on `g++` and
@@ -32,6 +33,14 @@ in-app updater downloads.
 
 A newer installer wins over older versions downloaded by the updater. The Windows
 uninstaller removes those downloads and keeps projects, saves and SDKs.
+
+The Mac app keeps Core and the updater in `Contents/Resources` and holds one processor.
+It is signed without a certificate (ad hoc): Apple silicon needs a signature to start
+a program, but this one names nobody, so Gatekeeper asks the person once. An update is
+a whole new app in `~/.arclet/studio/installs`; the one in Applications never changes.
+`tools/check_mac.sh` installs from the image, runs a game without the PATH of the
+terminal and checks the signature again. A Developer ID with notarisation would remove the
+question and keep folder permissions between updates.
 
 The bootstrap carries the trusted public key. Unsigned previews require
 manual replacement. Keep the original folder in place. Installed versions
