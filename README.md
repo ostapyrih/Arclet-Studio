@@ -1,10 +1,11 @@
 # Arclet Studio
 
-Studio Core is the headless runtime for Arclet tools. It supports fast host
-simulation, prebuilt developer firmware in Espressif QEMU, USB deployment,
-profiling, console logs and the SDL console panel. **The graphical project
-editor is not included yet.** Core delegates builds to the SDK. Explicit remote sync uses the optional
-network adapter registered by Arclet CLI.
+Arclet Studio makes games for Arclet consoles. **Studio Desktop** is the program with
+the editor of 2D and 3D scenes, code, assets, Git, virtual consoles and the Store page.
+**Studio Core** in this package is the engine under it, which also works from the command
+line: fast host simulation, prebuilt developer firmware in Espressif QEMU, USB deployment,
+profiling, console logs and the SDL console panel. Core delegates builds to the SDK.
+Explicit remote sync uses the optional network adapter registered by Arclet CLI.
 
 **[Studio Core guide](https://ostapyrih.github.io/Arclet-Docs/studio/) · [Installation](https://ostapyrih.github.io/Arclet-Docs/cli-install/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/studio/)
 
@@ -155,8 +156,8 @@ The original SDK USB adapter retains its [MIT license](LICENSE-SDK).
 
 ## Native session API
 
-The same headless session used by the CLI is available to automation and the
-future graphical editor. It does not read keyboard input, parse CLI stdout
+The same headless session used by the CLI and Studio Desktop is available to
+automation. It does not read keyboard input, parse CLI stdout
 or start SDL. Run it in a worker: entering the context builds or loads the
 project and starts the emulator, and each poll waits briefly for UART input.
 

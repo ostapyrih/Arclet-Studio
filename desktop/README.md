@@ -2,8 +2,7 @@
 
 A Flutter client of Studio Core for Windows, macOS and Linux. Core owns the project,
 SDKs, simulation, saves and Local services. Desktop shows them and reads
-double-buffered RGB565 frames through a small native FFI adapter. It does not
-play audio yet.
+double-buffered RGB565 frames and the sound of the game through a small native FFI adapter.
 
 ![A new game running in Studio](docs/studio-linux.png)
 
@@ -13,10 +12,10 @@ and two more windows open when they are needed.
 
 | Editor | What it holds |
 | --- | --- |
-| Top bar | Local or Development, the console to run on and a second one, run, pause, one frame, stop; buttons of the panels, Devices, Store and Settings |
+| Top bar | Local or Development, the whole game or the open scene, the console to run on and a second one, run, pause, one frame, stop; the View menu with the panels, Devices, Store and Settings |
 | Left | the hierarchy of the scene, or Git: changes, commit, branches, history, Pull and Push |
 | Centre | tabs: Scene, Game, opened files, a Git comparison. The game can stand beside the scene |
-| Right | the Inspector of the chosen object or asset, and the values of the running game |
+| Right | the Inspector of the chosen object or asset, and the values of the running game: click an object in the game to see its own |
 | Bottom | Project (files and assets), Console, Services, Profiler |
 
 A game with its own code has the same window without the scene, the hierarchy and

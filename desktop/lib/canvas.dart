@@ -307,6 +307,14 @@ Eye? _eyeOf(Json state, Json? layout) {
   return null;
 }
 
+/// Whether a part has something [at] a point of it: a level has empty cells.
+bool _filled(SceneEditor editor, _Shape shape, Offset at) {
+  if (shape.kind != 'tiles') return true;
+  final sheet = editor.art[shape.data['asset']]!;
+  final List row = shape.data['rows'][at.dy ~/ sheet.height];
+  return row[at.dx ~/ sheet.width] >= 0;
+}
+
 /// The object of the running game under a point of its screen, the front one.
 Json? runningAt(
   SceneEditor editor,
@@ -317,9 +325,50 @@ Json? runningAt(
   Size screen,
   String language,
 ) {
+  final placed = {
+    for (final Json o in layout?['objects'] ?? const []) o['id'] as String: o,
+  };
+  final objects = List<Json>.from(state['objects']);
+  Json? made(Json live) {
+    final String id = live['id'];
+    // What a Spawner made is drawn as its prefab.
+    if (live['copy'] != true || placed.containsKey(id)) return placed[id];
+    for (final prefab in prefabs.values) {
+      for (final Json o in prefab['objects']) {
+        if (o['id'] == id) return o;
+      }
+    }
+    return null;
+  }
+
   final eye = _eyeOf(state, layout);
   if (eye != null) {
-    // In 3D the nearest middle counts: a player clicks at the body of a thing.
+    // In 3D the pixel tells whose it is.
+    final picture = Picture3(160, 120)
+      ..draw(
+        [
+          for (final (i, live) in objects.indexed)
+            if (live['visible'] != false && live['z'] != null)
+              if (made(live) case final Json object)
+                for (final m in object['models'] ?? const [])
+                  if (editor.models[m['asset']] case final Model3 model)
+                    Draw3(
+                      model,
+                      SceneEditor.follow(object, Place.list(m['place']), {
+                        object['id']: _placeOf(live),
+                      }),
+                      scale: m['scale'] / 100,
+                      shadow: false,
+                      tag: i + 1,
+                    ),
+        ],
+        const {},
+        eye,
+        Sun(null),
+      );
+    final hit = picture.tag(point);
+    if (hit > 0) return objects[hit - 1];
+    // A small thing far away is hard to hit: the nearest middle will do.
     (double, Json)? near;
     for (final Json live in state['objects']) {
       if (live['visible'] == false ||
@@ -330,27 +379,15 @@ Json? runningAt(
       final seen = eye.project(_placeOf(live).point);
       if (seen == null) continue;
       final far = (seen - point).distance;
-      if (far < 24 && (near == null || far < near.$1)) near = (far, live);
+      if (far < 8 && (near == null || far < near.$1)) near = (far, live);
     }
     if (near != null) return near.$2;
   }
   final camera = List<num>.from(state['camera'] ?? const [0, 0]);
-  final placed = {
-    for (final Json o in layout?['objects'] ?? const []) o['id'] as String: o,
-  };
   (int, int, Json)? best;
-  for (final (i, Json live) in List<Json>.from(state['objects']).indexed) {
+  for (final (i, live) in objects.indexed) {
     if (live['visible'] == false || live['z'] != null) continue;
-    final String id = live['id'];
-    // What a Spawner made is drawn as its prefab.
-    final from = live['copy'] == true && !placed.containsKey(id)
-        ? prefabs.values
-              .where((p) => (p['objects'] as List).any((o) => o['id'] == id))
-              .firstOrNull
-        : null;
-    final Json? object = from == null
-        ? placed[id]
-        : (from['objects'] as List).firstWhere((o) => o['id'] == id);
+    final object = made(live);
     if (object == null) continue;
     final by = anchorOf(object, screen);
     final fixed = object['anchor'] != null;
@@ -382,7 +419,10 @@ Json? runningAt(
       final area = shape.area.shift(
         (fixed ? now - by : now) - start - (fixed ? Offset.zero : look),
       );
-      if (!area.contains(point)) continue;
+      if (!area.contains(point) ||
+          !_filled(editor, shape, point - area.topLeft)) {
+        continue;
+      }
       // A level is behind what stands in it, whatever the order.
       final rank = shape.kind == 'tiles' ? -10000 : shape.order;
       if (best == null || rank >= best.$1) best = (rank, i, live);
@@ -470,12 +510,8 @@ class SceneCanvasState extends State<SceneCanvas> {
     if (shape.kind == 'mark') {
       return (shape.area.topLeft * scale + _origin - view).distance <= 9;
     }
-    if (!shape.area.contains(world)) return false;
-    if (shape.kind != 'tiles') return true;
-    final sheet = editor.art[shape.data['asset']]!;
-    final at = world - shape.area.topLeft;
-    final List row = shape.data['rows'][at.dy ~/ sheet.height];
-    return row[at.dx ~/ sheet.width] >= 0;
+    return shape.area.contains(world) &&
+        _filled(editor, shape, world - shape.area.topLeft);
   }
 
   // The brush

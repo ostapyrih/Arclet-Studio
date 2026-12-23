@@ -58,6 +58,8 @@ class _WorkspaceState extends State<Workspace> {
   void _news() {
     if (studio.failures == _failures) return;
     _failures = studio.failures;
+    // A dialog tells its own failure.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     _gone?.cancel();
     _message = studio.lastError;
     _gone = Timer(const Duration(seconds: 12), _forget);

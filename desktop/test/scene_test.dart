@@ -10,6 +10,7 @@ import 'package:arclet_studio_ui/workspace.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/sheet.dart';
 import 'package:arclet_studio_ui/space.dart';
+import 'space_test.dart' show square;
 import 'package:arclet_studio_ui/space_view.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
@@ -137,6 +138,57 @@ void main() {
       expect(find.text('Made of code'), findsOneWidget);
     },
   );
+
+  test('a click in the running 3D game finds what is drawn there', () {
+    final editor = _Studio().editor..models = {'block': square(0xf800)};
+    Json live(String id, int slot, int z, {bool visible = true}) => {
+      'id': id,
+      'slot': slot,
+      'visible': visible,
+      'x': 0,
+      'y': 0,
+      'z': z,
+      'yaw': 0,
+      'pitch': 0,
+      'roll': 0,
+    };
+    Json thing(String id, int scale) => {
+      'id': id,
+      'place': [0, 0, 0, 0, 0, 0],
+      'models': [
+        {
+          'asset': 'block',
+          'place': [0, 0, 0, 0, 0, 0],
+          'scale': scale,
+          'shadow': false,
+        },
+      ],
+    };
+    final layout = {
+      'camera': {'id': 'eye', 'horizon': 60},
+      'objects': [thing('wall', 400), thing('robot', 100)],
+    };
+    String? at(double x, double y, {bool robot = true}) => runningAt(
+      editor,
+      {
+        'objects': [
+          live('eye', 0, -96),
+          live('wall', 1, 0),
+          live('robot', 2, -40, visible: robot),
+        ],
+      },
+      layout,
+      const {},
+      Offset(x, y),
+      const Size(160, 120),
+      'en',
+    )?['id'];
+    expect(at(80, 60), 'robot');
+    // Near the middle of the robot, but on the wall.
+    expect(at(40, 60), 'wall');
+    expect(at(80, 60, robot: false), 'wall');
+    expect(at(1, 1), isNull);
+  });
 
   testWidgets('a world in 3D is looked around, moved, turned and sized', (
     tester,

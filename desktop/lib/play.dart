@@ -252,6 +252,7 @@ class _PlayPanelState extends State<PlayPanel> {
                 '${studio.play!['scene']} · ${context.t('playPick')}',
                 style: context.small,
               ),
+            const SizedBox(height: 8),
             for (final e
                 in ((studio.play?['numbers'] ?? const {}) as Map).entries)
               _value(-1, e.key, e.value),
