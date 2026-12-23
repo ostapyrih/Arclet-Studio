@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../core.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
+import 'files.dart';
 
 /// What belongs to the open project itself: its folder and the SDK it pins.
 class ProjectPage extends StatefulWidget {
@@ -79,6 +82,35 @@ class _ProjectPageState extends State<ProjectPage> {
                             ),
                     ),
                   Text(context.t('sdkMore'), style: context.small),
+                  const SizedBox(height: 28),
+                  Text(context.t('localBuild'), style: context.heading),
+                  const SizedBox(height: 8),
+                  Text(context.t('localBuildHint'), style: context.small),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: studio.busy || studio.project == null
+                        ? null
+                        : studio.buildLocally,
+                    icon: const Icon(Icons.build_outlined, size: 18),
+                    label: Text(
+                      context.t(studio.loading ? 'compiling' : 'buildLocally'),
+                    ),
+                  ),
+                  if (studio.package case final path?) ...[
+                    const SizedBox(height: 12),
+                    SelectableText(path),
+                    TextButton(
+                      onPressed: () => openOutside(File(path).parent.path),
+                      child: Text(context.t('showInFolder')),
+                    ),
+                  ],
+                  for (final p in studio.problems)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SelectableText(
+                        '${p['file']}:${p['line']}: ${p['message']}',
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -1598,7 +1598,7 @@ class Studio extends ChangeNotifier {
   }
 
   /// The package for a console, from the sources as they are now.
-  Future<void> _build() async {
+  Future<Json> _build() async {
     final int id = (await core!.call('project.build'))['operation'];
     final result =
         _ended.remove(id) ?? await (_waiting[id] = Completer<Json>()).future;
@@ -1606,6 +1606,21 @@ class Studio extends ChangeNotifier {
       _failed(result);
       throw StateError(result['reason'] ?? t('stopping'));
     }
+    return result;
+  }
+
+  /// The package of the last local build, for the person's own consoles.
+  String? package;
+
+  Future<void> buildLocally() async {
+    package = null;
+    problems = const [];
+    await _guard(() async {
+      await _saveScenes();
+      await _need('device');
+      if (features['runtime'] == true) await _need('server');
+      package = (await _build())['package'];
+    });
   }
 
   /// Shows what the compiler said about each file.

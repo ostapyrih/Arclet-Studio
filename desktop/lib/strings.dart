@@ -431,6 +431,12 @@ const strings = <String, (String, String)>{
     'There are more: type a longer text.',
     'Знайдено більше: введи довший текст.',
   ),
+  'localBuild': ('Local build', 'Локальна збірка'),
+  'localBuildHint': (
+    'A .arc package for your own consoles over USB. The Store takes only versions uploaded on the Versions page.',
+    'Пакет .arc для твоїх консолей по USB. У Store йдуть лише версії, завантажені на сторінці «Версії».',
+  ),
+  'buildLocally': ('Build locally', 'Зібрати локально'),
   'showInFolder': ('Show in folder', 'Показати в папці'),
   'copyPath': ('Copy path', 'Копіювати шлях'),
   'actions': ('Actions', 'Дії'),

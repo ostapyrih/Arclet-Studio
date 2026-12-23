@@ -41,7 +41,7 @@ IconData kindIcon(String path) {
 }
 
 /// Opens a file of the project with the program the computer has for it.
-Future<void> _external(String path) async {
+Future<void> openOutside(String path) async {
   final (command, arguments) = Platform.isWindows
       ? ('explorer', [path.replaceAll('/', r'\')])
       : (Platform.isMacOS ? 'open' : 'xdg-open', [path]);
@@ -161,12 +161,12 @@ class _FilesPanelState extends State<FilesPanel> {
         child: Text(studio.t('openFile')),
       ),
       PopupMenuItem(
-        onTap: () => _external('${studio.path}/${entry['path']}'),
+        onTap: () => openOutside('${studio.path}/${entry['path']}'),
         child: Text(studio.t('openOutside')),
       ),
     ],
     PopupMenuItem(
-      onTap: () => _external(
+      onTap: () => openOutside(
         entry['kind'] == 'folder'
             ? '${studio.path}/${entry['path']}'
             : File('${studio.path}/${entry['path']}').parent.path,
@@ -649,7 +649,7 @@ class FileTab extends StatelessWidget {
                 tooltip: context.t('openOutside'),
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.open_in_new, size: 16, color: c.muted),
-                onPressed: () => _external('${studio.path}/$path'),
+                onPressed: () => openOutside('${studio.path}/$path'),
               ),
               const SizedBox(width: 6),
             ],

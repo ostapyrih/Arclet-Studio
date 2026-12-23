@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@3bc2ec77e1b49489a7855de4dce91ad4588ef215
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@e7a03e3794fe1ebda201f6554888d172cab35036
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@78b4711bfe24b75e533e5c80a1a405a2c408eebf
       - run: python -m unittest discover -s tests -v
       - run: arclet-studio run --profiles
@@ -80,20 +80,20 @@ jobs:
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
-      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@3bc2ec77e1b49489a7855de4dce91ad4588ef215
+      - run: python -m pip install .[usb] git+https://github.com/ostapyrih/Arclet-SDK.git@e7a03e3794fe1ebda201f6554888d172cab35036
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@78b4711bfe24b75e533e5c80a1a405a2c408eebf
       - run: python -m unittest discover -s tests -v
       - run: python tools/ci_xtensa.py
       - uses: actions/checkout@v4
         with:
           repository: ostapyrih/Arclet-SDK
-          ref: 3bc2ec77e1b49489a7855de4dce91ad4588ef215
+          ref: e7a03e3794fe1ebda201f6554888d172cab35036
           path: sdk-source
           persist-credentials: false
       - name: Convert assets with the SDK tools
         env:
           ARCLET_TEST_SDK: ${{ github.workspace }}/sdk-source
-        run: python -m unittest tests.test_assets -v
+        run: python -m unittest tests.test_assets tests.test_space -v
       - name: Build a native package and run SDK host demos
         env:
           ARCLET_INSPECTOR_SMOKE: ${{ runner.os == 'Linux' && '1' || '0' }}
@@ -107,6 +107,10 @@ jobs:
         env:
           ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
         run: python tests/level_smoke.py --keep level ${{ runner.os == 'Linux' && '--build' || '' }}
+      - name: Run a game again after changes, then share it through git from two folders
+        env:
+          ARCLET_SDK_SOURCE: ${{ github.workspace }}/sdk-source
+        run: python tests/work_smoke.py
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:

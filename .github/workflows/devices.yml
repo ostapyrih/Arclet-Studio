@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@3bc2ec77e1b49489a7855de4dce91ad4588ef215
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@e7a03e3794fe1ebda201f6554888d172cab35036
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
       - name: Install the tools of Studio as a person does
