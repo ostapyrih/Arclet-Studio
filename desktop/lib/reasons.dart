@@ -73,6 +73,33 @@ const reasons = {
   '{0} is in 3D, and the scene has no Camera3D to see it with':
       '{0} стоїть у 3D, а 3D-камери у сцені немає',
   '{0}: {1} has no {2}': '{0}: у {1} немає {2}',
+  'unknown component {0}: a Button opens a scene by itself; for a key use a Script with world.go':
+      '{0} більше немає. Сцену відкриває «Кнопка», а для клавіші потрібен скрипт із world.go',
+  'unknown component {0}: use a Box and a Script that calls world.go when it is touched':
+      '{0} більше немає. Візьми «Область» і скрипт, який на дотик викликає world.go',
+  'unknown component {0}: delete it: the script that opens the scene names the object to appear at':
+      '{0} більше немає, просто видали. Де зʼявитися герою, каже скрипт, що відкриває сцену',
+  'unknown component {0}: use an Event with the action remove':
+      '{0} більше немає. Візьми «Подію» з дією «Прибрати»',
+  'unknown component {0}: use an Event with the action add or set':
+      '{0} більше немає. Візьми «Подію» з дією «Додати до числа»',
+  'unknown component {0}: use an Event for a number, or the number inside another Event':
+      '{0} більше немає. Візьми «Подію» на число або умову всередині іншої події',
+  'unknown component {0}: use an Event with the action spawn':
+      '{0} більше немає. Візьми «Подію» з дією «Створити обʼєкт»',
+  'unknown component {0}: use an Event with the action play':
+      '{0} більше немає. Візьми «Подію» з дією «Грати звук»',
+  'unknown component {0}: delete it or use another one':
+      'ця Studio не знає компонента {0}. Видали його або візьми інший',
+  '{0} has other fields now: delete it and add it again. Unknown: {1}. Missing: {2}':
+      'у {0} тепер інші поля. Видали його й додай знову',
+  'wasm is on exactly when the game has server code':
+      'код сервера вибирають разом із кімнатами',
+  'rooms need relay or server code':
+      'кімнатам потрібен обмін повідомленнями або код сервера',
+  'expected a C++ file in the server folder':
+      'потрібен файл C++ у папці server',
+  'expected site names': 'вкажи назви сайтів',
   'unknown script': 'такого скрипта немає',
   // Assets
   'use Latin letters, digits and _; a C++ word is not a name':

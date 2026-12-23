@@ -434,6 +434,10 @@ def change(files, op, root=None):
         elif action == "remove" and siblings is not None:
             gone = family(siblings, item) if "components" in item else [item]
             siblings[:] = [o for o in siblings if o not in gone]
+            if "type" in item:  # instances have nothing to change in it any more
+                for other, _ in list(entries(files)):
+                    if ident in other.get("overrides", {}):
+                        reset(other, ident)
         elif action == "move" and "components" in item:
             move(siblings, item, op)
         elif action == "paint" and item.get("type") == "Tiles":
@@ -559,7 +563,7 @@ class Editor:
                 result[name] = path.read_bytes().decode()
         return result
 
-    def validate(self, files):
+    def validate(self, files, old=None):
         for name in files:
             path = self.root / name
             check(name in ("studio.json", "assets.json") or
@@ -567,7 +571,7 @@ class Editor:
                   (name.startswith("prefabs/") and name.endswith(".prefab.json")), name, "invalid filename")
             check(".." not in Path(name).parts and "\\" not in name and ":" not in name
                   and path.resolve().is_relative_to(self.root) and not path.is_symlink(), name, "unsafe path")
-        return scenes.Index(self.root, self.pin, files)
+        return scenes.Index(self.root, self.pin, files, old)
 
     def state(self):
         return dict(files=self.files, dirty=self.dirty(), recovery=self.pending, problems=self.wrong(),
@@ -640,7 +644,8 @@ class Editor:
         files = deepcopy(self.files)
         try:
             ids = [change(files, deepcopy(op), self.root) for op in changes]
-            self.validate(files)
+            # What the files brought may stay until it is replaced; nothing unfit is added.
+            self.validate(files, {i["id"] for i, _ in entries(self.files) if "type" in i and components.unfit(i)})
             for op in changes:
                 if op["op"] == "import":
                     self.preview(op["id"], files)

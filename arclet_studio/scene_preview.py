@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 
 import arclet_sdk as sdk
+from . import components
 from . import assets, space
 from .editor import encode
 from .scenes import check
@@ -61,6 +62,8 @@ def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None, around=
             for _, *found in walk(docs[obj["prefab"]], docs, px, py, anchor=screen, overrides=obj.get("overrides"), around=at):
                 yield obj["id"], *found
         for c in obj["components"]:
+            if components.unfit(c):
+                continue
             changed = (overrides or {}).get(c["id"], {})
             yield obj["id"], c if c["type"] == "Script" else dict(c, **changed), px, py, screen, at
 

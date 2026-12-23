@@ -137,6 +137,32 @@ FIELDS = {"int": dict(kind="int", min=-2147483648, max=2147483647, new=0), "bool
           "spot": link("spot", True)}
 
 
+# Components that are gone, and what does their work now. Shown where a scene still has one.
+GONE = {
+    "Transition": "a Button opens a scene by itself; for a key use a Script with world.go",
+    "Exit": "use a Box and a Script that calls world.go when it is touched",
+    "Entry": "delete it: the script that opens the scene names the object to appear at",
+    "Life": "use an Event with the action remove",
+    "Count": "use an Event with the action add or set",
+    "Condition": "use an Event for a number, or the number inside another Event",
+    "Spawner": "use an Event with the action spawn",
+    "Sound": "use an Event with the action play",
+}
+
+
+def unfit(c):
+    """Why this Studio does not know a component of a file, else None. The scene opens all the same."""
+    name = c["type"]
+    if name not in COMPONENTS:
+        return f"unknown component {name}: " + GONE.get(name, "delete it or use another one")
+    known = COMPONENTS[name]
+    extra = c.keys() - known.keys() - {"id", "type"} - ({"values"} if name == "Script" else set())
+    missing = {k for k, f in known.items() if "usual" not in f} - c.keys()
+    if extra or missing:
+        lists = [", ".join(sorted(names)) or "-" for names in (extra, missing)]
+        return f"{name} has other fields now: delete it and add it again. Unknown: {lists[0]}. Missing: {lists[1]}"
+
+
 def font():
     """The built-in font that Text draws with, for a preview in the editor."""
     source = (Path(__file__).parent / "engine/font_data.cpp").read_text(encoding="utf-8")

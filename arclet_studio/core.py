@@ -16,7 +16,7 @@ import threading
 
 import arclet_sdk as sdk
 from . import object_cache
-from . import assets, components, devices, files, git, github, hints, listing, objects, picture, play, projects, platform_io, scenes, services, space, tools
+from . import assets, components, devices, files, git, github, hints, listing, objects, picture, play, projects, platform_io, scenes, services, settings, space, tools
 from .console import SOUND
 from .inspector import Inspector
 from .account import Account, CHIPS
@@ -222,6 +222,8 @@ class Core:
         root = Path(path).resolve()
         result = projects.describe(root)
         if self.root != root:
+            if files.stale(root):  # rules of an earlier Studio would mislead the agent
+                files.guide(root)
             self.editor, self.file_steps = None, dict(undo=[], redo=[])
             multiplayer = bool(self.services(root) or declarations(root) or sdk.metadata(root).get("sessions"))
             self.data.cleanup()
@@ -641,6 +643,10 @@ class Core:
         self.idle()  # a run and its saves belong to the Game ID
         return self.account.request(self.project(), "link", to=sdk.game_id(game))
 
+    def write_settings(self, values):
+        self.settled()
+        return settings.write(self.project(), values)
+
     def write_listing(self, values):
         self.settled()
         return listing.write(self.project(), values)
@@ -979,6 +985,7 @@ class Core:
             "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
             "release.fetch": self.fetch,
             "release.submit": lambda: self.account.request(self.project(), "submit"),
+            "settings.read": lambda: settings.read(self.project()), "settings.write": self.write_settings,
             "listing.read": lambda: listing.read(self.project()), "listing.write": self.write_listing,
             "listing.image": self.listing_image, "listing.capture": self.capture,
             "project.bundle": lambda: projects.bundle(self.project()),

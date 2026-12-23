@@ -159,9 +159,7 @@ class _FilesPanelState extends State<FilesPanel> {
     );
   }
 
-  static const _kept = {'game.json', 'studio.json', 'assets.json'};
-
-  bool _movable(Json entry) => studio.canAdd && !_kept.contains(entry['path']);
+  bool _movable(Json entry) => studio.canAdd;
 
   /// What the menu and the keys work on. Objects of the scene may be picked instead.
   List<Json> get _picked => studio.aside || studio.files?['scenes'] != true
@@ -1050,9 +1048,7 @@ class _FilesPanelState extends State<FilesPanel> {
     final all = studio.marked(path)
         ? [for (final e in _picked) e['path'] as String]
         : [path];
-    return all.any(
-          (p) => _kept.contains(p) || p == folder || folder.startsWith('$p/'),
-        )
+    return all.any((p) => p == folder || folder.startsWith('$p/'))
         ? const []
         : [
             for (final p in all)

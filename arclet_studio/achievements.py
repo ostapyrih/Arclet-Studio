@@ -10,9 +10,12 @@ import arclet_sdk as sdk
 
 
 def declarations(root):
-    items = sdk.metadata(root).get("achievements", [])
+    return checked(sdk.metadata(root).get("achievements", []))
+
+
+def checked(items):
     if not isinstance(items, list):
-        raise ValueError("Expected game.json achievements array")
+        raise ValueError("Expected a list of achievements")
     goals = {}
     for item in items:
         if not isinstance(item, dict):

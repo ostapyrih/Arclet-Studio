@@ -14,7 +14,7 @@ class ReasonsTest(unittest.TestCase):
         keys = re.findall(r"^  '([^']+)':", table, re.M)
         self.assertGreater(len(keys), 50)
         for key in keys:
-            for part in re.split(r"\{\d\}", key):
+            for part in re.split(r"\{\d\}(?:: )?", key):
                 self.assertIn(part, said, key)
 
 

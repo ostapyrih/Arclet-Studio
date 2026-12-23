@@ -114,6 +114,15 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.root.iterdir()),
                          [".env", "a.bin", "game.json", "main.cpp", "secret.key"])
 
+    def test_kept_files_have_tools(self):
+        self.core.agents.listen(True)
+        session = mcp.Session(self.root)
+        for path in ("game.json", "studio.json", "assets.json", "scenes/a.scene.json", "prefabs/a.prefab.json"):
+            for name, more in (("file_read", {}), ("file_write", dict(text="{}"))):
+                answer = mcp.perform(session, name, dict(path=path, **more))
+                self.assertTrue(answer["isError"], path)
+                self.assertIn("Studio keeps", answer["content"][0]["text"])
+
     def test_launcher_finds_the_core_in_use(self):
         info = self.core.agents.connect(sys.executable)
         config = json.loads(info["config"])["mcpServers"]["arclet"]

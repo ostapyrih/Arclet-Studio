@@ -17,7 +17,7 @@ import time
 from uuid import uuid4
 
 from . import agent, platform_io
-from . import scenes, space
+from . import files, scenes, settings, space
 from .core import Core
 from .picture import frame, png
 from .rpc import handle
@@ -30,9 +30,10 @@ Start with project_info: it also tells what is wrong with the scenes. Games are 
 with scenes, "2d" and "api" otherwise). A game with scenes has objects with components in scenes, and scripts for
 behaviour; scene_components lists every component. Usual loop: scene_edit, script_add and file_write, then run, press
 buttons, look at the picture, read the console; play pauses the game and shows the values of its objects. Scene edits
-are a draft with history until scene_save; run saves them. Never write studio.json,
-assets.json, *.scene.json or *.prefab.json yourself, also not with your own file tools: scene_enable, scene_edit,
-script_add and the asset tools keep their format. store_page and server_release take a finished game to the
+are a draft with history until scene_save; run saves them. Never write game.json, studio.json,
+assets.json, *.scene.json or *.prefab.json yourself, also not with your own file tools: Studio keeps them. Use
+game_settings for displays, buttons, features, players, memory and achievements, store_page for the name, version and
+texts, sdk_versions for the SDK, scene_edit, script_add and the asset tools for the rest. store_page and server_release take a finished game to the
 Store; a reviewer approves and publishes it on the website. When the person has the game open in
 Arclet Studio, you share that window's draft and they see each change and can undo it. Deleting, resetting data,
 importing files from outside the project, every action on the server and starting a real console wait for the person's confirmation there."""
@@ -323,12 +324,41 @@ def problems(event):
 
 # The project
 
+def kept(path):
+    """Files that Studio keeps have tools instead."""
+    if files.owned(path):
+        name = path.rpartition("/")[2]
+        raise Failure(f"Studio keeps {name}. Use " + {
+            "game.json": "game_settings, store_page for the name, version and texts, or sdk_versions",
+            "assets.json": "asset_read and asset_add"}.get(name, "scene_read and scene_edit"))
+
+
+@tool("settings.read settings.write editor.open editor.recover editor.save", values=dict(
+    type="object", additionalProperties=False, description="What to change; without it, only read", properties=dict(
+        display=dict(type="array", items=dict(type="string", enum=["mono", "color"])),
+        features=dict(type="object", description="Name to no, uses (works without it) or requires: " + ", ".join(settings.FEATURES)),
+        buttons=dict(type="object", description="Besides the arrows, A and B; name to no, uses or requires: " + ", ".join(settings.BUTTONS)),
+        hosts=dict(type="array", items=dict(type="string"), description="Sites the game asks with the net feature"),
+        ram=dict(type="integer", description="Least memory in bytes, 0 for the usual"),
+        ram_wanted=dict(type="integer", description="Memory in bytes the game would like"),
+        sessions=dict(type=["object", "null"], description="Online rooms: {max_players, player_create, relay, wasm}"),
+        server=dict(type=["string", "null"], description="Server code, a .cpp in server/"),
+        achievements=dict(type="array", items=dict(type="object"), description="[{id, title, goal}]"))))
+def game_settings(s, values=None):
+    """What the game needs from a console and the server: displays, buttons, features, online players, memory, achievements. Services and versions on the server belong to server_release and the Developer Console."""
+    if values is None:
+        return s.call("settings.read")
+    s.save()
+    return s.call("settings.write", values=values)
+
+
 @tool("core.info core.state tools.check project.validate project.files sdk.catalog")
 def project_info(s):
-    """The game: its manifest, SDK, whether scenes or its own code run it, what is wrong with the manifest or the scenes, and whether the person has it open in Arclet Studio."""
+    """The game: its name, version, SDK, whether scenes or its own code run it, what is wrong with its settings or the scenes, and whether the person has it open in Arclet Studio."""
     info, tools = s.call("core.info"), s.call("tools.check")
     result = dict(folder=str(s.root), window=s.link.window, core=info["version"], compiler=tools["compiler"],
-                  state=s.call("core.state"), manifest=json.loads((s.root / "game.json").read_text(encoding="utf-8")))
+                  state=s.call("core.state"), game=(meta := scenes.sdk.metadata(s.root)).get("id"),
+                  name=meta.get("name"), version=meta.get("version"), sdk=meta.get("sdk"))
     try:
         result["check"] = s.call("project.validate")
     except Failure as error:
@@ -338,9 +368,9 @@ def project_info(s):
                           code="Own code: this game has its own game_main in C++, which is as current as scenes. "
                                "It has no scenes: work in its C++ files")[way]
     if problem:
-        result["sceneProblem"] = problem + ". Studio cannot open the scenes until this is repaired: sdk_docs studio-files"
+        result["sceneProblem"] = problem + ". Studio cannot open the scenes. Tell the person: git_change restore brings back the last good file"
     result["files"] = sum(e["kind"] != "folder" for e in s.call("project.files")["entries"])
-    pin = result["manifest"].get("sdk")
+    pin = result["sdk"]
     result["sdkInstalled"] = any(r["installed"] for r in s.call("sdk.catalog") if r["version"] == pin)
     return result
 
@@ -353,7 +383,8 @@ def project_files(s):
 
 @tool("file.read", ["path"], path=text("Path in the project, for example scripts/player.cpp"))
 def file_read(s, path):
-    """Read one file of the game. Pictures come as an image."""
+    """Read one file of the game. Pictures come as an image. What Studio keeps is read with scene_read, game_settings and asset_read."""
+    kept(path)
     result = s.call("file.read", path=path)
     if "text" in result:
         return result["text"]
@@ -365,14 +396,15 @@ def file_read(s, path):
 @tool("file.write", ["path"], path=text("Path in an existing folder of the project"),
       text=text("The whole new text of the file"), data=text("Base64 of a binary file such as a PNG or WAV, instead of text"))
 def file_write(s, path, text=None, data=None):
-    """Create or replace one source file: code, game.json, a picture or sound. game.json is checked first. Scenes, studio.json and assets.json change only through scene_edit and the asset tools."""
+    """Create or replace one source file: code, a picture or sound. Settings of the game, scenes and assets have tools of their own."""
+    kept(path)
     return s.call("file.write", path=path, text=text, data=data)
 
 
 @tool("file.move editor.open editor.recover editor.save", ["path", "to"], path=text("File or folder in the project"),
       to=text("Its new path, in an existing folder"))
 def file_move(s, path, to):
-    """Rename or move a file or folder. Scenes, assets.json and scripts registered in studio.json follow it; #include lines do not."""
+    """Rename or move a file or folder. Scenes, assets and registered scripts follow it; #include lines do not."""
     s.save()
     return s.call("file.move", path=path, to=to)
 
@@ -536,9 +568,9 @@ def scene_find(s, id):
     return s.call("editor.references", id=id)
 
 
-@tool("scene.initialize scene.space", space=flag("Allow 3D in a game that already has scenes: adds 3d to game.json and leaves only color displays"))
+@tool("scene.initialize scene.space", space=flag("Allow 3D in a game that already has scenes: turns the 3d feature on and leaves only color displays"))
 def scene_enable(s, space=False):
-    """Make a game of scenes: an empty scene, studio.json and folders. Refused while the game has its own game_main: a game is made of scenes or of its own code, never both."""
+    """Make a game of scenes: an empty scene and folders. Refused while the game has its own game_main: a game is made of scenes or of its own code, never both."""
     if space:
         return s.call("scene.space")
     preview = s.call("scene.initialize")
@@ -562,7 +594,7 @@ def script_add(s, name, fields=None, code=None, object=None):
         raise Failure("The script exists. Add a Script component with scene_edit")
     script = s.scenes()["files"]["studio.json"]["runtime"]["scripts"].get(path)
     if script is None:
-        raise Failure(f"{path} exists but is not registered in studio.json")
+        raise Failure(f"{path} exists but is not registered as a script of the game")
     if fields is not None and fields != script["fields"]:
         result = s.call("editor.apply", changes=[dict(op="fields", id=script["type"], source=path, fields=fields)])
         if not result["applied"]:
@@ -597,7 +629,7 @@ def script_hints(s, find="", type=None):
 @tool("project.add editor.open editor.recover editor.save asset.inspect asset.propose asset.apply asset.reimport", ["path"],
       path=text("A file in the project, or an absolute path elsewhere on this computer (the person confirms)"),
       name=text("Name in the game for a file from elsewhere"),
-      entry=dict(type="object", description="Settings to save instead of the usual ones, in the format of assets.json: "
+      entry=dict(type="object", description="Settings to save instead of the usual ones, as asset_read shows them: "
                  "type, name, file, frame, bpp, transparent, dither, tiles and others from sdk_docs assets"),
       reimport=flag("Take the original file again"))
 def asset_add(s, path, name="", entry=None, reimport=False):
@@ -631,7 +663,7 @@ def about(found):
     return [json.dumps(dict(found, assets=rows), ensure_ascii=False), *(p for p in pictures if p)]
 
 
-@tool("asset.listen", ["name"], name=text("The name of a sound or song in assets.json"),
+@tool("asset.listen", ["name"], name=text("The name of a sound or song asset"),
       volume=dict(type="integer", minimum=0, maximum=15, description="As in the Sound component; 12 for a sound and 15 for a song when left out"),
       pan=dict(type="integer", minimum=-100, maximum=100, description="-100 left, 0 centre, 100 right"))
 def asset_listen(s, name, volume=None, pan=0):
@@ -688,7 +720,7 @@ def drawn(result):
     return image(png(width, height, bytes(rows), max(1, min(8, 512 // max(width, height)))))
 
 
-@tool("asset.remove editor.open editor.recover editor.save", ["name"], name=text("The asset's name in assets.json"))
+@tool("asset.remove editor.open editor.recover editor.save", ["name"], name=text("The name of the asset"))
 def asset_remove(s, name):
     """Remove an asset from the game; its file stays. The person confirms in Arclet Studio."""
     s.save()
@@ -967,7 +999,7 @@ def profile(s, action, run_id=None, before=None, after=None):
 # The SDK and the server
 
 @tool("sdk.catalog sdk.install sdk.select sdk.remove session.stop editor.open editor.recover editor.save", ["action"],
-      action=choice("use changes the version in game.json after a check; remove deletes an installed version (the person confirms)",
+      action=choice("use changes the version of this game; remove deletes an installed version (the person confirms)",
                     "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.10"))
 def sdk_versions(s, action, version=None):
     """SDK versions on this computer and published ones, and the version this game is pinned to."""
@@ -1047,7 +1079,7 @@ def git_change(s, action, message=None, paths=None, path=None, commit=None, name
 
 @tool("sdk.docs", guide=text("Name of a guide; without it, their list"))
 def sdk_docs(s, guide=None):
-    """The guides of the SDK version this game uses: scenes, 2d, 3d, api, assets, game-ui, simulator and others; studio-files: the formats of studio.json, assets.json and scenes."""
+    """The guides of the SDK version this game uses: scenes, 2d, 3d, api, assets, game-ui, simulator and others."""
     result = s.call("sdk.docs", name=guide)
     return result.get("text") or result
 
@@ -1063,7 +1095,7 @@ def sdk_docs(s, guide=None):
       slot=choice("Add the picture `source` here", "icon", "cover", "screenshot"), source=text("PNG or JPEG file, up to 1 MiB"),
       capture=flag("Add what the running simulator shows now as a screenshot"))
 def store_page(s, values=None, slot=None, source=None, capture=False):
-    """The Store page of the game, kept in game.json: read it, change fields, add pictures. `missing` tells what a review needs."""
+    """The Store page of the game: read it, change fields, add pictures. `missing` tells what a review needs."""
     if values:
         s.call("listing.write", values=values)
     if slot or source:

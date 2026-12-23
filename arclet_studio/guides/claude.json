@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/game.json)",
+      "Edit(/studio.json)",
+      "Edit(/assets.json)",
+      "Edit(/scenes/**/*.json)",
+      "Edit(/prefabs/**/*.json)"
+    ]
+  }
+}

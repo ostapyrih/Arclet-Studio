@@ -91,7 +91,8 @@ def inspect(root):
                 check(space.own(obj) is None, "game.json", f"{path} has objects in 3D, so requires.features needs \"3d\"")
     if way == "scenes":
         wrong = index(root).problems()
-        check(not wrong, *([wrong[0]["file"], wrong[0]["reason"]] if wrong else ("", "")))
+        more = f" (and {len(wrong) - 1} more: open the scenes, a red number shows them)" if len(wrong) > 1 else ""
+        check(not wrong, *([wrong[0]["file"], wrong[0]["reason"] + more] if wrong else ("", "")))
 
 
 def version(data, pin, where):
@@ -122,12 +123,14 @@ def acyclic(edges):
 
 
 class Index:
-    def __init__(self, root, pin, files=None):
+    def __init__(self, root, pin, files=None, old=None):
+        """`old` has the IDs of components that may stay unfit. Without it all may: a file is as it is."""
         root = root.resolve()
         self.items, self.uses, self.docs = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
         self.bound, self.held, self.changed = {}, {}, []
         self.sizes = {}
+        self.unfit, self.old = {}, old
         self.root = root
         if files is None:
             files = documents(root)
@@ -296,6 +299,7 @@ class Index:
                       f"{c['type']} is for objects in 3D: add a Position3D first")
 
     def together(self, found, at):
+        found = [c for c in found if c["id"] not in self.unfit]
         types = [c["type"] for c in found]
         for name in set(types).difference(components.SEVERAL):
             check(types.count(name) == 1, at, f"only one {name} per object")
@@ -303,7 +307,7 @@ class Index:
         check("Body" not in types or "Box" in types, at, "Body needs a Box: its size for walls and floors")
         check(not {"Body", "Path"} <= set(types), at, "only one of Body and Path per object")
         check(types.count("Script") <= 8 and types.count("Event") <= 16, at, "at most 8 scripts and 16 events per object")
-        sources = [c["source"] for c in found if c["type"] == "Script"]
+        sources = [c.get("source") for c in found if c["type"] == "Script"]
         check(len(set(sources)) == len(sources), at, "this object already has this script")
 
     def problems(self):
@@ -312,6 +316,13 @@ class Index:
 
         def note(path, obj, component, reason):
             found.append(dict(file=path, object=obj["id"] if obj else None, component=component, reason=reason))
+
+        for doc, (data, path, _) in self.docs.items():
+            for obj in data["objects"]:
+                for c in obj["components"]:
+                    if c["id"] in self.unfit:
+                        note(path, obj, c["id"], self.unfit[c["id"]])
+                        found[-1]["unfit"] = True
 
         def holds(obj):
             """The types of components of an object, with those of its prefab."""
@@ -336,7 +347,7 @@ class Index:
             for obj in data["objects"]:
                 own = holds(obj)
                 for c in obj["components"]:
-                    if c["type"] != "Event":
+                    if c["type"] != "Event" or c["id"] in self.unfit:
                         continue
                     if c["when"] in needs and not needs[c["when"]][0] & own:
                         note(path, obj, c["id"], needs[c["when"]][1])
@@ -363,10 +374,16 @@ class Index:
 
     def component(self, c, at, doc, kind):
         name = c.get("type") if isinstance(c, dict) else None
-        check(isinstance(name, str) and name in components.COMPONENTS, at, "unknown component")
+        check(isinstance(name, str), at, "expected a component with a type")
+        if reason := components.unfit(c):
+            check("id" in c, at, "missing id")
+            check(self.old is None or c["id"] in self.old, at, reason)
+            self.add(c["id"], "component", at, doc)
+            self.held[c["id"]] = c, doc
+            self.unfit[c["id"]] = reason
+            return
         check(kind == "scene" or name not in components.SCENE_ONLY, at, f"{name} belongs to a scene, not to a prefab")
-        fields(c, at, ("id", "type", *(k for k, f in components.COMPONENTS[name].items() if "usual" not in f)),
-               [k for k, f in components.COMPONENTS[name].items() if "usual" in f] + ["values"] * (name == "Script"))
+        check("id" in c, at, "missing id")
         self.add(c["id"], "component", at, doc)
         self.held[c["id"]] = c, doc
         self.values(c, at, doc)
@@ -422,6 +439,8 @@ class Index:
             found, doc = self.held.get(ident, (None, None))
             check(found is not None and doc == prefab, at, "no such component in the prefab")
             check(isinstance(values, dict) and values, at, "expected changed values")
+            if ident in self.unfit:
+                continue
             known = found.get("values", {}) if found["type"] == "Script" else components.COMPONENTS[found["type"]]
             check(values.keys() <= known.keys(), at, "unknown value")
             for key, value in values.items():

@@ -65,6 +65,7 @@ POLICY = {
     "account.state": READ, "release.status": READ, "release.fetch": READ, "release.compare": READ,
     "release.create": ALWAYS, "release.link": ALWAYS, "release.sync": ALWAYS, "release.upload": ALWAYS,
     "release.rebuild": ALWAYS, "release.submit": ALWAYS,
+    "settings.read": READ, "settings.write": WRITE,
     "listing.read": READ, "listing.write": WRITE, "listing.image": outside, "listing.capture": WRITE,
 }
 PRIVATE = {

@@ -152,6 +152,14 @@ class Inspector extends StatelessWidget {
       ]);
     }
 
+    final wrong = [
+      for (final p in editor.wrong(object['id']))
+        if (p['component'] == component['id']) p,
+    ];
+    // This Studio does not know it: it can only be read about and removed.
+    final unfit = editor.problems.any(
+      (p) => p['unfit'] == true && p['component'] == component['id'],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -160,14 +168,22 @@ class Inspector extends StatelessWidget {
           children: [
             Expanded(
               child: Tooltip(
-                message: context.t('a_${component['type']}'),
+                message: _word(
+                  context,
+                  'a_${component['type']}',
+                  component['type'],
+                ),
                 child: Row(
                   children: [
                     Icon(partIcon(component['type']), size: 16, color: c.mint),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        context.t('c_${component['type']}'),
+                        _word(
+                          context,
+                          'c_${component['type']}',
+                          component['type'],
+                        ),
                         overflow: TextOverflow.ellipsis,
                         style: context.heading,
                       ),
@@ -177,7 +193,8 @@ class Inspector extends StatelessWidget {
               ),
             ),
             // A script of an instance keeps to its prefab here.
-            if (editor.catalog['components']?[component['type']]?['fields']?['enabled'] !=
+            if (!unfit &&
+                editor.catalog['components']?[component['type']]?['fields']?['enabled'] !=
                     null &&
                 (instance == null || component['type'] != 'Script'))
               Tooltip(
@@ -202,24 +219,24 @@ class Inspector extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        for (final p in editor.wrong(object['id']))
-          if (p['component'] == component['id']) _problem(context, p),
-        ComponentFields(
-          studio,
-          component,
-          changed: changed,
-          send: send,
-          reset: (key) => editor.apply([
-            {
-              'op': 'reset',
-              'id': instance,
-              'component': component['id'],
-              'field': key,
-            },
-          ]),
-          openFile: openFile,
-          paints: instance == null,
-        ),
+        for (final p in wrong) _problem(context, p),
+        if (!unfit)
+          ComponentFields(
+            studio,
+            component,
+            changed: changed,
+            send: send,
+            reset: (key) => editor.apply([
+              {
+                'op': 'reset',
+                'id': instance,
+                'component': component['id'],
+                'field': key,
+              },
+            ]),
+            openFile: openFile,
+            paints: instance == null,
+          ),
       ],
     );
   }

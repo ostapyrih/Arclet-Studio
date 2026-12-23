@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,10 +94,15 @@ class ProjectFilesTest(unittest.TestCase):
 
     def test_guides(self):
         (self.root / "CLAUDE.md").write_text("mine")
-        self.assertEqual(files.guide(self.root), dict(created=["AGENTS.md"]))
+        self.assertEqual(files.guide(self.root), dict(created=["AGENTS.md", ".claude/settings.json"]))
         self.assertEqual((self.root / "CLAUDE.md").read_text(), "mine")
-        self.assertIn('"start": "main"', files.studio_files())
-        self.assertIn("scenes/main.scene.json", files.studio_files())
+        self.assertIn("game_settings", (self.root / "AGENTS.md").read_text())
+        self.assertEqual(files.guide(self.root), dict(created=[]))
+        # An old guide of Studio is renewed, one that the author changed is not.
+        (self.root / "AGENTS.md").write_text("old")
+        self.assertEqual(files.guide(self.root), dict(created=[]))
+        with patch.object(files, "GUIDES", {hashlib.sha256(b"old").hexdigest()}):
+            self.assertEqual(files.guide(self.root), dict(created=["AGENTS.md"]))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
 import 'files.dart';
+import 'needs.dart';
 
 /// What belongs to the open project itself: its folder and the SDK it pins.
 class ProjectPage extends StatefulWidget {
@@ -82,6 +83,7 @@ class _ProjectPageState extends State<ProjectPage> {
                             ),
                     ),
                   Text(context.t('sdkMore'), style: context.small),
+                  GameNeeds(studio),
                   const SizedBox(height: 28),
                   Text(context.t('localBuild'), style: context.heading),
                   const SizedBox(height: 8),

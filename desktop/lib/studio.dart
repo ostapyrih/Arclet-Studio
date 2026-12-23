@@ -823,7 +823,7 @@ class Studio extends ChangeNotifier {
       final fixed =
           name.endsWith('.scene.json') ||
           name.endsWith('.prefab.json') ||
-          const {'studio.json', 'assets.json'}.contains(name);
+          const {'game.json', 'studio.json', 'assets.json'}.contains(name);
       try {
         return Doc(utf8.decode(data), fixed);
       } on FormatException {
@@ -2222,6 +2222,28 @@ class Studio extends ChangeNotifier {
     await refreshFiles();
     note(t('linked', [game]), 'ready');
   });
+
+  // What the game needs of a console and of the server
+
+  Future<Json?> readSettings() async {
+    try {
+      return await core!.call('settings.read');
+    } catch (e) {
+      if (core != null) failure(e);
+      return null;
+    }
+  }
+
+  /// The settings after the change, or null when Core refused it.
+  Future<Json?> writeSettings(Json values) async {
+    Json? next;
+    await _guard(() async {
+      await _saveScenes();
+      next = await core!.call('settings.write', {'values': values});
+      await refreshFiles();
+    });
+    return next;
+  }
 
   // The Store page
 

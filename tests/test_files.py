@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import arclet_sdk as sdk
-from arclet_studio import projects, scenes
+from arclet_studio import files, projects, scenes
 from arclet_studio.core import Core
 
 PIXEL = Path(__file__).resolve().parents[1] / "arclet_studio/templates/2d/assets/hero.png"
@@ -232,7 +232,9 @@ class FilesTest(unittest.TestCase):
         (root / "bad.txt").write_bytes(b"\xff find me")
         found = self.rpc["project.search"]("find me")
         self.assertEqual(found, dict(lines=[dict(path="notes.txt", line=2, text="Find ME here")], more=False))
-        self.assertTrue(self.rpc["project.search"]("type")["lines"])
+        self.assertTrue(self.rpc["project.search"]("slime")["lines"])  # an object, not its JSON
+        self.assertFalse([l for l in self.rpc["project.search"]("components")["lines"] if l["path"].endswith(".json")])
+        self.assertFalse([e for e in self.rpc["project.files"]()["entries"] if e["path"] in files.FIXED])
         for bad in ("", " x ", "a\nb", None):
             with self.assertRaises(ValueError):
                 self.rpc["project.search"](bad)

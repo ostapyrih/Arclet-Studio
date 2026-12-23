@@ -1,6 +1,7 @@
 """The Project tree: what an open game holds, and new folders, scenes, scripts and assets."""
 import base64
 from copy import deepcopy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,13 @@ from .scenes import check
 
 # The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
 SKIP_TOP = {"build", "dist", "studio"}
+# Studio keeps these: the window has pages for what they hold.
+FIXED = ("game.json", "studio.json", "assets.json")
+# SHA-256 of the guides that earlier versions wrote.
+GUIDES = {"396a0846a8c2b9440c1866ab6ed86cd0492cd8f4137c78be758a6a958eb09952",
+          "9c19530339d03f26c2cf8fa612f4f1a7e350f0e7334546ab4568d5463b40cdec",
+          "f70ac7cd4d986fefc460aa30a147e920c4a5eb6e2cdb17866283e84654af6574",
+          "9ace974186086f7c989ec8e36f9b561b04a2066dcbc608f9c6e04a93d34ed416"}
 SKIP = {"__pycache__", "node_modules"}
 SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".key", ".pem"}
 LIMIT = 5000
@@ -60,7 +68,7 @@ def tree(root):
     def walk(folder):
         entries = sorted(os.scandir(folder), key=lambda e: (not e.is_dir(), e.name.casefold(), e.name))
         for entry in entries:
-            if entry.name.startswith(".") or entry.is_symlink():
+            if entry.name.startswith(".") or entry.is_symlink() or folder == root and entry.name in FIXED:
                 continue
             path = Path(entry.path).relative_to(root).as_posix()
             if entry.is_dir():
@@ -166,23 +174,30 @@ def write(root, path, text=None, data=None, was=None, create=False):
     return dict(path=path, bytes=len(body))
 
 
-def studio_files():
-    """The formats Studio keeps, with the files of its own template as the example."""
-    here = Path(__file__).parent
-    text = (here / "guides/studio-files.md").read_text(encoding="utf-8")
-    base = here / "templates/2d"
-    for file in (base / "studio.json", base / "assets.json", *sorted((base / "scenes").glob("*.json"))):
-        text += f"\n`{file.relative_to(base).as_posix()}`:\n\n```json\n{file.read_text(encoding='utf-8').strip()}\n```\n"
-    return text
+def owned(path):
+    """Files that Studio keeps: people change them in its window, agents with its tools."""
+    return path in FIXED or kind(path) in ("scene", "prefab")
+
+
+def stale(root):
+    """Whether AGENTS.md is still the text of an earlier Studio, which nobody has changed."""
+    file = root / "AGENTS.md"
+    return (file.is_file() and not file.is_symlink()
+            and hashlib.sha256(file.read_bytes().replace(b"\r\n", b"\n")).hexdigest() in GUIDES)
 
 
 def guide(root):
     """What an agent reads first when it opens the folder, with or without the MCP server."""
-    made = []
-    for name, text in (("AGENTS.md", (Path(__file__).parent / "guides/AGENTS.md").read_text(encoding="utf-8")),
-                       ("CLAUDE.md", "@AGENTS.md\n")):
-        if not (root / name).exists() and not (root / name).is_symlink():
-            (root / name).write_text(text, encoding="utf-8", newline="\n")
+    made, here = [], Path(__file__).parent / "guides"
+    for name, text in (("AGENTS.md", (here / "AGENTS.md").read_text(encoding="utf-8")), ("CLAUDE.md", "@AGENTS.md\n"),
+                       (".claude/settings.json", (here / "claude.json").read_text(encoding="utf-8"))):
+        file = root / name
+        if file.is_symlink() or file.parent.is_symlink():
+            continue
+        # A guide that Studio wrote is brought up to date; a changed one belongs to the author.
+        if not file.exists() or name == "AGENTS.md" and stale(root):
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(text, encoding="utf-8", newline="\n")
             made.append(name)
     return dict(created=made)
 
@@ -192,10 +207,8 @@ def docs(root, name=None):
     folder = sdk.sdk_root(sdk.metadata(root).get("sdk")) / "sdk/docs/en"
     names = sorted(p.stem for p in folder.glob("*.md"))
     if name is None:
-        return dict(guides=[*names, "studio-files"])
-    if name == "studio-files":
-        return dict(guide=name, text=studio_files())
-    check(name in names, "name", "expected one of " + ", ".join([*names, "studio-files"]))
+        return dict(guides=names)
+    check(name in names, "name", "expected one of " + ", ".join(names))
     return dict(guide=name, text=(folder / f"{name}.md").read_text(encoding="utf-8"))
 
 
@@ -327,7 +340,6 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
 
 TEXT = 256 << 10  # what the editor opens
 NOTE = ".arclet-deleted.json"
-FIXED = ("game.json", "studio.json", "assets.json")
 
 
 def leaves(value, change, where=""):
@@ -652,6 +664,9 @@ def search(root, text, limit=200):
             lines = file.read_bytes().decode().splitlines()
         except UnicodeDecodeError:
             continue
+        if owned(row["path"]):
+            # Of a scene, the names and the texts, not how they are written down.
+            lines = [m[1] if (m := re.fullmatch(r'\s*"(?:name|text)": "(.*)",?', line)) else "" for line in lines]
         for number, line in enumerate(lines, 1):
             if wanted in line.casefold():
                 if len(found) == limit:

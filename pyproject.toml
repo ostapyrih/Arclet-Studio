@@ -21,4 +21,4 @@ arclet-studio = "arclet_studio:main"
 usb = ["pyserial>=3.5,<4"]
 
 [tool.setuptools.package-data]
-arclet_studio = ["runtime.cjs", "database-demo.json", "files-demo.json", "studio-project.pub", "panel.cpp", "guides/*.md", "templates/*/*.json", "templates/*/*/*", "engine/*.cpp", "engine/*.h", "studio/simulator/*", "os/kernel/loader/*"]
+arclet_studio = ["runtime.cjs", "database-demo.json", "files-demo.json", "studio-project.pub", "panel.cpp", "guides/*", "templates/*/*.json", "templates/*/*/*", "engine/*.cpp", "engine/*.h", "studio/simulator/*", "os/kernel/loader/*"]

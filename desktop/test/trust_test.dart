@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:arclet_studio_ui/core.dart';
+import 'package:arclet_studio_ui/pages/needs.dart';
 import 'package:arclet_studio_ui/pages/store.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/reasons.dart';
@@ -77,6 +78,51 @@ void main() {
     await studio.ask('submit');
     expect(core.sent.last, 'release.submit');
     expect(studio.unsaved, isEmpty);
+  });
+
+  testWidgets('the game settings go to Core one by one', (tester) async {
+    final core = _Core(), studio = _Studio(core)..core = core;
+    final sent = <Json>[];
+    core.answers['settings.read'] = (_) => <String, dynamic>{
+      'display': ['mono'],
+      'features': {'audio': 'no', 'net': 'no'},
+      'buttons': {'x': 'no'},
+      'hosts': <String>[],
+      'ram': 0,
+      'ram_wanted': 0,
+      'sessions': null,
+      'server': null,
+      'achievements': <Json>[],
+    };
+    core.answers['settings.write'] = (p) {
+      sent.add(p['values']);
+      return core.answers['settings.read']!({});
+    };
+    studio.project = {'id': 'game', 'sdk': '0.2.10'};
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: studioTheme(Brightness.light),
+        home: Language(
+          code: 'en',
+          child: Material(
+            child: SingleChildScrollView(child: GameNeeds(studio)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Black and white')); // the last one stays
+    await tester.tap(find.text('Color'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('The game has online rooms'));
+    await tester.tap(find.text('The game has online rooms'));
+    await tester.pump();
+    expect(sent.first, {
+      'display': ['mono', 'color'],
+    });
+    expect((sent.last['sessions'] as Json)['relay'], isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
   });
 
   testWidgets('a refused text stays in its field', (tester) async {
