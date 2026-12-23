@@ -46,7 +46,7 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-          flutter build "${RUNNER_OS,,}" --release
+          flutter build "$(tr A-Z a-z <<< "$RUNNER_OS")" --release   # bash of macOS is 3.2
       - name: Install authenticated Core and test the bundle
         env:
           ARCLET_RELEASE_PUB: ${{ vars.ARCLET_RELEASE_PUB }}

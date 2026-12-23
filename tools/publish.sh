@@ -20,5 +20,9 @@ if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].na
   echo "$sig is already published"; exit 1
 fi
 mapfile -t files < <(find "$folder" -maxdepth 1 -type f ! -name '*.sig')
-gh release upload "$tag" "${files[@]}" --clobber -R "$GITHUB_REPOSITORY"
+for try in 1 2 3; do  # a large upload may break off
+  gh release upload "$tag" "${files[@]}" --clobber -R "$GITHUB_REPOSITORY" && break
+  [ "$try" -lt 3 ] || exit 1
+  sleep 10
+done
 gh release upload "$tag" "$folder/$sig" -R "$GITHUB_REPOSITORY"
