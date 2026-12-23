@@ -265,6 +265,8 @@ void main() {
     studio.event({
       'event': 'release',
       'path': '/game',
+      'game': 'game',
+      'version': '0.1.0',
       'action': 'queue',
       'done': true,
       'queue': true,
