@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
@@ -167,10 +166,8 @@ def mac(app, out):
     """Apple silicon starts only signed programs. Without a certificate the signature names nobody."""
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
-    sys.path.insert(0, str(ROOT / "tools"))
-    from updater import target
-    triple, _, cpu = target()
-    with tarfile.open(out / f"desktop-{triple}.tar.gz", "w:gz") as archive:
+    triple, cpu = {"arm64": ("aarch64", "arm64"), "x86_64": ("x86_64", "x64")}[os.uname().machine]
+    with tarfile.open(out / f"desktop-{triple}-apple-darwin.tar.gz", "w:gz") as archive:
         archive.add(app, app.name)
     with tempfile.TemporaryDirectory() as work:
         subprocess.run(["ditto", app, Path(work) / app.name], check=True)
