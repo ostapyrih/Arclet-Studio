@@ -31,7 +31,7 @@ class FilesTest(unittest.TestCase):
             (root / "game.json").write_text(json.dumps(dict(id=root.name, sdk=pin, name={"en": title})))
             return sdk.Project(root, root.name, root)
 
-        rows = [dict(version=v, installed=True, published=True, compatible=v == "0.2.9") for v in ("0.2.9", "0.2.0")]
+        rows = [dict(version=v, installed=True, published=True, compatible=v == "0.2.10") for v in ("0.2.10", "0.2.0")]
         for target in (patch.object(sdk.Project, "create", side_effect=make),
                        patch.object(projects, "catalog", return_value=rows)):
             target.start()
@@ -135,7 +135,7 @@ class FilesTest(unittest.TestCase):
                                  for o in before])
         self.rpc["file.restore"](gone["trash"])
         self.assertIn("prefabs/coin.prefab.json", self.paths())
-        spawner = dict(type="Spawner", prefab="coin", event="start", every=1000, x=0, y=0)
+        spawner = dict(type="Event", when="start", do=[dict(do="spawn", prefab="coin")])
         self.rpc["editor.open"]()
         made = self.rpc["editor.apply"]([dict(op="add", id="l1_door", value=spawner)])
         self.assertTrue(made["applied"], made)
@@ -267,7 +267,7 @@ class FilesTest(unittest.TestCase):
         self.assertEqual((rows["l1_hills"]["layer"]["order"], rows["l1_hills"]["shapes"][0]["form"]), (-10, "circle"))
         self.assertEqual(rows["l1_sky"]["marks"], ["Fade"])
         self.assertEqual(rows["l1_counter"]["texts"][0]["uk"], "МОНЕТИ 0")
-        self.assertEqual((rows["l1_door"]["marks"], rows["l1_counter"]["anchor"]), (["Exit"], "top-left"))
+        self.assertEqual((rows["l1_door"]["marks"], rows["l1_counter"]["anchor"]), ([], "top-left"))
         with self.assertRaises(ValueError):
             self.rpc["scene.layout"]("missing")
 

@@ -14,7 +14,7 @@ from . import scenes, space
 from .scenes import check
 
 FIELDS = {"palette": {}, "font": {}, "song": {}, "strings": {},
-          "sprite": {"frame": list, "bpp": int, "transparent": int},
+          "sprite": {"frame": list, "bpp": int, "transparent": int, "mono_file": str, "mono_threshold": int, "mono_dither": bool},
           "image": {"size": list, "fit": str, "bpp": int, "mono_file": str, "mono_size": list, "mono_fit": str,
                     "mono_threshold": int, "mono_dither": bool, "mono_colors": list},
           "tilemap": {"tiles": str},
@@ -181,7 +181,7 @@ def describe(root, entry, manifest, converted):
     if kind in DRAWN:
         found = variants(own)
         result["variants"] = dict(color=found[name + "_color"], mono=found[name + "_mono"]) if kind == "image" \
-            else dict(color=found[name])
+            else dict(color=found[name], mono=found[name + "_mono"])
     elif kind == "palette":
         result["palette"] = numbers(own, name)
     elif kind == "tilemap":

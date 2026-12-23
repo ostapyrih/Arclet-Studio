@@ -165,12 +165,16 @@ void main() {
       ],
     };
     final layout = {
-      'camera': {'id': 'eye', 'horizon': 60},
+      'cameras': [
+        {'id': 'eye', 'space': true, 'first': true, 'horizon': 60},
+      ],
       'objects': [thing('wall', 400), thing('robot', 100)],
     };
     String? at(double x, double y, {bool robot = true}) => runningAt(
       editor,
       {
+        'eye': 'eye',
+        'deep': true,
         'objects': [
           live('eye', 0, -96),
           live('wall', 1, 0),
@@ -378,14 +382,14 @@ void main() {
     // What the game has no picture for says so and cannot be chosen.
     expect(find.text('First add a picture to the assets.'), findsWidgets);
     final search = find.widgetWithText(TextField, 'Search');
-    await tester.enterText(search, 'another scene');
+    await tester.enterText(search, 'something happens');
     await tester.pump();
     expect(find.text('Sprite'), findsNothing);
-    expect(find.text('Transition'), findsOneWidget);
-    await tester.enterText(search, 'transition');
+    expect(find.text('Event'), findsOneWidget);
+    await tester.enterText(search, 'event');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(editor.asked.single['value'], containsPair('button', 'a'));
+    expect(editor.asked.single['value'], containsPair('when', 'start'));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await studio.shutdown();
@@ -439,7 +443,7 @@ void main() {
     await tester.pump();
     // The first number of the game comes with the component that needs it.
     await editor.attach('star', [
-      {'type': 'Count', 'value': ''},
+      {'type': 'Event', 'when': 'start', 'value': '', 'do': <Json>[]},
     ]);
     expect(editor.asked.first, SceneEditor.newValue('score'));
     expect(editor.asked.last['value'], containsPair('value', 'score'));
@@ -466,35 +470,74 @@ void main() {
       'type': type,
       for (final MapEntry(:key, :value)
           in (specs[type]['fields'] as Json).entries)
-        key: value['kind'] == 'value' ? 'coins' : value['new'],
+        if (!value.containsKey('usual')) key: value['new'],
     };
     (editor.files['scenes/main.scene.json']['objects'] as List).add({
       'id': 'star',
       'name': 'Star',
       'components': [
-        for (final type in [
-          'Box',
-          'Body',
-          'Life',
-          'Spawner',
-          'Count',
-          'Condition',
-          'Camera',
-        ])
-          fresh(type),
+        for (final type in ['Box', 'Body', 'Camera']) fresh(type),
+        {
+          'id': 'star_event',
+          'type': 'Event',
+          'when': 'every',
+          'do': [
+            {'do': 'add', 'value': 'coins', 'amount': 2},
+            {'do': 'hide', 'who': 'object', 'object': 'hero'},
+          ],
+        },
+        for (final source in ['one', 'two'])
+          {'id': source, 'type': 'Script', 'source': 'scripts/$source.cpp'},
       ],
     });
+    editor.problems = [
+      {
+        'file': 'scenes/main.scene.json',
+        'object': 'star',
+        'component': 'star_event',
+        'reason': 'a wall needs a Body',
+      },
+    ];
     await tester.pumpWidget(StudioApp(studio));
     await tester.pump();
     editor.select('star');
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('Movement'), findsOneWidget);
-    expect(find.text('Shown if'), findsOneWidget);
-    // A made object appears again and again only with that event.
-    expect(find.text('Every, ms'), findsOneWidget);
+    expect(find.text('Script'), findsNWidgets(2));
+    // The time belongs to this event, the tag and the button to others.
+    expect(find.text('Time, ms'), findsOneWidget);
+    expect(find.text('Only the tag'), findsNothing);
+    expect(find.text('Another object'), findsOneWidget);
+    expect(find.text('a wall needs a Body'), findsOneWidget);
+    List<dynamic> acts() {
+      final asked = editor.asked.removeLast();
+      expect([asked['id'], asked['field']], ['star_event', 'do']);
+      return asked['value'];
+    }
+
+    await tester.tap(find.byTooltip('Do it earlier'));
+    expect([for (final a in acts()) a['do']], ['hide', 'add']);
+    await tester.tap(find.byTooltip('Remove the action').first);
+    expect(acts().single['do'], 'hide');
+    await tester.tap(find.text('Add an action'));
+    await tester.pumpAndSettle();
+    // There is no sound to play yet.
     expect(
-      find.textContaining(RegExp(r'^[cfvk]_')),
+      find.text('First add a sound or a song to the assets.'),
+      findsWidgets,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search'),
+      'switch off',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(acts().last, {'do': 'disable', 'component': 'Box'});
+    await tester.tap(find.byTooltip(RegExp('^Works')).first);
+    expect(editor.asked.removeLast(), containsPair('field', 'enabled'));
+    expect(
+      find.textContaining(RegExp(r'^([cfvk]|do|about)_')),
       findsNothing,
       reason: 'every name has words',
     );

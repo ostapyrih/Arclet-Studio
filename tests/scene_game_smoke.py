@@ -51,7 +51,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        game = shutil.copytree(sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.9")) / "sdk/examples/scene-run", root / "scene-run")
+        game = shutil.copytree(sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.10")) / "sdk/examples/scene-run", root / "scene-run")
         subprocess.run(["arclet", "build", game], cwd=root, check=True, timeout=180)
         package = game / "build/scene-run.arc"
         print("Package bytes", package.stat().st_size)
@@ -60,7 +60,6 @@ def main():
             result = call("project.validate")["scenes"]
             assert result["scripts"]["scripts/play.cpp"]["fields"]["target"] == "object"
             assert any(s.endswith("/values/target") for s in call("scene.references", id="goal")["uses"])
-            assert call("scene.trace", buttons=["a", "a", "b", "a", "b"]) == ["menu", "level", "level", "menu", "level", "menu"]
             field = dict(op="field", id="control", field="speed", value=True)
             error = call("editor.apply", changes=[field])
             assert not error["applied"] and error["diagnostic"]["field"].endswith("/speed")

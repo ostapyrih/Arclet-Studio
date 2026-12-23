@@ -4,7 +4,7 @@
   "name": "Orbit",
   "objects": [
     {"id": "world", "name": "World", "components": [
-      {"id": "exit", "type": "Transition", "button": "b", "target": "menu"}
+      {"id": "exit", "type": "Button", "target": "menu", "first": true}
     ]},
     {"id": "goal", "name": "Goal", "prefab": "pickup", "parent": "world", "components": [
       {"id": "spawn", "type": "Position2D", "x": 96, "y": 30}

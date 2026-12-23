@@ -52,7 +52,7 @@
         {
           "id": "slime_body_sparks",
           "type": "Particles",
-          "event": "remove",
+          "always": false,
           "count": 12,
           "life": 400,
           "speed": 60,
@@ -61,6 +61,16 @@
           "gravity": 200,
           "size": 1,
           "color": 11
+        },
+        {
+          "id": "slime_body_gone",
+          "type": "Event",
+          "when": "remove",
+          "do": [
+            {
+              "do": "burst"
+            }
+          ]
         }
       ]
     }

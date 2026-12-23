@@ -52,7 +52,8 @@
           "object": "robot",
           "turn": true,
           "smooth": 120,
-          "horizon": 56
+          "horizon": 56,
+          "first": true
         }
       ]
     },
@@ -97,9 +98,7 @@
           "values": {
             "speed": 70,
             "jump": 125,
-            "gems": 6,
-            "jump_sound": "hop",
-            "won": "won"
+            "jump_sound": "hop"
           }
         }
       ]
@@ -459,6 +458,194 @@
       "prefab": "gem"
     },
     {
+      "id": "map",
+      "name": "Map",
+      "components": [
+        {
+          "id": "map_position2d",
+          "type": "Position2D",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "map_camera",
+          "type": "Camera",
+          "object": null
+        }
+      ]
+    },
+    {
+      "id": "map_land",
+      "name": "Map land",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_land_position2d",
+          "type": "Position2D",
+          "x": -51,
+          "y": -51
+        },
+        {
+          "id": "map_land_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 102,
+          "height": 102,
+          "fill": true,
+          "color": 3,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_crate1",
+      "name": "Map crate1",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_crate1_position2d",
+          "type": "Position2D",
+          "x": 13,
+          "y": -11
+        },
+        {
+          "id": "map_crate1_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 6,
+          "height": 6,
+          "fill": true,
+          "color": 4,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_crate2",
+      "name": "Map crate2",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_crate2_position2d",
+          "type": "Position2D",
+          "x": 19,
+          "y": -11
+        },
+        {
+          "id": "map_crate2_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 6,
+          "height": 6,
+          "fill": true,
+          "color": 4,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_crate4",
+      "name": "Map crate4",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_crate4_position2d",
+          "type": "Position2D",
+          "x": -22,
+          "y": -22
+        },
+        {
+          "id": "map_crate4_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 6,
+          "height": 6,
+          "fill": true,
+          "color": 4,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_crate5",
+      "name": "Map crate5",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_crate5_position2d",
+          "type": "Position2D",
+          "x": -32,
+          "y": 13
+        },
+        {
+          "id": "map_crate5_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 6,
+          "height": 6,
+          "fill": true,
+          "color": 4,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_crate6",
+      "name": "Map crate6",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_crate6_position2d",
+          "type": "Position2D",
+          "x": -3,
+          "y": -38
+        },
+        {
+          "id": "map_crate6_shape",
+          "type": "Shape",
+          "form": "rect",
+          "width": 6,
+          "height": 6,
+          "fill": true,
+          "color": 4,
+          "mono": 7
+        }
+      ]
+    },
+    {
+      "id": "map_robot",
+      "name": "Map robot",
+      "parent": "map",
+      "components": [
+        {
+          "id": "map_robot_position2d",
+          "type": "Position2D",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "map_robot_shape",
+          "type": "Shape",
+          "form": "circle",
+          "width": 5,
+          "height": 5,
+          "fill": true,
+          "color": 8,
+          "mono": 7
+        },
+        {
+          "id": "map_robot_script",
+          "type": "Script",
+          "source": "scripts/map.cpp",
+          "values": {
+            "robot": "robot",
+            "map": "map",
+            "world": "camera"
+          }
+        }
+      ]
+    },
+    {
       "id": "score",
       "name": "Score",
       "components": [
@@ -507,6 +694,18 @@
           "color": 10,
           "align": "center",
           "object": null
+        },
+        {
+          "id": "won_all",
+          "type": "Event",
+          "when": "number",
+          "value": "gems",
+          "amount": 6,
+          "do": [
+            {
+              "do": "show"
+            }
+          ]
         }
       ],
       "visible": false

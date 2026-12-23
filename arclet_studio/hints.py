@@ -14,10 +14,13 @@ TYPE = re.compile(r"^(?:template ?<[^>]*> ?)?(?:typedef )?(struct|class|enum cla
 MACRO = re.compile(r"\b(ARC_[A-Z0-9_]+)\b *(?:=|,|\}|$)")
 MEMBER = re.compile(r"^((?:const )?[\w:]+(?: ?\*)?) ?((?:\*?\w+(?: = [^,;]+)?(?:, )?)+);")
 # How World runs a scene; a script has no use for these.
-INNER = {"World": {"at", "enter", "fresh", "solidTile", "cue", "show", "advance", "anchor", "words", "write", "selectable",
-                   "navigate", "look", "destroy", "unload", "activate", "load", "meet", "leaveBy", "paint", "frame",
-                   "levels", "count", "spare", "capacity", "pending", "nextCarry", "nextEntry", "leaving"},
-         "Actor": {"field", "active", "created", "image", "touching", "last_x", "last_y", "step", "clock", "held"}}
+INNER = {"World": {"at", "enter", "fresh", "solidTile", "show", "advance", "anchor", "words", "write", "selectable", "navigate",
+                   "destroy", "unload", "activate", "load", "meet", "meeting", "part", "forget", "paint", "picture", "figure", "over",
+                   "frame", "levels", "count", "spare", "capacity", "pending", "nextCarry", "nextArrival", "leaving", "travel",
+                   "fall", "follow", "along", "bear", "grow", "seen", "fire", "act", "fly", "shutter", "glide", "lag", "shudder",
+                   "prepare", "drop", "lose", "touchable", "run", "passes", "pack", "mix", "begin", "names", "numbers", "named", "kept"},
+         "Actor": {"field", "number", "active", "created", "image", "touching", "last_x", "last_y", "step", "clock", "held", "seen",
+                   "own", "running"}}
 WORDS = {"return", "if", "for", "while", "switch", "else", "do", "case", "new", "delete", "sizeof"}
 
 

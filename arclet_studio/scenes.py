@@ -6,7 +6,7 @@ import re
 
 import arclet_sdk as sdk
 from . import check_sdk, components, space
-from .components import BOUND, BUTTONS, NAME as ID
+from .components import BOUND, NAME as ID
 
 
 FILES = ("studio.json", "assets.json", "scenes/", "prefabs/")
@@ -89,6 +89,9 @@ def inspect(root):
         for path, document in documents(root).items():
             for obj in document.get("objects", ()) if path.endswith((".scene.json", ".prefab.json")) else ():
                 check(space.own(obj) is None, "game.json", f"{path} has objects in 3D, so requires.features needs \"3d\"")
+    if way == "scenes":
+        wrong = index(root).problems()
+        check(not wrong, *([wrong[0]["file"], wrong[0]["reason"]] if wrong else ("", "")))
 
 
 def version(data, pin, where):
@@ -121,7 +124,7 @@ def acyclic(edges):
 class Index:
     def __init__(self, root, pin, files=None):
         root = root.resolve()
-        self.items, self.uses, self.transitions = {}, {}, {}
+        self.items, self.uses, self.docs = {}, {}, {}
         self.refs, self.parents, self.includes = [], {}, {}
         self.bound, self.held, self.changed = {}, {}, []
         self.sizes = {}
@@ -266,11 +269,14 @@ class Index:
             for j, component in enumerate(obj["components"]):
                 self.component(component, f"{at}/components/{j}", doc, kind)
             self.together(obj["components"], at + "/components")
+        self.docs[doc] = data, path, kind
         self.spaces(data["objects"], path, kind)
         if kind == "scene":
             for single in components.SINGLE:
                 check(sum(c["type"] == single for o in data["objects"] for c in o["components"]) <= 1, path,
                       f"only one {single} per scene")
+            check(sum(bool(c.get("first")) for o in data["objects"] for c in o["components"] if c["type"] in components.CAMERAS) <= 1,
+                  path, "only one camera is the first")
 
     def spaces(self, objects, path, kind):
         """An object is in 3D when it or a parent has a Position3D. Its other components must fit."""
@@ -296,7 +302,64 @@ class Index:
         check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles, Animation and Shape per object")
         check("Body" not in types or "Box" in types, at, "Body needs a Box: its size for walls and floors")
         check(not {"Body", "Path"} <= set(types), at, "only one of Body and Path per object")
-        check("Exit" not in types or {"Box", "Box3D"} & set(types), at, "Exit needs a Box or a Box3D: the area where it works")
+        check(types.count("Script") <= 8 and types.count("Event") <= 16, at, "at most 8 scripts and 16 events per object")
+        sources = [c["source"] for c in found if c["type"] == "Script"]
+        check(len(set(sources)) == len(sources), at, "this object already has this script")
+
+    def problems(self):
+        """What a draft may have for a while, but the game cannot start with."""
+        found = []
+
+        def note(path, obj, component, reason):
+            found.append(dict(file=path, object=obj["id"] if obj else None, component=component, reason=reason))
+
+        def holds(obj):
+            """The types of components of an object, with those of its prefab."""
+            types = {c["type"] for c in obj["components"]}
+            return types | (holds(self.docs[obj["prefab"]][0]["objects"][0]) if self.includes_objects(obj) else set())
+
+        def deep(doc):
+            """The first object of a document that is in 3D."""
+            for obj in self.docs[doc][0]["objects"]:
+                if any(c["type"] == "Position3D" for c in obj["components"]) or "prefab" in obj and deep(obj["prefab"]):
+                    return obj
+
+        needs = dict(touch=({"Box", "Box3D"}, "a touch needs a Box or a Box3D: the area of the object"),
+                     press=({"Button"}, "a press needs a Button"), wall=({"Body"}, "a wall needs a Body"))
+        needs["leave"] = needs["touch"]
+        for doc, (data, path, kind) in self.docs.items():
+            if kind == "scene" and (first := deep(doc)):
+                eyes = any(c["type"] == "Camera3D" for o in data["objects"] for c in o["components"])
+                if not eyes:
+                    note(path, first, None, f"{first['name']} is in 3D, and the scene has no Camera3D to see it with")
+            objects = {o["id"]: o for o in data["objects"]}
+            for obj in data["objects"]:
+                own = holds(obj)
+                for c in obj["components"]:
+                    if c["type"] != "Event":
+                        continue
+                    if c["when"] in needs and not needs[c["when"]][0] & own:
+                        note(path, obj, c["id"], needs[c["when"]][1])
+                    if c["when"] == "button" and not c.get("button"):
+                        note(path, obj, c["id"], "choose a button")
+                    if c["when"] == "number" and not c.get("value"):
+                        note(path, obj, c["id"], "choose a number of the game")
+                    for act in c["do"]:
+                        who = act.get("who", "self")
+                        if who == "other":
+                            if c["when"] not in ("touch", "leave"):
+                                note(path, obj, c["id"], "only a touch has another object")
+                            continue
+                        target = obj if who == "self" else objects[act["object"]]
+                        has = own if who == "self" else holds(target)
+                        need = dict(burst={"Particles"}, camera=set(components.CAMERAS), call={"Script"}).get(
+                            act["do"], {act["component"]} if "component" in act else set())
+                        if need and not need & has:
+                            note(path, obj, c["id"], f"{act['do']}: {target['name']} has no {' or '.join(sorted(need))}")
+        return found
+
+    def includes_objects(self, obj):
+        return "prefab" in obj and bool(self.docs[obj["prefab"]][0]["objects"])
 
     def component(self, c, at, doc, kind):
         name = c.get("type") if isinstance(c, dict) else None
@@ -307,21 +370,15 @@ class Index:
         self.add(c["id"], "component", at, doc)
         self.held[c["id"]] = c, doc
         self.values(c, at, doc)
-        if name == "Transition":
-            key = doc, c["button"]
-            check(key not in self.transitions, at, "ambiguous transition")
-            self.transitions[key] = c["target"]
 
     def values(self, c, at, scope):
         def ref(kind, target, where, types):
-            if kind == "entry":
-                self.ref(target, "object", where, c["target"])
-            elif kind == "value":
+            if kind == "value":
                 check(target in self.numbers, where, f"the game has no number {target}")
             else:
                 if kind == "prefab":
                     self.single(target, where)
-                self.ref(target, kind, where, scope if kind == "object" else None)
+                self.ref(target, "object" if kind == "spot" else kind, where, scope if kind == "object" else None)
             if types and target in self.bound:
                 found = self.bound[target]["type"]
                 check(found in types, where, f"expected {' or '.join(types)}, not {found}")
@@ -377,7 +434,7 @@ class Index:
                         return check(target in self.numbers, place, f"the game has no number {target}")
                     if kind == "prefab":
                         self.single(target, place)
-                    self.ref(target, "object" if kind == "entry" else kind, place, scope if kind == "object" else None)
+                    self.ref(target, "object" if kind == "spot" else kind, place, scope if kind == "object" else None)
                     if types and target in self.bound:
                         check(self.bound[target]["type"] in types, place, "expected " + " or ".join(types))
                 components.check(value, spec, at + "/" + key, ref)
@@ -385,14 +442,6 @@ class Index:
     def references(self, id):
         check(isinstance(id, str) and id in self.items, "id", "unknown ID")
         return dict(self.items[id], uses=self.uses.get(id, []))
-
-    def trace(self, buttons):
-        check(isinstance(buttons, list), "buttons", "expected array")
-        route = [self.start]
-        for button in buttons:
-            check(button in BUTTONS, "buttons", "unknown input")
-            route.append(self.transitions.get((route[-1], button), route[-1]))
-        return route
 
 
 def documents(root):

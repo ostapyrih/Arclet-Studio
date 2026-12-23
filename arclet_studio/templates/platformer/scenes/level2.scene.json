@@ -125,15 +125,16 @@
           "type": "Box",
           "width": 8,
           "height": 16,
-          "solid": false
+          "solid": false,
+          "touches": "hero"
         },
         {
-          "id": "l2_door_exit",
-          "type": "Exit",
-          "target": "menu",
-          "entry": null,
-          "object": "l2_hero",
-          "button": "up"
+          "id": "l2_door_script",
+          "type": "Script",
+          "source": "scripts/door.cpp",
+          "values": {
+            "to": "screen"
+          }
         }
       ]
     },
@@ -176,8 +177,24 @@
       ],
       "prefab": "coin",
       "overrides": {
-        "coin_body_count": {
-          "amount": 5
+        "coin_body_taken": {
+          "do": [
+            {
+              "do": "add",
+              "value": "coins",
+              "amount": 5
+            },
+            {
+              "do": "play",
+              "asset": "coin_ring"
+            },
+            {
+              "do": "burst"
+            },
+            {
+              "do": "remove"
+            }
+          ]
         }
       }
     },
@@ -263,18 +280,13 @@
     },
     {
       "id": "l2_entry",
-      "name": "Entry",
+      "name": "Start",
       "components": [
         {
           "id": "l2_entry_position2d",
           "type": "Position2D",
           "x": 8,
           "y": 44
-        },
-        {
-          "id": "l2_entry_entry",
-          "type": "Entry",
-          "object": "l2_hero"
         }
       ]
     },

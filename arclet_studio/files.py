@@ -674,7 +674,7 @@ def layout(files, ident, root=None):
     placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], shapes=[], marks=[], anchor=None, layer=None,
                             models=[], blocks=[])
               for o in doc["objects"]}
-    background, camera, light = dict(color=0, mono=0), None, None
+    background, camera, light, cameras = dict(color=0, mono=0), None, None, []
     tables, entries = {}, {e.get("name"): e for e in files.get("assets.json", [])}
 
     def words(c):
@@ -698,6 +698,8 @@ def layout(files, ident, root=None):
     for owner, c, x, y, anchor, at in walk(doc, docs, hidden=True):
         kind, into = c["type"], placed[owner]
         into["anchor"] = anchor
+        if not c.get("enabled", True):
+            continue
         if kind == "Sprite":
             into["sprites"].append(dict(asset=c["asset"], x=x, y=y, frame=c.get("frame", 0), flip=c.get("flip", False)))
         elif kind == "Animation":
@@ -718,15 +720,19 @@ def layout(files, ident, root=None):
         elif kind == "Box3D":
             into["blocks"].append(dict({k: c[k] for k in ("width", "height", "depth", "x", "y", "z", "solid")}, place=at))
         elif kind == "Camera3D":
-            camera = dict({k: v for k, v in c.items() if k not in ("id", "type")}, id=owner, place=at)
+            if camera is None or c.get("first"):
+                camera = dict({k: v for k, v in c.items() if k not in ("id", "type")}, id=owner, place=at)
+            cameras.append(dict(id=owner, space=True, first=c.get("first", False), horizon=c["horizon"]))
             into["marks"].append(kind)
         elif kind == "Light3D":
             light = {k: v for k, v in c.items() if k not in ("id", "type")}
             into["marks"].append(kind)
         elif kind == "Text":
             into["texts"].append(dict(x=x, y=y, **words(c), color=c["color"], align=c["align"]))
-        elif kind in ("Camera", "Exit", "Entry", "Button", "Particles", "Fade"):
+        elif kind in ("Camera", "Button", "Particles", "Fade", "Event"):
             into["marks"].append(kind)
+            if kind == "Camera":
+                cameras.append(dict(id=owner, space=False, first=c.get("first", False)))
     for into in placed.values():
         for words_at in into["texts"]:
             # Text of an object with a Box stands inside it.
@@ -742,4 +748,4 @@ def layout(files, ident, root=None):
         rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, x=x, y=y, visible=visible, prefab=obj.get("prefab"),
                          place=space.place(doc["objects"], obj),
                          scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"], **placed[obj["id"]]))
-    return dict(id=ident, name=doc["name"], background=background, camera=camera, light=light, objects=rows)
+    return dict(id=ident, name=doc["name"], background=background, camera=camera, light=light, cameras=cameras, objects=rows)

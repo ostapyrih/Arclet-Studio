@@ -45,26 +45,24 @@
           "touches": "hero"
         },
         {
-          "id": "gem_body_count",
-          "type": "Count",
-          "event": "touch",
-          "value": "gems",
-          "action": "add",
-          "amount": 1
-        },
-        {
-          "id": "gem_body_life",
-          "type": "Life",
-          "time": 0,
-          "outside": false,
-          "wall": false,
-          "touch": true
-        },
-        {
-          "id": "gem_body_sound",
-          "type": "Sound",
-          "event": "remove",
-          "asset": "ring"
+          "id": "gem_body_taken",
+          "type": "Event",
+          "when": "touch",
+          "tag": "hero",
+          "do": [
+            {
+              "do": "add",
+              "value": "gems",
+              "amount": 1
+            },
+            {
+              "do": "play",
+              "asset": "ring"
+            },
+            {
+              "do": "remove"
+            }
+          ]
         }
       ]
     }

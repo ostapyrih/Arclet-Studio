@@ -57,7 +57,7 @@ class Run:
 
 
 def exercise(name, folder):
-    root = Path(shutil.copytree(sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.9")) / "sdk/examples" / name, folder / name))
+    root = Path(shutil.copytree(sdk_root(os.environ.get("ARCLET_SDK_PIN", "0.2.10")) / "sdk/examples" / name, folder / name))
     run, made = Run(), []
     try:
         made.append(devices.create("breadboard-mono")["id"])

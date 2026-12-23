@@ -443,7 +443,8 @@ def scene_read(s, id=None):
                 assets=studio["assets"], scripts=studio.get("runtime", {}).get("scripts", {}),
                 values=studio.get("runtime", {}).get("values", {}),
                 **({"problem": wrong + ". Studio cannot show the scenes until this is repaired"}
-                   if (wrong := scenes.use(s.root)[1]) else {}))
+                   if (wrong := scenes.use(s.root)[1]) else {}),
+                **({"problems": found} if (found := state.get("problems")) else {}))
 
 
 CHANGE = dict(type="object", required=["op", "id"], properties=dict(
@@ -484,10 +485,13 @@ def scene_components(s):
 def scene_edit(s, changes):
     """Change scenes. Objects are drawn in list order, x and y are relative to the parent object.
 Add an object to a scene: {"op":"add","id":"level1","value":{"name":"Hero","components":[{"type":"Position2D","x":40,"y":100},{"type":"Sprite","asset":"hero_art"},{"type":"Script","source":"scripts/hero.cpp","values":{"speed":2}}]}}.
-Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box (solid, floors one can jump through, a tag and which tag it notices), Body (speed, gravity, walls), Path (moving platforms), Life (when it goes away), Spawner (makes objects from a prefab), Count and Condition (numbers of the game), Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
-3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (one per scene, needed; what follows an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. A game not made in 3D first needs scene_enable with space. Read sdk_docs "3d" and "scenes" first.
+Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and up to 8 different scripts. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box (solid, floors one can jump through, a tag and which tag it notices), Body (speed, gravity, walls), Path (moving platforms), Event, Script, Camera, Screen, Text, Button. "enabled":false switches a component off until an Event or a script turns it on.
+Event is the ready-made logic: when something happens, it does a list of actions. A coin: {"type":"Event","when":"touch","tag":"hero","do":[{"do":"add","value":"coins"},{"do":"play","asset":"coin_sound"},{"do":"remove"}]}. when: start, touch and leave (tag: whom), press (of its Button), remove, button (button), every and after (time in ms), number (value, test, amount: once it becomes true), outside (left the view), wall. With value set on another "when", it works only while that is true. Actions act on this object, or on "who":"other" (the one it touches) or "who":"object" with "object". call runs the event hook of its scripts with a name. scene_components lists the actions with their fields.
+To open another scene, give a Button a target, or call world.go("level2", "door") in a script: the second name is the object to arrive at, and the hero's create hook calls world.arrive(actor). A script field of type spot lets the author choose such an object.
+Cameras: a scene may have several, Camera (flat) and Camera3D; the active one decides what is seen, the flat world or the 3D one, and Screen objects are seen with both. The one with "first":true starts, else the first in the list. An Event with the action camera, or world.look(actor), changes it.
+3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (a scene with 3D needs one; it can follow an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. A game not made in 3D first needs scene_enable with space. Read sdk_docs "3d" and "scenes" first.
 Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
-Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. Count changes one at an event, a Condition shows its object only while one is large or small enough, a Text shows it as {coins}, a script uses world.value("coins"). Prefer these components to a script.
+Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. An Event changes them and waits for them, a Text shows one as {coins}, a script uses world.value("coins").
 Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab. {"op":"unpack","id":INSTANCE} makes it an ordinary object again.
 Change a property: {"op":"set","id":COMPONENT,"field":"x","value":10}; a script value: {"op":"field","id":COMPONENT,"field":"speed","value":3}. Remove: {"op":"remove","id":...}. New scene: {"op":"create","id":"level2","name":"Level 2"}; first scene of the game: {"op":"start","id":"level2"}.
 IDs of new objects and components may be left out; the reply has them."""
@@ -525,15 +529,11 @@ def scene_save(s):
     return dict(saved=True)
 
 
-@tool("editor.open editor.recover editor.references editor.trace", id=text("Where this scene, prefab, asset or object is used"),
-      buttons=dict(type="array", items=choice("", "a", "b", "left", "right", "up", "down"),
-                   description="Scenes these presses lead through, by Transition components, from the start scene"))
-def scene_find(s, id=None, buttons=None):
-    """Where something is used, or how button transitions connect the scenes."""
+@tool("editor.open editor.recover editor.references", ["id"], id=text("The scene, prefab, asset or object"))
+def scene_find(s, id):
+    """Where something is used."""
     s.scenes()
-    if (id is None) == (buttons is None):
-        raise Failure("Give either id or buttons")
-    return s.call("editor.references", id=id) if id is not None else s.call("editor.trace", buttons=buttons)
+    return s.call("editor.references", id=id)
 
 
 @tool("scene.initialize scene.space", space=flag("Allow 3D in a game that already has scenes: adds 3d to game.json and leaves only color displays"))
@@ -968,7 +968,7 @@ def profile(s, action, run_id=None, before=None, after=None):
 
 @tool("sdk.catalog sdk.install sdk.select sdk.remove session.stop editor.open editor.recover editor.save", ["action"],
       action=choice("use changes the version in game.json after a check; remove deletes an installed version (the person confirms)",
-                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.9"))
+                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.10"))
 def sdk_versions(s, action, version=None):
     """SDK versions on this computer and published ones, and the version this game is pinned to."""
     if action == "list":

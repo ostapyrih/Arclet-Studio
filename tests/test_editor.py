@@ -143,12 +143,11 @@ class EditorTest(unittest.TestCase):
         self.assertTrue(first["editor.save"]()["saved"])
         self.assertEqual(self.open()["editor.open"]()["files"]["scenes/level.scene.json"]["name"], "Other")
 
-    def test_draft_references_and_trace(self):
+    def test_draft_references(self):
         m = self.rpc
         self.assertTrue(m["editor.apply"]([self.create, dict(op="set", id="enter",
                                                              field="target", value="extra")])["applied"])
-        self.assertEqual(m["editor.trace"](["a"]), ["menu", "extra"])
-        self.assertEqual(m["scene.trace"](["a"]), ["menu", "level"])
+        self.assertEqual(len(m["scene.references"]("level")["uses"]), 1)
         self.assertEqual(len(m["editor.references"]("extra")["uses"]), 1)
         self.assertEqual(m["editor.references"]("level")["uses"], [])
 

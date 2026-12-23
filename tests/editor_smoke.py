@@ -44,7 +44,7 @@ def main():
                 dict(op="add", id="bonus", value=dict(id="player", name="Player", components=[
                     dict(id="picture", type="Sprite", asset="star"),
                     dict(id="control", type="Script", source="scripts/control.cpp"),
-                    dict(id="back", type="Transition", button="b", target="menu")])),
+                    dict(id="back", type="Button", target="menu", first=True)])),
                 dict(op="set", id="spawn", field="x", value=32)])
             assert reply["applied"], reply
             assert not call("editor.undo")["dirty"]
@@ -64,7 +64,6 @@ def main():
             call = client.call
             assert call("editor.open")["recovery"]
             assert not call("editor.recover")["conflicts"]
-            assert call("editor.trace", buttons=["a"]) == ["menu", "level"]
             op = call("editor.run", scene="bonus", display="mono", frames=90)["operation"]
             info = client.wait(op, "running")
             def frame():
@@ -75,11 +74,11 @@ def main():
                 return data[off:off+size]
             bonus = frame()
             assert any(bonus)
-            call("session.input", operation=op, buttons=32)
+            call("session.input", operation=op, buttons=16)
             until = time.monotonic() + 2
             while frame() == bonus and time.monotonic() < until:
                 time.sleep(.025)
-            assert frame() != bonus, "B must return from selected bonus scene to menu"
+            assert frame() != bonus, "A must return from selected bonus scene to menu"
             assert client.wait(op, "finished")["exitCode"] == 0
             assert call("editor.save")["saved"]
             assert "bonus" in call("project.validate")["scenes"]["items"]

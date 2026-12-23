@@ -30,7 +30,6 @@ class SceneTest(unittest.TestCase):
         (self.root / "assets/badge.png").rename(self.root / "assets/icon.png")
         assets = self.root / "assets.json"
         assets.write_text(assets.read_text().replace("badge.png", "icon.png"))
-        self.assertEqual(self.rpc["scene.trace"](["a", "b"]), ["menu", "level", "menu"])
         refs = self.rpc["scene.references"]
         self.assertEqual(refs("level")["location"], "scenes/stage.scene.json")
         self.assertEqual(refs("level")["uses"], ["scenes/menu.scene.json/objects/0/components/0/target"])

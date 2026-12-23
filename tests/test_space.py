@@ -60,7 +60,7 @@ class SpaceTest(unittest.TestCase):
             self.addCleanup(target.stop)
         self.root = self.home / "game"
         shutil.copytree(TEMPLATE, self.root)
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.9")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.10")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)
@@ -105,8 +105,20 @@ class SpaceTest(unittest.TestCase):
         self.do(dict(op="add", id="robot", value=dict(type="Sprite", asset=None)), refused="choose an asset")
         self.do(dict(op="add", id="robot", value=dict(type="Box")), refused="this one is in 3D")
         self.do(dict(op="add", id="score", value=dict(type="Spin")), refused="add a Position3D first")
-        self.do(dict(op="add", id="crate1", value=dict(type="Camera3D")), refused="only one Camera3D")
+        self.do(dict(op="add", id="sun", value=dict(type="Light3D")), refused="only one Light3D")
         self.do(dict(op="add", id="robot", value=dict(type="Model", asset="hop")), refused="expected model, not sample")
+
+    @patch("arclet_studio.projects.validate")  # asks the installed SDK
+    def test_a_3d_scene_needs_an_eye(self, _):
+        """The scene can be edited without it, but not built."""
+        self.assertEqual(self.rpc["editor.open"]()["problems"], [])
+        self.do(dict(op="remove", id="camera_camera3d"))
+        found = self.rpc["editor.open"]()["problems"]
+        self.assertEqual((found[0]["file"], found[0]["object"]), ("scenes/island.scene.json", "camera"))
+        self.rpc["editor.save"]()
+        self.rpc["scene.space"]()
+        with self.assertRaisesRegex(ValueError, "no Camera3D to see it with"):
+            scenes.inspect(self.root)
 
     @patch("arclet_studio.projects.validate")  # asks the installed SDK
     def test_a_game_without_3d(self, _):

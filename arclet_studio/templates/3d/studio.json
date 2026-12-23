@@ -22,9 +22,15 @@
         "fields": {
           "speed": "int",
           "jump": "int",
-          "gems": "int",
-          "jump_sound": "sound",
-          "won": "object"
+          "jump_sound": "sound"
+        }
+      },
+      "scripts/map.cpp": {
+        "type": "Map",
+        "fields": {
+          "robot": "object",
+          "map": "object",
+          "world": "object"
         }
       }
     }

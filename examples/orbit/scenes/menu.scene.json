@@ -4,7 +4,7 @@
   "name": "Menu",
   "objects": [
     {"id": "play", "name": "Play", "components": [
-      {"id": "enter", "type": "Transition", "button": "a", "target": "level"}
+      {"id": "enter", "type": "Button", "target": "level", "first": true}
     ]}
   ]
 }

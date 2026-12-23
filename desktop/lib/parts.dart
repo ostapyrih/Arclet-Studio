@@ -24,12 +24,8 @@ const partGroups = {
   'rules': {
     'Box': Icons.crop_free_rounded,
     'Box3D': Icons.crop_free_rounded,
-    'Life': Icons.timer_outlined,
-    'Spawner': Icons.add_box_outlined,
-    'Count': Icons.exposure_plus_1_rounded,
-    'Condition': Icons.rule_rounded,
+    'Event': Icons.bolt_rounded,
     'Button': Icons.smart_button_outlined,
-    'Sound': Icons.music_note_outlined,
   },
   'code': {'Script': Icons.code_rounded},
   'stage': {
@@ -37,11 +33,27 @@ const partGroups = {
     'Camera3D': Icons.videocam_outlined,
     'Light3D': Icons.wb_sunny_outlined,
     'Background': Icons.format_color_fill_rounded,
-    'Exit': Icons.logout_rounded,
-    'Entry': Icons.login_rounded,
-    'Transition': Icons.swap_horiz_rounded,
     'Fade': Icons.gradient_rounded,
   },
+};
+
+/// What an Event does, in the order of the list one adds an action from.
+const actionIcons = {
+  'spawn': Icons.add_box_outlined,
+  'remove': Icons.delete_outline,
+  'show': Icons.visibility_outlined,
+  'hide': Icons.visibility_off_outlined,
+  'add': Icons.exposure_plus_1_rounded,
+  'set': Icons.pin_outlined,
+  'play': Icons.music_note_outlined,
+  'stop': Icons.music_off_outlined,
+  'burst': Icons.auto_awesome_outlined,
+  'camera': Icons.videocam_outlined,
+  'call': Icons.code_rounded,
+  'enable': Icons.toggle_on_outlined,
+  'disable': Icons.toggle_off_outlined,
+  'sleep': Icons.bedtime_outlined,
+  'wake': Icons.wb_sunny_outlined,
 };
 
 IconData partIcon(String type) => partGroups.values
@@ -59,10 +71,9 @@ IconData objectIcon(Map<String, dynamic> object) {
     for (final c in object['components'] as List) c['type'] as String,
   };
   const telling = [
-    'Camera', 'Camera3D', 'Light3D', 'Button', 'Text', 'Tiles', 'Exit', //
-    'Entry', 'Spawner', 'Particles', 'Model', 'Animation', 'Sprite', 'Shape',
-    'Background', 'Fade', 'Script', 'Sound', 'Condition', 'Count',
-    'Transition', 'Path', 'Box', 'Box3D',
+    'Camera', 'Camera3D', 'Light3D', 'Button', 'Text', 'Tiles', //
+    'Particles', 'Model', 'Animation', 'Sprite', 'Shape',
+    'Background', 'Fade', 'Script', 'Event', 'Path', 'Box', 'Box3D',
   ];
   final type = telling.where(types.contains).firstOrNull;
   return type == null ? Icons.adjust_rounded : partIcon(type);

@@ -8,6 +8,7 @@ import '../editor.dart';
 import '../inspector.dart';
 import '../parts.dart';
 import '../picker.dart';
+import '../reasons.dart';
 import '../space.dart';
 import '../space_view.dart';
 import '../strings.dart';
@@ -194,7 +195,7 @@ class SceneDesk extends ChangeNotifier {
     ),
   );
 
-  static const _sceneOnly = {'Camera', 'Exit', 'Camera3D', 'Light3D'};
+  static const _sceneOnly = {'Camera', 'Camera3D', 'Light3D'};
   static const _presets = {
     'emptyObject': <String>[],
     'newLayer': ['Tiles'],
@@ -204,8 +205,6 @@ class SceneDesk extends ChangeNotifier {
     'newParticles': ['Particles'],
     'newArea': ['Box'],
     'newPlatform': ['Shape', 'Box', 'Path'],
-    'newExit': ['Exit'],
-    'newEntry': ['Entry'],
     'newCamera': ['Camera'],
   };
   static const _spacePresets = {
@@ -251,7 +250,7 @@ class SceneDesk extends ChangeNotifier {
   List<Json>? _parts(String kind) {
     final parts = <Json>[];
     for (final type in _presets[kind] ?? _spacePresets[kind]!) {
-      // One camera and one light are enough for a scene.
+      // One light is enough for a scene.
       if (editor.catalog['components'][type]?['single'] == true &&
           _spacePresets.containsKey(kind) &&
           editor.objects.any((o) => editor.component(o, type) != null)) {
@@ -658,6 +657,24 @@ class SceneDesk extends ChangeNotifier {
             ],
           ),
           const Spacer(),
+          if (editor.wrong() case final List<Json> wrong when wrong.isNotEmpty)
+            Tooltip(
+              message: [
+                for (final p in wrong) explain(p['reason'], studio.prefs.code),
+              ].join('\n'),
+              child: TextButton.icon(
+                onPressed: () {
+                  // The next one after the selected object.
+                  final at = wrong.indexWhere(
+                    (p) => p['object'] == editor.object,
+                  );
+                  editor.select(wrong[(at + 1) % wrong.length]['object']);
+                  _touch();
+                },
+                icon: Icon(Icons.error_outline, size: 17, color: c.rose),
+                label: Text('${wrong.length}', style: TextStyle(color: c.rose)),
+              ),
+            ),
           if (editor.conflict)
             TextButton(
               onPressed: () async {

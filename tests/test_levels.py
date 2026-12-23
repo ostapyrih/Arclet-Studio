@@ -22,7 +22,7 @@ class LevelTest(unittest.TestCase):
         self.root = Path(temp.name) / "game"
         shutil.copytree(Path(components.__file__).parent / "templates/platformer", self.root)
         self.script()
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.9")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.10")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)
@@ -68,18 +68,16 @@ class LevelTest(unittest.TestCase):
         self.assertEqual(self.part("box", "Script")["values"], dict(speed=3, jump=0, jump_sound=None))
         self.assertEqual(self.part("box", "Animation")["clips"][0]["frames"], [0])
         for value, reason in ((dict(type="Box"), "only one Box"), (dict(type="Sprite", asset="coin_art"), "only one of"),
-                              (dict(type="Light"), "unknown"), (dict(type="Camera", object="box"), "only one Camera"),
-                              (dict(type="Sound", asset="hero_art"), "expected sample"),
-                              (dict(type="Sound"), "choose an asset")):
+                              (dict(type="Light"), "unknown"), (dict(type="Background"), "only one Background"),
+                              (dict(type="Event", do=[dict(do="play", asset="hero_art")]), "expected sample"),
+                              (dict(type="Event", do=[dict(do="play")]), "choose an asset")):
             self.do(dict(op="add", id="box", value=value), refused=reason)
 
     def test_usual_values(self):
-        beep = next(c["asset"] for o in self.files()["prefabs/coin.prefab.json"]["objects"]
-                    for c in o["components"] if c["type"] == "Sound")
-        self.do(dict(op="add", id="l1_hero", value=dict(id="beep", type="Sound", asset=beep)))
-        self.assertEqual({k: self.part("l1_hero", "Sound")[k] for k in ("action", "volume", "pan", "repeat")},
-                         dict(action="play", volume=12, pan=0, repeat=False))
-        self.do(dict(op="set", id="beep", field="pan", value=101), refused="-100 to 100")
+        self.do(dict(op="add", id="l1_hero", value=dict(id="beep", type="Event", do=[dict(do="play", asset="coin_ring")])))
+        self.assertEqual({k: v for k, v in self.part("l1_hero", "Event").items() if k not in ("id", "type", "do")},
+                         dict(when="start", tag="", button=None, time=1000, value=None, test="at-least", amount=1))
+        self.do(dict(op="set", id="beep", field="do", value=[dict(do="play", asset="coin_ring", pan=101)]), refused="-100 to 100")
 
     def test_graphics(self):
         self.do(dict(op="add", id="level1", value=dict(id="sun", components=[dict(type="Shape", form="circle"), dict(type="Layer"),
@@ -92,16 +90,17 @@ class LevelTest(unittest.TestCase):
         self.do(dict(op="set", id=self.part("l1_door", "Sprite")["id"], field="frame", value=1), refused="1 frames")
 
     def test_movement(self):
-        self.do(dict(op="add", id="level1", value=dict(id="ball", components=[dict(type="Box"), dict(type="Body"), dict(type="Life")])))
+        self.do(dict(op="add", id="level1", value=dict(id="ball", components=[dict(type="Box"), dict(type="Body"), dict(type="Event")])))
         self.assertEqual((self.part("ball", "Body")["gravity"], self.part("ball", "Box")["tag"]), (600, ""))
         ball = self.part("ball", "Box")["id"]
+        spawn = lambda prefab, when="every": dict(type="Event", when=when, do=[dict(do="spawn", prefab=prefab)])
         for op, reason in ((dict(op="add", id="ball", value=dict(type="Path")), "only one of Body and Path"),
                            (dict(op="remove", id=ball), "needs a Box"),
                            (dict(op="set", id=ball, field="tag", value="two words"), "Latin"),
-                           (dict(op="add", id="ball", value=dict(type="Spawner", prefab="nobody")), "missing prefab")):
+                           (dict(op="add", id="ball", value=spawn("nobody")), "missing prefab")):
             self.do(op, refused=reason)
-        self.do(dict(op="add", id="ball", value=dict(type="Spawner", prefab="coin")),
-                dict(op="add", id="ball", value=dict(type="Spawner", prefab="coin", event="touch")),
+        self.do(dict(op="add", id="ball", value=spawn("coin")),
+                dict(op="add", id="ball", value=spawn("coin", "touch")),
                 dict(op="add", id="coin", value=dict(id="ring", components=[])), refused="a prefab of one object")
         tiles = self.part("l1_ground", "Tiles")["id"]
         self.do(dict(op="set", id=tiles, field="moving", value=[dict(tile=3, count=2, ms=100)]))
@@ -109,31 +108,72 @@ class LevelTest(unittest.TestCase):
 
     def test_numbers(self):
         self.do(dict(op="value", id="keys", value=dict(start=1, save=True)),
-                dict(op="add", id="l1_door", value=dict(id="locked", type="Condition", value="keys")),
+                dict(op="add", id="l1_door", value=dict(id="locked", type="Event", value="keys", do=[dict(do="add", value="keys")])),
                 dict(op="add", id="l1_coin1", value=dict(type="Text", text="{keys} of 3")))
         self.assertEqual(self.do(dict(op="value", id="keys", renamed="gems", value=dict(start=2, save=False)))["ids"], ["gems"])
-        self.assertEqual((self.part("l1_door", "Condition")["value"], self.part("l1_coin1", "Text")["text"]), ("gems", "{gems} of 3"))
+        self.assertEqual((self.part("l1_door", "Event"), self.part("l1_coin1", "Text")["text"]),
+                         (dict(self.part("l1_door", "Event"), value="gems", do=[dict(do="add", value="gems")]), "{gems} of 3"))
         self.assertEqual(self.files()["studio.json"]["runtime"]["values"]["gems"], dict(start=2, save=False))
         self.do(dict(op="value", id="gems", value=None), refused="use this number")
         self.do(dict(op="remove", id="locked"), dict(op="value", id="gems", value=None))
         self.do(dict(op="value", id="bad", value=dict(start="1", save=False)), refused="whole number")
-        self.do(dict(op="set", id="coin_body_count", field="value", value="none"), refused="no number none")
-        self.do(dict(op="override", id="l1_coin1", component="coin_body_count", field="value", value="none"), refused="no number none")
+        bad = [dict(do="add", value="none")]
+        self.do(dict(op="set", id="coin_body_taken", field="do", value=bad), refused="no number none")
+        self.do(dict(op="override", id="l1_coin1", component="coin_body_taken", field="do", value=bad), refused="no number none")
 
     def test_copy_several(self):
+        self.do(self.watched())
         ids = self.do(dict(op="copy", id="l1_door", ids=["l1_hero", "l1_coin1"], scene="level2"))["ids"][0]
         level = "scenes/level2.scene.json"
-        self.assertEqual(self.part(ids[0], "Exit", level)["object"], ids[1])
+        self.assertEqual(self.part(ids[0], "Event", level)["do"][0]["object"], ids[1])
         self.assertEqual(self.object(ids[2], level)["prefab"], "coin")
         self.do(dict(op="copy", id="l1_door", scene="level2"), refused="choose an object")
+        self.do(dict(op="prefab", id="l1_door", prefab="door"), refused="outside the prefab")
         ids = self.do(dict(op="duplicate", id="l1_coin1", ids=["l1_coin2"]))["ids"][0]
         self.assertEqual(len(ids), 2)
+
+    @staticmethod
+    def watched():
+        """The door does something to the hero."""
+        return dict(op="add", id="l1_door", value=dict(type="Event", do=[dict(do="hide", who="object", object="l1_hero")]))
+
+    def test_what_a_game_cannot_start_with(self):
+        problems = lambda: [p["reason"] for p in self.rpc["editor.open"]()["problems"]]
+        self.assertEqual(problems(), [])
+        event = lambda *acts, **more: dict(op="add", id="l1_sky", value=dict(type="Event", do=list(acts), **more))
+        self.do(event(when="touch"), event(when="press"), event(when="wall"), event(when="button"), event(when="number"),
+                event(dict(do="hide", who="other")), event(dict(do="burst")), event(dict(do="camera")), event(dict(do="call", name="x")),
+                event(dict(do="enable", component="Body")), event(dict(do="burst", who="object", object="l1_coin1")),
+                event(dict(do="call", name="x", who="object", object="l1_door")))
+        found = problems()
+        self.assertEqual(len(found), 10)
+        for part, reason in zip(("Box", "Button", "Body", "a button", "a number", "only a touch", "no Particles", "no Camera", "no Script",
+                                 "no Body"), found):
+            self.assertIn(part, reason)
+        for op, reason in ((event(dict(do="fly")), "expected do"), (event(dict(do="hide", x=1)), "hide has no x"),
+                           (event(dict(do="add", value="coins", who="self")), "add has no who"), (event(dict(do="spawn")), "choose a prefab"),
+                           (event(dict(do="hide", who="object")), "choose an object")):
+            self.do(op, refused=reason)
+
+    def test_components_that_are_off_and_several_scripts(self):
+        self.do(dict(op="set", id="l1_door_sprite", field="enabled", value=False))
+        row = next(o for o in self.rpc["scene.layout"]("level1")["objects"] if o["id"] == "l1_door")
+        self.assertEqual(row["sprites"], [])
+        self.do(dict(op="add", id="l1_door", value=dict(type="Script", source="scripts/player.cpp")))
+        self.do(dict(op="add", id="l1_door", value=dict(type="Script", source="scripts/player.cpp")), refused="already has this script")
+
+    def test_cameras(self):
+        eye = dict(type="Camera", object=None, first=True)
+        self.do(dict(op="add", id="level1", value=dict(id="far", components=[eye])))
+        self.assertEqual([c["id"] for c in self.rpc["scene.layout"]("level1")["cameras"]], ["l1_camera", "far"])
+        self.do(dict(op="set", id="l1_camera_camera", field="first", value=True), refused="only one camera is the first")
 
     def test_checks(self):
         clips = self.part("l1_hero", "Animation")["clips"]
         self.do(dict(op="set", id="l1_hero_animation", field="clips", value=[dict(clips[0], frames=[99])]), refused="frames")
         self.do(dict(op="set", id="l1_hero_animation", field="clips", value=[dict(clips[0], next="gone")]), refused="no clip")
-        self.do(dict(op="remove", id="l1_door_box"), refused="needs a Box")
+        self.do(dict(op="remove", id="l1_hero_box"), refused="needs a Box")
+        self.do(self.watched())
         self.do(dict(op="remove", id="l1_hero"), refused="missing object")
 
     def test_paint(self):
@@ -218,8 +258,9 @@ class LevelTest(unittest.TestCase):
         self.assertEqual([(o["x"], o["y"]) for o in hat], [(hero["x"] + 8, hero["y"] + 2)])
 
     def test_hidden_links_follow_copies(self):
+        self.do(self.watched())
         ident = self.do(dict(op="duplicate", id="l1_door"))["ids"][0]
-        self.assertEqual(self.part(ident, "Exit")["object"], "l1_hero")
+        self.assertEqual(self.part(ident, "Event")["do"][0]["object"], "l1_hero")
 
     def test_running_values(self):
         path = self.root.parent / "play"
@@ -260,9 +301,9 @@ class LevelTest(unittest.TestCase):
 
     def test_catalog_is_complete(self):
         found = self.rpc["scene.components"]()
-        self.assertTrue(found["components"]["Exit"]["scene"] and found["components"]["Sound"]["several"])
+        self.assertTrue(found["components"]["Camera"]["scene"] and found["components"]["Event"]["several"] and "spawn" in found["actions"])
         json.dumps(found)
-        self.assertEqual([supported(pin) for pin in ("0.2.10", "0.2.9", "0.2.5", "0.2", None)], [True, True, False, False, False])
+        self.assertEqual([supported(pin) for pin in ("0.2.11", "0.2.10", "0.2.5", "0.2", None)], [True, True, False, False, False])
 
 
 if __name__ == "__main__":

@@ -152,7 +152,7 @@ except (ValueError, KeyError, TypeError, AttributeError) as e:
     if (root / "studio.json").exists():
         from .scenes import Index
         index = Index(root, pin)
-        result["scenes"] = dict(start=index.start, items=index.items)
+        result["scenes"] = dict(start=index.start, items=index.items, problems=index.problems())
         if index.runtime is not None:
             result["scenes"]["scripts"] = index.runtime
     return result

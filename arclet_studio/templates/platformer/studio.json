@@ -35,6 +35,12 @@
           "jump": "int",
           "jump_sound": "sound"
         }
+      },
+      "scripts/door.cpp": {
+        "type": "Door",
+        "fields": {
+          "to": "spot"
+        }
       }
     }
   }

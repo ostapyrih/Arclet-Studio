@@ -27,6 +27,13 @@ class SceneEditor extends ChangeNotifier {
   (String, List<String>)? taken;
   Json? layout;
 
+  /// What a draft may have for a while, but a game cannot start with:
+  /// {file, object, component, reason}.
+  List<Json> problems = const [];
+
+  /// The document that was already shown with its first camera.
+  String? _looked;
+
   /// Every graphic of the game with all its frames, by asset ID.
   Map<String, Sheet> art = const {};
 
@@ -173,13 +180,33 @@ class SceneEditor extends ChangeNotifier {
   /// The document a component of a prefab belongs to, for its instances.
   Json? prefab(String? id) => prefabs.where((d) => d['id'] == id).firstOrNull;
 
-  /// Objects of [scene] that Exit can lead to.
-  Map<String, String> entries(String? scene) => {
-    for (final Json o
-        in scenes.where((d) => d['id'] == scene).firstOrNull?['objects'] ??
-            const [])
-      if (component(o, 'Entry') != null) o['id']: o['name'],
+  /// Every object of every scene, for a script that opens a scene at one of them.
+  Map<String, String> get spots => {
+    for (final doc in scenes)
+      for (final Json o in doc['objects'])
+        o['id']: '${doc['name']} / ${o['name']}',
   };
+
+  /// Whether the open scene starts with a camera in 3D.
+  bool get opensDeep {
+    final cameras = List<Json>.from(layout?['cameras'] ?? const []);
+    if (cameras.isEmpty) return deep;
+    return cameras.firstWhere(
+          (c) => c['first'] == true,
+          orElse: () => cameras.first,
+        )['space'] ==
+        true;
+  }
+
+  /// What keeps the game from starting: of one object, or of the open document.
+  List<Json> wrong([String? object]) => [
+    for (final p in problems)
+      if (p['file'] == _file && (object == null || p['object'] == object)) p,
+  ];
+  String? get _file => files.entries
+      .where((e) => e.value is Json && e.value == doc && doc != null)
+      .map((e) => e.key)
+      .firstOrNull;
 
   Set<String> get chosen => {?object, ...also};
 
@@ -269,6 +296,7 @@ class SceneEditor extends ChangeNotifier {
   Future<void> _take(Json state) async {
     files = state['files'];
     dirty = List<String>.from(state['dirty']);
+    problems = List<Json>.from(state['problems'] ?? const []);
     undos = state['undo'];
     redos = state['redo'];
     if (doc == null) {
@@ -284,6 +312,15 @@ class SceneEditor extends ChangeNotifier {
       letters = await Letters.of(catalog['font']);
     }
     layout = id == null ? null : await _call('scene.layout', {'id': id});
+    if (_looked != id && layout != null) {
+      _looked = id;
+      if (studio.features['space'] == true && studio.prefs.space != opensDeep) {
+        studio.prefs.change(() {
+          studio.prefs.space = opensDeep;
+          if (opensDeep) studio.prefs.display = 'color';
+        });
+      }
+    }
     await _pictures();
     await _shoot();
   }

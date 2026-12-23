@@ -1,11 +1,12 @@
 // Runs and jumps. Its Body in the scene falls and stops at walls; coins count
-// themselves, slimes walk by themselves and the door is an Exit.
+// themselves, slimes walk by themselves and door.cpp opens the next level.
 #include "scene_data.h"
 
 namespace {
 using namespace arc::scene;
 
 void create(World &w, Actor &a) {
+  w.arrive(a);                 // at the object a door named
   a.state = w.value("coins");  // what the hero came to this level with
 }
 
@@ -28,7 +29,7 @@ void update(World &w, Actor &a) {
   if (a.y > w.level->height + 20) lose(w, a);
 }
 
-void contact(World &w, Actor &a, Actor &other) {
+void touch(World &w, Actor &a, Actor &other) {
   if (!other.tagged("enemy")) return;
   if (a.vy > 0 && a.y + a.height < other.y + other.height) {  // came down on it
     a.vy = -a.integer("jump") / 2;
@@ -40,4 +41,4 @@ void contact(World &w, Actor &a, Actor &other) {
 }
 }  // namespace
 
-const Behaviour game_scripts::Player = {create, update, contact};
+const Behaviour game_scripts::Player = {create, update, touch};

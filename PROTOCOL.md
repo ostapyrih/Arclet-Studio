@@ -153,7 +153,7 @@ linked profile. Network needs migration 070 and the game Cloud Data routes.
 Use the same Network origin as the firmware for login, upload and grants.
 Install the USB extra for Core and close other serial monitors.
 
-1. Copy SDK 0.2.9 `database-demo` to an owned developer project. Set the
+1. Copy SDK 0.2.10 `database-demo` to an owned developer project. Set the
    project ID and send it with `arclet upload .` or the Store page. When the
    `esp32` target is built, `release.fetch` brings that exact file. Enable Database in Development and
    create a private `diagnostics` collection with owner
@@ -371,7 +371,7 @@ developer image to exercise build, native launch and HOME.
 
 ## Local matchmaking
 
-Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.9 installed.
+Run `python tests/matchmaking_smoke.py` with Core on PATH and SDK 0.2.10 installed.
 The [queue demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/queue-demo) uses `arc::Matchmaking`, `arc::match` and
 `arc::Sessions::leave`. Core builds once and runs two game processes with
 separate screens, inputs and temporary saves. Each pair gets a private UDP
@@ -412,7 +412,7 @@ process closes both clients and discards the queue.
 ## Local Runtime
 
 Run `python tests/runtime_smoke.py` from the Studio checkout with Core,
-SDK 0.2.9, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
+SDK 0.2.10, a wasm32-capable `clang++`, `wasm-ld` and Node.js on PATH.
 The [demo](https://github.com/ostapyrih/Arclet-SDK/tree/main/sdk/examples/runtime-demo) runs automatically. The C++ client verifies
 both servers' replies and exits with code zero on success.
 
@@ -553,7 +553,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 is a small game made of scenes. Run `python tests/scene_smoke.py`
-with CLI 0.2.13, this Core and SDK 0.2.9 installed. A game is
+with CLI 0.2.13, this Core and SDK 0.2.10 installed. A game is
 made of scenes when it has `studio.json`, else of its own code with `game_main`. Both
 at once are an error, and `scene.initialize` refuses a game with its own `game_main`.
 
@@ -568,21 +568,23 @@ at once are an error, and `scene.initialize` refuses a game with its own `game_m
   values and the value of a new one. See [Scene games](https://github.com/ostapyrih/Arclet-SDK/blob/main/sdk/docs/en/scenes.md)
   for what each does in the game.
 - `Position2D` has integer `x` and `y`. `Sprite` has an `asset` ID.
-- `Transition` belongs to a scene object. Its `target` is a scene ID. Each
-  scene accepts at most one transition per `button` (a, b, up, down, left, right).
+- `Event` has `when` and a list `do` of actions; `scene.components` returns the `actions` with
+  their fields, `who` they may be done to, and which of them are for the `whole` game.
+- A component may be off with `"enabled": false`. An object may have several `Script` and `Event`.
+- A script field of the kind `spot` holds the ID of an object in any scene: `world.go()` arrives there.
+- `editor.open` and `editor.apply` return `problems`: what a build would refuse in the scenes, each
+  with `file`, `object`, `component` and `reason`. Such a draft can still be saved.
 - IDs match `[A-Za-z_][A-Za-z0-9_-]*` and are unique across the project.
   Keep them when moving files or renaming labels. Update the SDK manifest
   when moving an asset file. Keep its ID and update its binding if renaming
   the SDK symbol. Parent and prefab graphs must be acyclic.
-- Studio works with SDK 0.2.9 or newer. Unknown fields and
+- Studio works with SDK 0.2.10 or newer. Unknown fields and
   duplicate JSON keys in scene documents are rejected. Keep UI preferences
   and caches outside the graph. The SDK owns game.json and assets.json.
 
 After `project.open`, call `project.validate` for the item index. Call
 `scene.references` with `id` before removal to get the definition and incoming
-graph paths. It cannot find C++ references. Call `scene.trace` with a
-`buttons` array to get the start ID and one ID per input. Unbound buttons
-keep the current scene. For an existing native project, `scene.initialize`
+graph paths. It cannot find C++ references. For an existing native project, `scene.initialize`
 previews files and directories without writing. Review and repeat with
 `confirm` set to the returned digest. New files are created exclusively.
 Reopen the preview after changing the manifest. This operation never
@@ -599,8 +601,8 @@ Use `project.open` first. All operations below are shared Core methods. See
 | `editor.apply` | Pass a nonempty `changes` array. The entire group is validated before commit. Check `applied` before using the ordered `ids`. Validation failures can return a `diagnostic` with file, field, reason and the enclosing scene and object IDs when available. |
 | `editor.undo`, `editor.redo` | Move a group through the in-memory history (up to 50). A new edit clears redo. `file.move`, `file.remove`, `file.restore` and `file.duplicate` are steps of the same history, also in a game without scenes; undoing one saves the draft first and adds `file` to the state: `action`, `path` and, for a move, `from`. |
 | `scene.space` | Let the game have objects in 3D: adds `3d` to the `requires.features` of `game.json`, leaves only the color display and asks for the memory. Returns the new `features`. A build refuses 3D objects without it. |
-| `editor.references`, `editor.trace` | Like `scene.references` and `scene.trace`, using draft contents. |
-| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, absolute `x` and `y`, `visible` (also false under a hidden parent), `prefab`, `scripts`, the `anchor` of a Screen, the `layer` with its draw order and parallax, and what it draws, also from prefabs: `sprites`, `tiles`, `texts` in both languages, `shapes`, `boxes` and `marks` such as a camera or an exit. An object in 3D has its `place` in the world: `[x, y, z, yaw, pitch, roll]`, else null; its `models` (`asset`, `place`, `scale` in percent, `shadow`) and `blocks` (the Box3D). `camera` and `light` are those of the scene, or null. Uses the draft when there is one. |
+| `editor.references` | Like `scene.references`, using draft contents. |
+| `scene.layout` | Pass a scene or prefab `id`. Returns its `objects` in drawing order with `name`, parent `depth`, absolute `x` and `y`, `visible` (also false under a hidden parent), `prefab`, `scripts`, the `anchor` of a Screen, the `layer` with its draw order and parallax, and what it draws, also from prefabs: `sprites`, `tiles`, `texts` in both languages, `shapes`, `boxes` and `marks` such as a camera. An object in 3D has its `place` in the world: `[x, y, z, yaw, pitch, roll]`, else null; its `models` (`asset`, `place`, `scale` in percent, `shadow`) and `blocks` (the Box3D). `cameras` lists every camera: `id`, `space` for one in 3D (with its `horizon`) and `first` for the one the scene begins with. `light` is that of the scene, or null. Uses the draft when there is one. |
 | `asset.inspect` | Pass the `path` of a game file. Returns `assets` made from it, each with its `entry` of `assets.json`, scene `id` and `result` or `error`; the `types` it can be; the `size` of a PNG; the names of all `sprites` and `textures`; and `original`: the imported file's `source` and whether it is `missing` or `changed`, or the game's copy was `edited`. |
 | `asset.propose` | Usual settings for a file `path`, or null when it is not an asset or a map needs a choice of tiles. |
 | `asset.preview` | Convert an `entry` that is not saved. Pass the current `name` when it replaces an asset. Returns the same `result` as `asset.inspect`. |

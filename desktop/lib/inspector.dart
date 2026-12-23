@@ -12,6 +12,7 @@ import 'listen.dart';
 import 'pages/files.dart';
 import 'parts.dart';
 import 'picker.dart';
+import 'reasons.dart';
 import 'sheet.dart';
 import 'strings.dart';
 import 'studio.dart';
@@ -28,12 +29,37 @@ class Inspector extends StatelessWidget {
   const Inspector(this.studio, {super.key, required this.openFile});
   SceneEditor get editor => studio.editor;
 
+  /// The first value of each of [fields], or null when the game has nothing for
+  /// one. What may be left out is left out.
+  static Json? _filled(SceneEditor editor, Json fields, Json? hero) {
+    final value = <String, dynamic>{};
+    final other = editor.scenes.where((s) => s['id'] != editor.id).firstOrNull;
+    for (final MapEntry(:key, value: spec) in fields.entries) {
+      if (spec.containsKey('usual')) continue;
+      value[key] = spec['new'];
+      if (value[key] != null || spec['optional'] == true) continue;
+      value[key] = switch (spec['kind']) {
+        'asset' => editor.bound(spec['types']).keys.firstOrNull,
+        'scene' => (other ?? editor.doc)?['id'],
+        'object' => hero?['id'],
+        'prefab' =>
+          editor.prefabs
+              .where((p) => (p['objects'] as List).length == 1)
+              .firstOrNull?['id'],
+        // Empty: the first number of the game is made with it.
+        'value' => editor.values.keys.firstOrNull ?? '',
+        _ => null,
+      };
+      if (value[key] == null) return null;
+    }
+    return value;
+  }
+
   /// The components a new one of [type] needs, or null when the game has
   /// nothing it could show or lead to yet.
   static List<Json>? made(SceneEditor editor, String type, {Json? on}) {
     final Json fields = editor.catalog['components'][type]['fields'];
-    final other = editor.scenes.where((s) => s['id'] != editor.id).firstOrNull;
-    // Who goes through exits and is watched: usually the scripted object.
+    // Whom a camera watches: usually the scripted object.
     final actors = editor.objects.where((o) => o['id'] != on?['id']);
     final hero =
         actors
@@ -48,34 +74,11 @@ class Inspector extends StatelessWidget {
             .firstOrNull ??
         actors.firstOrNull ??
         on;
-    final value = <String, dynamic>{'type': type};
-    for (final MapEntry(:key, value: spec) in fields.entries) {
-      value[key] = spec['new'];
-      if (value[key] != null || spec['optional'] == true) continue;
-      value[key] = switch (spec['kind']) {
-        'asset' => editor.bound(spec['types']).keys.firstOrNull,
-        'scene' => (other ?? editor.doc)?['id'],
-        'object' => hero?['id'],
-        'prefab' =>
-          editor.prefabs
-              .where((p) => (p['objects'] as List).length == 1)
-              .firstOrNull?['id'],
-        // Empty: SceneEditor.attach makes the first number of the game.
-        'value' => editor.values.keys.firstOrNull ?? '',
-        _ => null,
-      };
-      if (value[key] == null) return null;
-    }
-    if (type == 'Transition') {
-      final used = {
-        for (final o in editor.objects)
-          for (final Json c in o['components'])
-            if (c['type'] == 'Transition') c['button'],
-      };
-      value['button'] = (fields['button']['values'] as List)
-          .where((b) => !used.contains(b))
-          .firstOrNull;
-      if (value['button'] == null) return null;
+    final value = _filled(editor, fields, hero);
+    if (value == null) return null;
+    value['type'] = type;
+    if (type == 'Camera' && editor.component(hero, 'Position2D') != null) {
+      value['object'] = hero!['id'];
     }
     if (type == 'Animation') {
       final picture = editor.bound(SceneEditor.graphic).keys.firstOrNull;
@@ -83,8 +86,7 @@ class Inspector extends StatelessWidget {
       value['clips'] = [ClipsField.fresh(editor, 'clip', picture)];
     }
     return [
-      if ((type == 'Exit' || type == 'Body') &&
-          editor.component(on, 'Box') == null)
+      if (type == 'Body' && editor.component(on, 'Box') == null)
         {'type': 'Box', 'width': 16, 'height': 16, 'solid': false},
       value,
     ];
@@ -92,9 +94,11 @@ class Inspector extends StatelessWidget {
 
   /// What the game lacks for a new component of [type].
   static String lacks(SceneEditor editor, String type) {
-    if (type == 'Transition') return 'needButton';
     if (type == 'Animation') return 'needSprite';
-    final Json fields = editor.catalog['components'][type]['fields'];
+    return _missing(editor, editor.catalog['components'][type]['fields']);
+  }
+
+  static String _missing(SceneEditor editor, Json fields) {
     for (final Json spec in fields.values) {
       if (spec['new'] != null || spec['optional'] == true) continue;
       if (spec['kind'] == 'prefab') return 'needPrefab';
@@ -102,7 +106,8 @@ class Inspector extends StatelessWidget {
           editor.bound(List<String>.from(spec['types'])).isEmpty) {
         return spec['types'].contains('model')
             ? 'needModel'
-            : spec['types'].contains('song')
+            : (spec['types'].contains('song') ||
+                  spec['types'].contains('sample'))
             ? 'needSound'
             : 'needSprite';
       }
@@ -121,7 +126,8 @@ class Inspector extends StatelessWidget {
         ? const {}
         : object['overrides']?[component['id']] ?? const {};
     void send(String key, Object? value) {
-      final script = component['type'] == 'Script' && key != 'source';
+      final script =
+          component['type'] == 'Script' && !{'source', 'enabled'}.contains(key);
       Json op(String key, Object? value) => instance == null
           ? {
               'op': script ? 'field' : 'set',
@@ -141,8 +147,6 @@ class Inspector extends StatelessWidget {
           : const <String>[];
       editor.apply([
         op(key, value),
-        // The place to appear at belongs to the scene chosen before.
-        if (component['type'] == 'Exit' && key == 'target') op('entry', null),
         if (words.isNotEmpty && !words.contains(component['text']))
           op('text', words.first),
       ]);
@@ -172,6 +176,22 @@ class Inspector extends StatelessWidget {
                 ),
               ),
             ),
+            // A script of an instance keeps to its prefab here.
+            if (editor.catalog['components']?[component['type']]?['fields']?['enabled'] !=
+                    null &&
+                (instance == null || component['type'] != 'Script'))
+              Tooltip(
+                message: context.t('componentOn'),
+                child: SizedBox(
+                  height: 26,
+                  child: Checkbox(
+                    visualDensity: VisualDensity.compact,
+                    value:
+                        (changed['enabled'] ?? component['enabled']) != false,
+                    onChanged: (next) => send('enabled', next),
+                  ),
+                ),
+              ),
             if (instance == null)
               IconButton(
                 tooltip: context.t('removeComponent'),
@@ -182,6 +202,8 @@ class Inspector extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
+        for (final p in editor.wrong(object['id']))
+          if (p['component'] == component['id']) _problem(context, p),
         ComponentFields(
           studio,
           component,
@@ -201,6 +223,23 @@ class Inspector extends StatelessWidget {
       ],
     );
   }
+
+  Widget _problem(BuildContext context, Json problem) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Icon(Icons.error_outline, size: 15, color: context.c.rose),
+        Expanded(
+          child: Text(
+            explain(problem['reason'], studio.prefs.code),
+            style: context.small.copyWith(color: context.c.rose),
+          ),
+        ),
+      ],
+    ),
+  );
 
   /// The words of a translations asset.
   List<String> texts(String? id) {
@@ -246,7 +285,11 @@ class Inspector extends StatelessWidget {
       ),
     );
     final order = [for (final g in partGroups.values) ...g.keys];
-    if (!has.contains('Script')) {
+    final own = {
+      for (final Json c in object['components'])
+        if (c['type'] == 'Script') c['source'],
+    };
+    if (own.length < 8) {
       add(
         'Script',
         const [],
@@ -254,6 +297,7 @@ class Inspector extends StatelessWidget {
         about: context.t('a_newScript'),
       );
       for (final s in editor.scripts.entries) {
+        if (own.contains(s.key)) continue;
         add(
           'Script',
           [
@@ -353,6 +397,8 @@ class Inspector extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 8),
+        for (final p in editor.wrong(id))
+          if (p['component'] == null) _problem(context, p),
         Pair(
           context.t('visible'),
           Align(
@@ -664,11 +710,24 @@ class ComponentFields extends StatelessWidget {
   Object? _now(String key, Object? own) =>
       changed.containsKey(key) ? changed[key] : own;
 
-  Widget _field(BuildContext context, String key, Json spec, Object? own) {
-    final value = _now(key, own);
-    void set(Object? next) => send(key, next);
+  Widget _field(BuildContext context, String key, Json spec, Object? own) =>
+      _value(context, key, spec, _now(key, own), (next) => send(key, next));
+
+  Widget _value(
+    BuildContext context,
+    String key,
+    Json spec,
+    Object? value,
+    ValueChanged<Object?> set,
+  ) {
     final none = spec['optional'] == true
-        ? {null: context.t('noParent')}
+        ? {
+            null: context.t(
+              component['type'] == 'Event' && key == 'value'
+                  ? 'always'
+                  : 'noParent',
+            ),
+          }
         : null;
     return switch (spec['kind']) {
       'int' when key == 'color' || key == 'mono' => _Colour(
@@ -729,6 +788,7 @@ class ComponentFields extends StatelessWidget {
         children: [
           Expanded(
             child: Choice(value as String?, {
+              ...?none,
               for (final name in editor.values.keys) name: name,
             }, set),
           ),
@@ -787,10 +847,8 @@ class ComponentFields extends StatelessWidget {
             ),
         ],
       ),
-      'entry' => Choice(value as String?, {
-        null: context.t('sceneStart'),
-        ...editor.entries(_now('target', component['target']) as String?),
-      }, set),
+      'spot' => Choice(value as String?, {...?none, ...editor.spots}, set),
+      'name' => ValueField(value: value as String, commit: set),
       'text' => _text(context, value as String, set),
       _ => Text('$value', style: context.small),
     };
@@ -922,26 +980,30 @@ class ComponentFields extends StatelessWidget {
       );
     }
     Object? own(String key) => component[key] ?? fields[key]?['usual'];
-    final hidden = <String>{};
-    String? sound;
-    if (type == 'Spawner' && _now('event', component['event']) != 'every') {
-      hidden.add('every');
-    }
-    if (type == 'Sound') {
-      sound = editor.bindings[_now('asset', component['asset'])];
-      if (_now('action', own('action')) == 'stop') {
-        hidden.addAll(['volume', 'pan', 'repeat']);
-      } else if (editor.typeOf(sound) == 'song') {
-        // A song repeats when it is written so.
-        hidden.add('repeat');
-      }
-    }
+    // A field that means something only with some values of another one.
+    final hidden = <String>{
+      'enabled',
+      for (final MapEntry(:key, value: spec) in fields.entries)
+        if (spec['on'] case final Json on)
+          for (final e in on.entries)
+            if (!(e.value as List).contains(_now(e.key, own(e.key)))) key,
+      if (type == 'Event' && _now('value', own('value')) == null) ...[
+        'test',
+        'amount',
+      ],
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final MapEntry(:key, value: spec) in fields.entries)
           if (hidden.contains(key))
             const SizedBox.shrink()
+          else if (spec['kind'] == 'actions')
+            _actions(
+              context,
+              List<Json>.from(_now(key, component[key]) as List),
+              (acts) => send(key, acts),
+            )
           else if (spec['kind'] == 'clips')
             ClipsField(
               editor,
@@ -980,15 +1042,209 @@ class ComponentFields extends StatelessWidget {
             context.t('textNumbers', ['{${editor.values.keys.first}}']),
             style: context.small,
           ),
-        if (sound != null && !hidden.contains('volume'))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Listen(studio, {
-              'name': sound,
-              'volume': _now('volume', own('volume')),
-              'pan': _now('pan', own('pan')),
-            }),
+      ],
+    );
+  }
+
+  /// The object whose component this is, when it stands in the open document.
+  Json? get _owner => editor.objects.where((o) {
+    final inside = editor.prefab(o['prefab'])?['objects'] as List? ?? const [];
+    return [
+      ...o['components'],
+      for (final p in inside) ...p['components'],
+    ].any((c) => c['id'] == component['id']);
+  }).firstOrNull;
+
+  /// The types of components [act] can switch, as far as one can tell now.
+  List<String> _switchable(Json act, List<dynamic> all) {
+    final target = switch (act['who'] ?? 'self') {
+      'self' => _owner,
+      'object' =>
+        editor.objects.where((o) => o['id'] == act['object']).firstOrNull,
+      _ => null,
+    };
+    if (target == null) return List<String>.from(all);
+    final inside = editor.prefab(target['prefab'])?['objects'] as List?;
+    final has = {
+      for (final c in [
+        ...target['components'],
+        ...?inside?.firstOrNull?['components'],
+      ])
+        c['type'],
+    };
+    return [
+      for (final String type in all)
+        if (has.contains(type) || type == act['component']) type,
+    ];
+  }
+
+  /// What an Event does, one action under another.
+  Widget _actions(
+    BuildContext context,
+    List<Json> acts,
+    ValueChanged<List<Json>> set,
+  ) {
+    final c = context.c;
+    final Json known = editor.catalog['actions'], who = editor.catalog['who'];
+    final whole = editor.catalog['whole'] as List;
+    Json fields(String action) => {
+      if (!whole.contains(action)) ...who,
+      ...known[action],
+    };
+    void put(int i, Json act) => set([...acts]..[i] = act);
+
+    Widget action(int i, Json act) {
+      final String name = act['do'];
+      final Json specs = fields(name);
+      Object? own(String key) => act[key] ?? specs[key]?['usual'];
+      final asset = editor.bindings[act['asset']];
+      bool shown(String key, Json spec) {
+        if (spec['on'] case final Json on) {
+          for (final e in on.entries) {
+            if (!(e.value as List).contains(own(e.key))) return false;
+          }
+        }
+        // A song repeats when it is written so.
+        return key != 'repeat' || editor.typeOf(asset) != 'song';
+      }
+
+      Widget field(String key, Json spec) {
+        void next(Object? value) =>
+            put(i, {...act, key: value}..removeWhere((_, v) => v == null));
+        if (key == 'component') {
+          return Choice(act[key], {
+            for (final type in _switchable(act, spec['values']))
+              type: _word(context, 'c_$type', type),
+          }, next);
+        }
+        return _value(context, key, spec, own(key), next);
+      }
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(10, 2, 6, 4),
+        decoration: BoxDecoration(
+          color: c.raised,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(actionIcons[name], size: 16, color: c.mint),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Tooltip(
+                    message: _word(context, 'about_$name', ''),
+                    child: Text(
+                      _word(context, 'do_$name', name),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (i > 0)
+                  IconButton(
+                    tooltip: context.t('actionUp'),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.arrow_upward, size: 15, color: c.muted),
+                    onPressed: () => set(
+                      [...acts]
+                        ..removeAt(i)
+                        ..insert(i - 1, act),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: context.t('actionRemove'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 15, color: c.muted),
+                  onPressed: () => set([...acts]..removeAt(i)),
+                ),
+              ],
+            ),
+            for (final MapEntry(:key, value: spec) in specs.entries)
+              if (shown(key, spec))
+                Pair(
+                  _word(
+                    context,
+                    strings.containsKey('f_$name.$key')
+                        ? 'f_$name.$key'
+                        : 'f_$key',
+                    key,
+                  ),
+                  field(key, spec),
+                ),
+            if (name == 'play' && asset != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Listen(studio, {
+                  'name': asset,
+                  'volume': own('volume'),
+                  'pan': own('pan'),
+                }),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Json? fresh(String name) {
+      final made = Inspector._filled(editor, known[name], null);
+      if (made == null) return null;
+      final act = {'do': name, ...made};
+      if (made.containsKey('component')) {
+        final types = _switchable({}, known[name]['component']['values']);
+        if (types.isEmpty) return null;
+        act['component'] = types.first;
+      }
+      return act;
+    }
+
+    Future<void> add(BuildContext at) async {
+      final act = await pick(at, [
+        for (final MapEntry(key: name, value: icon) in actionIcons.entries)
+          Option<Json>(
+            fresh(name) ?? const {},
+            group: context.t('eventActions'),
+            title: _word(context, 'do_$name', name),
+            about: _word(context, 'about_$name', ''),
+            icon: icon,
+            blocked: fresh(name) != null
+                ? null
+                : context.t(
+                    name == 'enable' || name == 'disable'
+                        ? 'needSwitch'
+                        : Inspector._missing(editor, known[name]),
+                  ),
           ),
+      ]);
+      if (act == null) return;
+      if (act['value'] == '') {
+        // The first number of the game.
+        act['value'] = editor.freshValue();
+        if (!await editor.apply([SceneEditor.newValue(act['value'])])) return;
+      }
+      set([...acts, act]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(context.t('eventActions'), style: context.small),
+        ),
+        for (final (i, act) in acts.indexed) action(i, act),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Builder(
+            builder: (at) => TextButton.icon(
+              onPressed: () => add(at),
+              icon: const Icon(Icons.add, size: 16),
+              label: Text(context.t('addAction')),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1679,7 +1935,7 @@ class _ClipsFieldState extends State<ClipsField> {
           ),
         ),
         Pair(
-          context.t('f_when'),
+          context.t('f_clip.when'),
           Choice(clip['when'], {
             null: context.t('byScript'),
             for (final String v in fields['when']['values'])

@@ -80,7 +80,7 @@ def linked(files, obj):
         source = find(files, ident)[0]
         whole = dict(source, values=values) if source["type"] == "Script" else dict(values, type=source["type"])
         for holder, key in components.links(whole, known.get(source.get("source"))):
-            yield values, key
+            yield (values if holder is whole else holder), key
 
 
 def clone(files, objects):
@@ -121,6 +121,7 @@ def extract(files, siblings, obj, ident, name):
         for c in item["components"]:
             for holder, key in components.links(c, known.get(c.get("source"))):
                 if holder[key] is not None and holder[key] not in copied:
+                    check(c["type"] != "Event", item["id"], f"an Event acts on {holder[key]}, which would be outside the prefab")
                     # A link out of the prefab belongs to this instance.
                     overrides.setdefault(c["id"], {})[key] = holder[key]
                     holder[key] = None
@@ -326,9 +327,11 @@ def game_number(files, name, spec, renamed=None):
     for item, _ in entries(files):
         fields = components.COMPONENTS.get(item.get("type"), {})
         places += [(item, k) for k, f in fields.items() if f["kind"] == "value" and item.get(k) == name]
+        places += [(act, "value") for act in components.actions(item) if act.get("value") == name] if "type" in item else []
         for ident, changed in item.get("overrides", {}).items():
             fields = components.COMPONENTS.get(find(files, ident)[0]["type"], {})
             places += [(changed, k) for k in changed if fields.get(k, {}).get("kind") == "value" and changed[k] == name]
+            places += [(act, "value") for act in changed.get("do", ()) if isinstance(act, dict) and act.get("value") == name]
     if spec is None:
         check(name in values, name, "the game has no such number")
         check(not places, name, "objects of the game use this number")
@@ -456,7 +459,8 @@ def change(files, op, root=None):
                 values = overrides.get(component, {})
                 for key in [op["field"]] if op.get("field") else list(values):
                     check(key in values, ident, f"{key} is not changed here")
-                    links = any(holder is values and k == key for holder, k in linked(files, item))
+                    links = any(holder is values and k == key or key == "do" and any(holder is act for act in values[key])
+                                for holder, k in linked(files, item))
                     check(not links or values[key] is None, ident, f"{key} links to an object of this scene")
                     (source["values"] if source["type"] == "Script" else source)[key] = values[key]
                     reset(item, component, key)
@@ -566,8 +570,15 @@ class Editor:
         return scenes.Index(self.root, self.pin, files)
 
     def state(self):
-        return dict(files=self.files, dirty=self.dirty(), recovery=self.pending,
+        return dict(files=self.files, dirty=self.dirty(), recovery=self.pending, problems=self.wrong(),
                     undo=len(self.undo), redo=len(self.redo))
+
+    def wrong(self):
+        """What keeps the draft from starting; it can be edited all the same."""
+        try:
+            return self.validate(self.files).problems()
+        except (ValueError, KeyError, AttributeError, TypeError):
+            return []  # shown by validate itself
 
     def dirty(self):
         removed = self.created.intersection(self.base).difference(self.files)

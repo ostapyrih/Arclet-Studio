@@ -229,6 +229,11 @@
      "kind": "bool",
      "new": false,
      "usual": false
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -247,6 +252,11 @@
      "kind": "bool",
      "new": false,
      "usual": false
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -289,6 +299,11 @@
      "kind": "bool",
      "new": false,
      "usual": false
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -337,6 +352,11 @@
      "min": 0,
      "max": 254,
      "new": 7
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -382,18 +402,9 @@
   },
   "Particles": {
    "fields": {
-    "event": {
-     "kind": "choice",
-     "values": [
-      "always",
-      "start",
-      "touch",
-      "remove",
-      "press",
-      "script"
-     ],
-     "optional": false,
-     "new": "always"
+    "always": {
+     "kind": "bool",
+     "new": true
     },
     "count": {
      "kind": "int",
@@ -482,6 +493,11 @@
      "kind": "tag",
      "new": "",
      "usual": ""
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -533,6 +549,11 @@
     "face": {
      "kind": "bool",
      "new": true
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -576,6 +597,11 @@
      ],
      "optional": false,
      "new": "back"
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -584,123 +610,74 @@
    "space": false,
    "flat": true
   },
-  "Life": {
+  "Event": {
    "fields": {
-    "time": {
-     "kind": "int",
-     "min": 0,
-     "max": 60000,
-     "new": 0
-    },
-    "outside": {
-     "kind": "bool",
-     "new": false
-    },
-    "wall": {
-     "kind": "bool",
-     "new": false
-    },
-    "touch": {
-     "kind": "bool",
-     "new": false
-    }
-   },
-   "scene": false,
-   "single": false,
-   "several": false,
-   "space": false,
-   "flat": false
-  },
-  "Spawner": {
-   "fields": {
-    "event": {
+    "when": {
      "kind": "choice",
      "values": [
-      "every",
       "start",
       "touch",
+      "leave",
+      "press",
       "remove",
-      "press"
+      "button",
+      "every",
+      "after",
+      "number",
+      "outside",
+      "wall"
      ],
      "optional": false,
-     "new": "every"
+     "new": "start"
     },
-    "prefab": {
-     "kind": "prefab",
-     "optional": false,
-     "new": null
+    "tag": {
+     "kind": "tag",
+     "new": "",
+     "usual": "",
+     "on": {
+      "when": [
+       "touch",
+       "leave"
+      ]
+     }
     },
-    "every": {
+    "button": {
+     "kind": "choice",
+     "values": [
+      "a",
+      "b",
+      "left",
+      "right",
+      "up",
+      "down"
+     ],
+     "optional": true,
+     "new": null,
+     "usual": null,
+     "on": {
+      "when": [
+       "button"
+      ]
+     }
+    },
+    "time": {
      "kind": "int",
      "min": 50,
      "max": 60000,
-     "new": 1000
-    },
-    "x": {
-     "kind": "int",
-     "min": -32768,
-     "max": 32767,
-     "new": 0
-    },
-    "y": {
-     "kind": "int",
-     "min": -32768,
-     "max": 32767,
-     "new": 0
-    }
-   },
-   "scene": false,
-   "single": false,
-   "several": true,
-   "space": false,
-   "flat": false
-  },
-  "Count": {
-   "fields": {
-    "event": {
-     "kind": "choice",
-     "values": [
-      "touch",
-      "start",
-      "remove",
-      "press"
-     ],
-     "optional": false,
-     "new": "touch"
+     "new": 1000,
+     "usual": 1000,
+     "on": {
+      "when": [
+       "every",
+       "after"
+      ]
+     }
     },
     "value": {
      "kind": "value",
-     "optional": false,
-     "new": null
-    },
-    "action": {
-     "kind": "choice",
-     "values": [
-      "add",
-      "set"
-     ],
-     "optional": false,
-     "new": "add"
-    },
-    "amount": {
-     "kind": "int",
-     "min": -2147483648,
-     "max": 2147483647,
-     "new": 1
-    }
-   },
-   "scene": false,
-   "single": false,
-   "several": true,
-   "space": false,
-   "flat": false
-  },
-  "Condition": {
-   "fields": {
-    "value": {
-     "kind": "value",
-     "optional": false,
-     "new": null
+     "optional": true,
+     "new": null,
+     "usual": null
     },
     "test": {
      "kind": "choice",
@@ -710,13 +687,19 @@
       "equal"
      ],
      "optional": false,
-     "new": "at-least"
+     "new": "at-least",
+     "usual": "at-least"
     },
     "amount": {
      "kind": "int",
      "min": -2147483648,
      "max": 2147483647,
-     "new": 1
+     "new": 1,
+     "usual": 1
+    },
+    "do": {
+     "kind": "actions",
+     "new": []
     }
    },
    "scene": false,
@@ -730,64 +713,11 @@
     "source": {
      "kind": "script",
      "new": null
-    }
-   },
-   "scene": false,
-   "single": false,
-   "several": false,
-   "space": false,
-   "flat": false
-  },
-  "Sound": {
-   "fields": {
-    "event": {
-     "kind": "choice",
-     "values": [
-      "start",
-      "touch",
-      "remove",
-      "press"
-     ],
-     "optional": false,
-     "new": "start"
     },
-    "action": {
-     "kind": "choice",
-     "values": [
-      "play",
-      "stop"
-     ],
-     "optional": false,
-     "new": "play",
-     "usual": "play"
-    },
-    "asset": {
-     "kind": "asset",
-     "types": [
-      "sample",
-      "song"
-     ],
-     "optional": false,
-     "new": null
-    },
-    "volume": {
-     "kind": "int",
-     "min": 0,
-     "max": 15,
-     "new": 12,
-     "usual": 12
-    },
-    "pan": {
-     "kind": "int",
-     "min": -100,
-     "max": 100,
-     "new": 0,
-     "usual": 0
-    },
-    "repeat": {
+    "enabled": {
      "kind": "bool",
-     "new": false,
-     "usual": false
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -800,8 +730,13 @@
    "fields": {
     "object": {
      "kind": "object",
-     "optional": false,
+     "optional": true,
      "new": null
+    },
+    "first": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     },
     "smooth": {
      "kind": "int",
@@ -826,88 +761,10 @@
     }
    },
    "scene": true,
-   "single": true,
+   "single": false,
    "several": false,
    "space": false,
    "flat": true
-  },
-  "Exit": {
-   "fields": {
-    "target": {
-     "kind": "scene",
-     "optional": false,
-     "new": null
-    },
-    "entry": {
-     "kind": "entry",
-     "optional": true,
-     "new": null
-    },
-    "object": {
-     "kind": "object",
-     "optional": false,
-     "new": null
-    },
-    "button": {
-     "kind": "choice",
-     "values": [
-      "a",
-      "b",
-      "left",
-      "right",
-      "up",
-      "down"
-     ],
-     "optional": true,
-     "new": null
-    }
-   },
-   "scene": true,
-   "single": false,
-   "several": false,
-   "space": false,
-   "flat": false
-  },
-  "Entry": {
-   "fields": {
-    "object": {
-     "kind": "object",
-     "optional": false,
-     "new": null
-    }
-   },
-   "scene": false,
-   "single": false,
-   "several": false,
-   "space": false,
-   "flat": false
-  },
-  "Transition": {
-   "fields": {
-    "button": {
-     "kind": "choice",
-     "values": [
-      "a",
-      "b",
-      "left",
-      "right",
-      "up",
-      "down"
-     ],
-     "optional": false,
-     "new": "a"
-    },
-    "target": {
-     "kind": "scene",
-     "optional": false,
-     "new": null
-    }
-   },
-   "scene": true,
-   "single": false,
-   "several": true,
-   "space": false,
-   "flat": false
   },
   "Screen": {
    "fields": {
@@ -968,6 +825,11 @@
      "kind": "object",
      "optional": true,
      "new": null
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -986,6 +848,11 @@
     "first": {
      "kind": "bool",
      "new": false
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -1109,6 +976,11 @@
     "shadow": {
      "kind": "bool",
      "new": true
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -1166,6 +1038,11 @@
     "touches": {
      "kind": "tag",
      "new": ""
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -1193,6 +1070,11 @@
      "min": -3600,
      "max": 3600,
      "new": 0
+    },
+    "enabled": {
+     "kind": "bool",
+     "new": true,
+     "usual": true
     }
    },
    "scene": false,
@@ -1207,6 +1089,11 @@
      "kind": "object",
      "optional": true,
      "new": null
+    },
+    "first": {
+     "kind": "bool",
+     "new": false,
+     "usual": false
     },
     "turn": {
      "kind": "bool",
@@ -1226,7 +1113,7 @@
     }
    },
    "scene": true,
-   "single": true,
+   "single": false,
    "several": false,
    "space": true,
    "flat": false
@@ -1411,6 +1298,194 @@
    "kind": "prefab",
    "optional": true,
    "new": null
+  },
+  "spot": {
+   "kind": "spot",
+   "optional": true,
+   "new": null
   }
- }
+ },
+ "actions": {
+  "spawn": {
+   "prefab": {
+    "kind": "prefab",
+    "optional": false,
+    "new": null
+   },
+   "x": {
+    "kind": "int",
+    "min": -32768,
+    "max": 32767,
+    "new": 0,
+    "usual": 0
+   },
+   "y": {
+    "kind": "int",
+    "min": -32768,
+    "max": 32767,
+    "new": 0,
+    "usual": 0
+   }
+  },
+  "remove": {},
+  "show": {},
+  "hide": {},
+  "wake": {},
+  "sleep": {},
+  "enable": {
+   "component": {
+    "kind": "choice",
+    "values": [
+     "Sprite",
+     "Animation",
+     "Tiles",
+     "Shape",
+     "Model",
+     "Box",
+     "Box3D",
+     "Body",
+     "Path",
+     "Spin",
+     "Text",
+     "Button",
+     "Particles",
+     "Event",
+     "Script"
+    ],
+    "optional": false,
+    "new": "Sprite"
+   }
+  },
+  "add": {
+   "value": {
+    "kind": "value",
+    "optional": false,
+    "new": null
+   },
+   "amount": {
+    "kind": "int",
+    "min": -2147483648,
+    "max": 2147483647,
+    "new": 1,
+    "usual": 1
+   }
+  },
+  "set": {
+   "value": {
+    "kind": "value",
+    "optional": false,
+    "new": null
+   },
+   "amount": {
+    "kind": "int",
+    "min": -2147483648,
+    "max": 2147483647,
+    "new": 1,
+    "usual": 1
+   }
+  },
+  "play": {
+   "asset": {
+    "kind": "asset",
+    "types": [
+     "sample",
+     "song"
+    ],
+    "optional": false,
+    "new": null
+   },
+   "volume": {
+    "kind": "int",
+    "min": 0,
+    "max": 15,
+    "new": 12,
+    "usual": 12
+   },
+   "pan": {
+    "kind": "int",
+    "min": -100,
+    "max": 100,
+    "new": 0,
+    "usual": 0
+   },
+   "repeat": {
+    "kind": "bool",
+    "new": false,
+    "usual": false
+   }
+  },
+  "stop": {
+   "asset": {
+    "kind": "asset",
+    "types": [
+     "sample",
+     "song"
+    ],
+    "optional": false,
+    "new": null
+   }
+  },
+  "burst": {},
+  "camera": {},
+  "call": {
+   "name": {
+    "kind": "name",
+    "new": "open"
+   }
+  },
+  "disable": {
+   "component": {
+    "kind": "choice",
+    "values": [
+     "Sprite",
+     "Animation",
+     "Tiles",
+     "Shape",
+     "Model",
+     "Box",
+     "Box3D",
+     "Body",
+     "Path",
+     "Spin",
+     "Text",
+     "Button",
+     "Particles",
+     "Event",
+     "Script"
+    ],
+    "optional": false,
+    "new": "Sprite"
+   }
+  }
+ },
+ "who": {
+  "who": {
+   "kind": "choice",
+   "values": [
+    "self",
+    "other",
+    "object"
+   ],
+   "optional": false,
+   "new": "self",
+   "usual": "self"
+  },
+  "object": {
+   "kind": "object",
+   "optional": true,
+   "new": null,
+   "usual": null,
+   "on": {
+    "who": [
+     "object"
+    ]
+   }
+  }
+ },
+ "whole": [
+  "add",
+  "set",
+  "play",
+  "stop"
+ ]
 }

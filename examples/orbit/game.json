@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.9",
+  "sdk": "0.2.10",
   "id": "orbit",
   "name": {"en": "Orbit", "uk": "Орбіта"},
   "type": "native",

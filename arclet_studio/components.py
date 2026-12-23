@@ -40,6 +40,29 @@ def usual(spec):
     return dict(spec, usual=spec["new"])
 
 
+def on(field, spec, *values):
+    """A field that means something only while another one has one of these values."""
+    return dict(spec, on={field: list(values)})
+
+
+# What an Event does, with the fields of each action. "who" is this object, the one it touches, or `object` of the scene.
+ACTIONS = {
+    "spawn": dict(prefab=link("prefab"), x=usual(integer()), y=usual(integer())),
+    "remove": {}, "show": {}, "hide": {}, "wake": {}, "sleep": {},
+    "enable": dict(component=choice("Sprite", "Animation", "Tiles", "Shape", "Model", "Box", "Box3D", "Body", "Path", "Spin",
+                                    "Text", "Button", "Particles", "Event", "Script")),
+    "add": dict(value=link("value"), amount=usual(integer(-2147483648, 2147483647, 1))),
+    "set": dict(value=link("value"), amount=usual(integer(-2147483648, 2147483647, 1))),
+    "play": dict(asset=asset("sample", "song"), volume=usual(integer(0, 15, 12)), pan=usual(integer(-100, 100, 0)),
+                 repeat=usual(flag())),
+    "stop": dict(asset=asset("sample", "song")),
+    "burst": {}, "camera": {}, "call": dict(name=dict(kind="name", new="open")),
+}
+ACTIONS["disable"] = ACTIONS["enable"]
+# These are about the whole game, not about an object.
+GLOBAL = ("add", "set", "play", "stop")
+WHO = dict(who=usual(choice("self", "other", "object")), object=on("who", usual(link("object", True)), "object"))
+
 # "new" is the value of a component just added. None there means the author chooses first.
 COMPONENTS = {
     "Position2D": dict(x=integer(), y=integer()),
@@ -51,7 +74,7 @@ COMPONENTS = {
                   fill=flag(True), color=integer(0, 254, 7), mono=integer(0, 254, 7)),
     "Layer": dict(order=integer(-1000, 1000, 0), move_x=integer(0, 100, 100), move_y=integer(0, 100, 100),
                   repeat_x=flag(), repeat_y=flag()),
-    "Particles": dict(event=choice("always", "start", "touch", "remove", "press", "script"), count=integer(1, 64, 12),
+    "Particles": dict(always=flag(True), count=integer(1, 64, 12),
                       life=integer(10, 10000, 500), speed=integer(0, 1000, 40), direction=integer(0, 359, 90),
                       spread=integer(0, 360, 360), gravity=integer(-2000, 2000, 60), size=integer(1, 16, 1),
                       color=integer(0, 254, 7)),
@@ -61,22 +84,15 @@ COMPONENTS = {
                  fall=integer(0, 2000, 240), bounce=integer(0, 100, 0), turn=flag(), ledges=flag(), face=flag(True)),
     "Path": dict(x=integer(new=32), y=integer(), time=integer(50, 60000, 1500), wait=integer(0, 60000, 0),
                  way=choice("back", "loop", "once")),
-    "Life": dict(time=integer(0, 60000, 0), outside=flag(), wall=flag(), touch=flag()),
-    "Spawner": dict(event=choice("every", "start", "touch", "remove", "press"), prefab=link("prefab"),
-                    every=integer(50, 60000, 1000), x=integer(), y=integer()),
-    "Count": dict(event=choice("touch", "start", "remove", "press"), value=link("value"), action=choice("add", "set"),
-                  amount=integer(-2147483648, 2147483647, 1)),
-    "Condition": dict(value=link("value"), test=choice("at-least", "less", "equal"), amount=integer(-2147483648, 2147483647, 1)),
+    "Event": dict(when=choice("start", "touch", "leave", "press", "remove", "button", "every", "after", "number", "outside", "wall"),
+                  tag=on("when", usual(tag()), "touch", "leave"),
+                  button=on("when", usual(choice(*BUTTONS, optional=True)), "button"),
+                  time=on("when", usual(integer(50, 60000, 1000)), "every", "after"),
+                  value=usual(link("value", True)), test=usual(choice("at-least", "less", "equal")),
+                  amount=usual(integer(-2147483648, 2147483647, 1)), do=dict(kind="actions", new=[])),
     "Script": dict(source=dict(kind="script", new=None)),
-    "Sound": dict(event=choice("start", "touch", "remove", "press"), action=usual(choice("play", "stop")),
-                  asset=asset("sample", "song"), volume=usual(integer(0, 15, 12)), pan=usual(integer(-100, 100, 0)),
-                  repeat=usual(flag())),
-    "Camera": dict(object=link("object"), smooth=usual(integer(0, 2000, 0)), free_x=usual(integer(0, 4096, 0)),
+    "Camera": dict(object=link("object", True), first=usual(flag()), smooth=usual(integer(0, 2000, 0)), free_x=usual(integer(0, 4096, 0)),
                    free_y=usual(integer(0, 4096, 0))),
-    "Exit": dict(target=link("scene"), entry=link("entry", True), object=link("object"),
-                 button=choice(*BUTTONS, optional=True)),
-    "Entry": dict(object=link("object")),
-    "Transition": dict(button=choice(*BUTTONS), target=link("scene")),
     "Screen": dict(anchor=choice(*ANCHORS)),
     "Text": dict(text=dict(kind="text", new="Text"), strings=asset("strings", optional=True),
                  color=integer(0, 254, 7), align=choice("left", "center", "right"), object=link("object", True)),
@@ -89,20 +105,25 @@ COMPONENTS = {
     "Box3D": dict(width=integer(1, new=16), height=integer(1, new=16), depth=integer(1, new=16), x=integer(), y=integer(),
                   z=integer(), solid=flag(), tag=tag(), touches=tag()),
     "Spin": dict(yaw=integer(-3600, 3600, 90), pitch=integer(-3600, 3600, 0), roll=integer(-3600, 3600, 0)),
-    "Camera3D": dict(object=link("object", True), turn=flag(), smooth=integer(0, 2000, 0), horizon=integer(0, 119, 60)),
+    "Camera3D": dict(object=link("object", True), first=usual(flag()), turn=flag(), smooth=integer(0, 2000, 0), horizon=integer(0, 119, 60)),
     "Light3D": dict(yaw=integer(-360, 360, -30), pitch=integer(-90, 90, 45), intensity=integer(0, 255, 192),
                     ambient=integer(0, 255, 64), shadow=choice("none", "floor", "map"), strength=integer(0, 255, 112),
                     floor=integer()),
 }
-SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade", "Camera3D", "Light3D")
+# These can be switched off, here or during the game.
+for _name in ACTIONS["enable"]["component"]["values"]:
+    if _name not in ("Particles", "Event"):
+        COMPONENTS[_name]["enabled"] = usual(flag(True))
+SCENE_ONLY = ("Camera", "Background", "Fade", "Camera3D", "Light3D")
 # One in a scene.
-SINGLE = ("Camera", "Background", "Fade", "Camera3D", "Light3D")
+SINGLE = ("Background", "Fade", "Light3D")
+CAMERAS = ("Camera", "Camera3D")
 # Work only on an object that is in 3D: it or a parent has a Position3D.
 SPACE = ("Position3D", "Model", "Box3D", "Spin", "Camera3D")
 # Draw or move on the flat screen, so an object in 3D cannot have them.
 FLAT = ("Position2D", "Sprite", "Animation", "Tiles", "Shape", "Layer", "Particles", "Box", "Body", "Path", "Camera",
         "Screen", "Text", "Button")
-SEVERAL = ("Sound", "Transition", "Particles", "Spawner", "Count", "Condition")
+SEVERAL = ("Script", "Particles", "Event")
 LOOKS = ("Sprite", "Tiles", "Animation", "Shape")
 CLIP = dict(name=dict(kind="name"), asset=asset(*GRAPHIC), frames=dict(kind="frames", new=[0]), ms=integer(1, 60000, 100),
             loop=flag(True), when=choice("still", "moving", "rising", "falling", optional=True),
@@ -112,7 +133,8 @@ MOVING = dict(tile=integer(0, 254, 0), count=integer(2, 254, 2), ms=integer(20, 
 # The types of the values a script asks the author for.
 FIELDS = {"int": dict(kind="int", min=-2147483648, max=2147483647, new=0), "bool": flag(),
           "object": link("object", True), "sprite": asset(*GRAPHIC, optional=True),
-          "sound": asset("sample", optional=True), "music": asset("song", optional=True), "scene": link("scene", True), "prefab": link("prefab", True)}
+          "sound": asset("sample", optional=True), "music": asset("song", optional=True), "scene": link("scene", True), "prefab": link("prefab", True),
+          "spot": link("spot", True)}
 
 
 def font():
@@ -128,7 +150,7 @@ def catalog():
     """For clients: every component with its fields, the types of script fields and the font of texts."""
     return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, single=n in SINGLE, several=n in SEVERAL,
                                                     space=n in SPACE, flat=n in FLAT) for n, f in COMPONENTS.items()},
-                clip=CLIP, moving=MOVING, script=FIELDS)
+                clip=CLIP, moving=MOVING, script=FIELDS, actions=ACTIONS, who=WHO, whole=list(GLOBAL))
 
 
 def need(ok, where, reason):
@@ -141,7 +163,7 @@ def check(value, spec, where, ref):
     kind = spec["kind"]
     if value is None:
         need(spec.get("optional"), where, {"asset": "choose an asset", "object": "choose an object",
-                                           "scene": "choose a scene", "script": "choose a script",
+                                           "scene": "choose a scene", "script": "choose a script", "spot": "choose an object",
                                            "prefab": "choose a prefab", "value": "choose a number of the game"}.get(kind, "a value is missing"))
     elif kind == "int":
         need(type(value) is int and spec["min"] <= value <= spec["max"], where,
@@ -150,13 +172,25 @@ def check(value, spec, where, ref):
         need(type(value) is bool, where, "expected true or false")
     elif kind == "choice":
         need(value in spec["values"], where, "expected one of " + ", ".join(spec["values"]))
-    elif kind in ("asset", "object", "scene", "entry", "prefab", "value"):
+    elif kind in ("asset", "object", "scene", "spot", "prefab", "value"):
         need(isinstance(value, str), where, "expected an ID")
         ref(kind, value, where, spec.get("types"))
     elif kind == "text":
         need(isinstance(value, str), where, "expected text")
     elif kind == "tag":
         need(isinstance(value, str) and (not value or NAME.fullmatch(value)), where, "use Latin letters, digits, _ and -")
+    elif kind == "actions":
+        need(isinstance(value, list) and len(value) <= 32, where, "expected a list of up to 32 actions")
+        for i, act in enumerate(value):
+            at = f"{where}/{i}"
+            need(isinstance(act, dict) and act.get("do") in ACTIONS, at, "expected do: one of " + ", ".join(ACTIONS))
+            known = {**ACTIONS[act["do"]], **({} if act["do"] in GLOBAL else WHO)}
+            extra = act.keys() - known.keys() - {"do"}
+            need(not extra, at, f"{act['do']} has no {', '.join(sorted(extra))}")
+            for key, field in known.items():
+                if key in act or "usual" not in field:
+                    check(act.get(key), field, f"{at}/{key}", ref)
+            need(act.get("who") != "object" or act.get("object") is not None, f"{at}/object", "choose an object")
     elif kind == "moving":
         need(isinstance(value, list) and len(value) <= 64 and all(isinstance(m, dict) and m.keys() == MOVING.keys() for m in value),
              where, "expected a list of " + ", ".join(MOVING))
@@ -214,8 +248,14 @@ def links(component, script=None):
     if component["type"] == "Script":
         values = component.get("values", {})
         return [(values, k) for k, t in (script or {}).items() if t == "object" and k in values]
-    return [(component, k) for k, f in COMPONENTS.get(component["type"], {}).items()
-            if f["kind"] == "object" and k in component]
+    found = [(component, k) for k, f in COMPONENTS.get(component["type"], {}).items() if f["kind"] == "object" and k in component]
+    return found + [(act, "object") for act in actions(component) if act.get("object") is not None]
+
+
+def actions(component):
+    """What an Event does; also of a changed one in an instance."""
+    acts = component.get("do") if component["type"] == "Event" else None
+    return [act for act in acts if isinstance(act, dict)] if isinstance(acts, list) else []
 
 
 def sheet(file, entry):

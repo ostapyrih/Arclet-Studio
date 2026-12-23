@@ -62,6 +62,17 @@ const reasons = {
   'objects of the game use this number': 'це число ще потрібне обʼєктам гри',
   'the game already has this number': 'таке число у грі вже є',
   'the picture has {0} frames, from 0': 'у картинці {0} кадрів, рахуючи від 0',
+  'a touch needs a Box or a Box3D: the area of the object':
+      'щоб помічати дотик, обʼєкту потрібна «Область»',
+  'a press needs a Button': 'щоб помічати натискання, потрібна «Кнопка»',
+  'a wall needs a Body': 'щоб помічати стіни, потрібен «Рух»',
+  'choose a button': 'вибери кнопку',
+  'choose a number of the game': 'вибери число гри',
+  'choose an object': 'вибери обʼєкт',
+  'only a touch has another object': 'інший обʼєкт є лише в дотику',
+  '{0} is in 3D, and the scene has no Camera3D to see it with':
+      '{0} стоїть у 3D, а 3D-камери у сцені немає',
+  '{0}: {1} has no {2}': '{0}: у {1} немає {2}',
   'unknown script': 'такого скрипта немає',
   // Assets
   'use Latin letters, digits and _; a C++ word is not a name':

@@ -324,6 +324,67 @@ class _AssetViewState extends State<AssetView> {
     );
   }
 
+  /// How the picture looks on a one-colour screen.
+  List<Widget> _mono(Json draft) {
+    final own = draft['mono_file'] as String?;
+    final int? threshold = draft['mono_threshold'];
+    final pictures = {
+      ?own,
+      for (final Json f in studio.files?['entries'] ?? const [])
+        if ('${f['path']}'.toLowerCase().endsWith('.png') &&
+            f['path'] != draft['file'])
+          f['path'] as String,
+    };
+    return [
+      _row(
+        'monoPicture',
+        _choice<String>(
+          own ?? '',
+          {
+            '': context.t('monoMade'),
+            for (final path in pictures) path: path.split('/').last,
+          },
+          (path) {
+            _draft!.remove('mono_dither');
+            _draft!.remove('mono_threshold');
+            _set('mono_file', path == '' ? null : path);
+          },
+        ),
+      ),
+      if (own == null) ...[
+        _row(
+          'monoAuto',
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              height: 24,
+              width: 24,
+              child: Checkbox(
+                value: threshold == null && draft['mono_dither'] != true,
+                onChanged: (on) {
+                  _reset++;
+                  _draft!.remove('mono_dither');
+                  _set('mono_threshold', on! ? null : 128);
+                },
+              ),
+            ),
+          ),
+        ),
+        if (threshold != null || draft['mono_dither'] == true) ...[
+          _row(
+            'threshold',
+            _number(
+              'mono_threshold',
+              threshold ?? 128,
+              (n) => _set('mono_threshold', n.clamp(1, 255)),
+            ),
+          ),
+          _row('dither', _flag('mono_dither')),
+        ],
+      ],
+    ];
+  }
+
   List<Widget> _fields(Json draft) {
     final types = List<String>.from(widget.file['types']);
     final List size = widget.file['size'] ?? const [1, 1];
@@ -350,6 +411,7 @@ class _AssetViewState extends State<AssetView> {
           }),
         ),
         _row('transparent', _transparent()),
+        ..._mono(draft),
       ],
       if (draft['type'] == 'image') ...[
         _row('sizeColor', _pair('size', draft['size'] ?? size)),
@@ -368,15 +430,7 @@ class _AssetViewState extends State<AssetView> {
           'depth',
           _choice<int>(draft['bpp'] ?? 4, depth, (bpp) => _set('bpp', bpp)),
         ),
-        _row(
-          'threshold',
-          _number(
-            'mono_threshold',
-            draft['mono_threshold'] ?? 128,
-            (n) => _set('mono_threshold', n),
-          ),
-        ),
-        _row('dither', _flag('mono_dither')),
+        ..._mono(draft),
       ],
       if (draft['type'] == 'texture') ...[
         _row('smooth', _flag('smooth')),

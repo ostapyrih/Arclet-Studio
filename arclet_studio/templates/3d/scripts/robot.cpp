@@ -16,7 +16,6 @@ void update(World &w, Actor &a) {
   }
   fall(w, a, 320);
   if (a.place->y < -200) w.restart();  // over the edge
-  if (Actor *won = w.reference(a, "won")) won->visible = w.value("gems") >= a.integer("gems");
 }
 }  // namespace
 

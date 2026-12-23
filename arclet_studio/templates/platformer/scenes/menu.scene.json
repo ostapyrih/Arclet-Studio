@@ -13,16 +13,6 @@
           "anchor": "center"
         },
         {
-          "id": "screen_sound",
-          "type": "Sound",
-          "event": "start",
-          "asset": "tune",
-          "action": "play",
-          "volume": 10,
-          "pan": 0,
-          "repeat": false
-        },
-        {
           "id": "screen_fade",
           "type": "Fade",
           "style": "curtain",
@@ -30,20 +20,26 @@
           "color": 0
         },
         {
-          "id": "screen_coins",
-          "type": "Count",
-          "event": "start",
-          "value": "coins",
-          "action": "set",
-          "amount": 0
-        },
-        {
-          "id": "screen_lives",
-          "type": "Count",
-          "event": "start",
-          "value": "lives",
-          "action": "set",
-          "amount": 3
+          "id": "screen_new_game",
+          "type": "Event",
+          "when": "start",
+          "do": [
+            {
+              "do": "play",
+              "asset": "tune",
+              "volume": 10
+            },
+            {
+              "do": "set",
+              "value": "coins",
+              "amount": 0
+            },
+            {
+              "do": "set",
+              "value": "lives",
+              "amount": 3
+            }
+          ]
         }
       ]
     },
@@ -134,10 +130,15 @@
           "first": true
         },
         {
-          "id": "play_sound",
-          "type": "Sound",
-          "event": "press",
-          "asset": "hop"
+          "id": "play_press",
+          "type": "Event",
+          "when": "press",
+          "do": [
+            {
+              "do": "play",
+              "asset": "hop"
+            }
+          ]
         }
       ],
       "parent": "screen"
@@ -163,11 +164,17 @@
           "object": null
         },
         {
-          "id": "best_condition",
-          "type": "Condition",
+          "id": "best_none",
+          "type": "Event",
+          "when": "start",
           "value": "best",
-          "test": "at-least",
-          "amount": 1
+          "test": "less",
+          "amount": 1,
+          "do": [
+            {
+              "do": "hide"
+            }
+          ]
         }
       ]
     }

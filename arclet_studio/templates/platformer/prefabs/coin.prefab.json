@@ -39,31 +39,9 @@
           "touches": "hero"
         },
         {
-          "id": "coin_body_count",
-          "type": "Count",
-          "event": "touch",
-          "value": "coins",
-          "action": "add",
-          "amount": 1
-        },
-        {
-          "id": "coin_body_life",
-          "type": "Life",
-          "time": 0,
-          "outside": false,
-          "wall": false,
-          "touch": true
-        },
-        {
-          "id": "coin_body_sound",
-          "type": "Sound",
-          "event": "remove",
-          "asset": "coin_ring"
-        },
-        {
           "id": "coin_body_sparks",
           "type": "Particles",
-          "event": "remove",
+          "always": false,
           "count": 10,
           "life": 500,
           "speed": 70,
@@ -72,6 +50,29 @@
           "gravity": 160,
           "size": 1,
           "color": 10
+        },
+        {
+          "id": "coin_body_taken",
+          "type": "Event",
+          "when": "touch",
+          "tag": "hero",
+          "do": [
+            {
+              "do": "add",
+              "value": "coins",
+              "amount": 1
+            },
+            {
+              "do": "play",
+              "asset": "coin_ring"
+            },
+            {
+              "do": "burst"
+            },
+            {
+              "do": "remove"
+            }
+          ]
         }
       ]
     }

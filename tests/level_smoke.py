@@ -22,6 +22,8 @@ HERO = """// Runs and jumps; its Body does the rest.
 namespace {
 using namespace arc::scene;
 
+void create(World &w, Actor &a) { w.arrive(a); }
+
 void update(World &w, Actor &a) {
   a.vx = (int(arc::held(ARC_BTN_RIGHT)) - int(arc::held(ARC_BTN_LEFT))) * a.integer("speed");
   if (arc::pressed(ARC_BTN_A) && w.grounded(a)) {
@@ -31,7 +33,7 @@ void update(World &w, Actor &a) {
 }
 }  // namespace
 
-const Behaviour game_scripts::Hero = {nullptr, update};
+const Behaviour game_scripts::Hero = {create, update};
 """
 
 
@@ -45,6 +47,17 @@ def thing(ident, *components, **more):
 
 def at(x, y):
     return part("Position2D", x=x, y=y)
+
+
+DOOR = """#include "scene_data.h"
+using namespace arc::scene;
+static void stay(World &w, Actor &a, Actor &) { if (arc::pressed(ARC_BTN_UP)) w.go(a.spot("to")); }
+const Behaviour game_scripts::Door = {nullptr, nullptr, nullptr, stay};
+"""
+
+
+def take(coins):
+    return [dict(do="add", value="coins", amount=coins), dict(do="remove")]
 
 
 class Maker:
@@ -65,18 +78,18 @@ class Maker:
         self.agent.tool("asset_add", path="assets/" + file, entry=entry)
         return next(i for i, n in self.agent.tool("scene_read")["assets"].items() if n == name)
 
-    def level(self, ident, target, entry):
+    def level(self, ident):
         """Ground with a gap, a coin before it and a door behind."""
         self.edit(dict(op="create", id=ident, name=ident.capitalize()))
         self.add(ident,
                  thing(ident + "_ground", part("Tiles", id=ident + "_tiles", asset=self.tiles, solid=[0, 1])),
-                 thing(ident + "_door", at(150, 40), part("Sprite", asset=self.door), part("Box", width=8, height=16)),
+                 thing(ident + "_door", at(150, 40), part("Sprite", asset=self.door), part("Box", width=8, height=16, touches="hero")),
                  thing(ident + "_hero", at(8, 40), part("Animation", clips=[
                      dict(name="still", asset=self.hero, frames=[0], ms=100, loop=True, when="still", next=None, sound=None),
                      dict(name="run", asset=self.hero, frames=[1, 2], ms=100, loop=True, when="moving", next=None, sound=None)]),
-                     part("Box", width=10, height=12), part("Body"),
+                     part("Box", width=10, height=12, tag="hero"), part("Body"),
                      part("Script", source="scripts/hero.cpp", values=dict(speed=60, jump=215, jump_sound=self.jump))),
-                 thing(ident + "_start", at(8, 40), part("Entry", object=ident + "_hero")),
+                 thing(ident + "_start", at(8, 40)),
                  thing(ident + "_camera", part("Camera", object=ident + "_hero")),
                  thing(ident + "_counter", at(2, 2), part("Screen", anchor="top-left"),
                        part("Text", text="{coins}")))
@@ -91,27 +104,27 @@ class Maker:
         self.jump = self.asset("jump.wav")
         self.edit(dict(op="value", id="coins", value=dict(start=0, save=False)))
         self.agent.tool("script_add", name="hero", fields=dict(speed="int", jump="int", jump_sound="sound"), code=HERO)
-        self.level("level1", "level2", "level2_start")
-        self.level("level2", None, None)
+        self.agent.tool("script_add", name="door", fields=dict(to="spot"), code=DOOR)
+        self.level("level1")
+        self.level("level2")
 
         # One coin becomes a prefab; the coin of the second level is worth more.
         self.add("level1", thing("coin1", at(40, 46), part("Animation", clips=[
             dict(name="spin", asset=self.coin, frames=[0, 1, 2, 3], ms=120, loop=True, when=None, next=None, sound=None)]),
-            part("Box", width=8, height=8), part("Count", value="coins"), part("Life", touch=True)))
+            part("Box", width=8, height=8), part("Event", when="touch", tag="hero", do=take(1))))
         self.edit(dict(op="prefab", id="coin1", prefab="coin", name="Coin"))
         self.add("level2", dict(thing("coin2", at(40, 46)), prefab="coin"))
         inside = self.agent.tool("scene_read", id="coin")["objects"][0]["components"]
-        count = next(c["id"] for c in inside if c["type"] == "Count")
-        self.edit(dict(op="override", id="coin2", component=count, field="amount", value=4))
+        taken = next(c["id"] for c in inside if c["type"] == "Event")
+        self.edit(dict(op="override", id="coin2", component=taken, field="do", value=take(4)))
 
         menu = self.agent.tool("scene_read")["start"]
         self.add(menu, thing("screen", part("Screen", anchor="center")),
                  thing("title", at(0, -20), part("Text", text="TWO DOORS", color=10, align="center"), parent="screen"),
                  thing("go", at(-30, 6), part("Box", width=60, height=13), part("Text", text="PLAY", align="center"),
                        part("Button", target="level1", first=True), parent="screen"))
-        self.edit(dict(op="add", id="level1_door", value=part("Exit", target="level2", entry="level2_start",
-                                                              object="level1_hero", button="up")),
-                  dict(op="add", id="level2_door", value=part("Exit", target=menu, object="level2_hero", button="up")))
+        self.edit(dict(op="add", id="level1_door", value=part("Script", source="scripts/door.cpp", values=dict(to="level2_start"))),
+                  dict(op="add", id="level2_door", value=part("Script", source="scripts/door.cpp", values=dict(to="title"))))
         self.menu = menu
         self.agent.tool("scene_save")
 

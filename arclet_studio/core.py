@@ -959,7 +959,6 @@ class Core:
             "editor.recover": lambda: self.editing().recover(),
             "editor.preview": lambda id: self.editing().preview(id),
             "editor.references": lambda id: self.editor_index().references(id),
-            "editor.trace": lambda buttons: self.editor_index().trace(buttons),
             "editor.run": self.preview_scene,
             "scene.initialize": self.initialize_scenes, "scene.space": self.enable_space, "scene.components": components.catalog,
             "script.hints": lambda: hints.collect(self.project(), self.current().files
@@ -967,7 +966,6 @@ class Core:
             "play.control": self.play_control, "play.state": self.play_state, "play.change": self.play_change,
             "play.changes": lambda: self.played.rows, "play.keep": self.play_keep,
             "scene.references": lambda id: scenes.index(self.project()).references(id),
-            "scene.trace": lambda buttons: scenes.index(self.project()).trace(buttons),
             "project.open": self.open, "project.validate": lambda: projects.validate(self.project()),
             "project.sync": self.sync, "project.build": lambda: self.start("project.build"),
             "account.state": self.account.state, "account.login": self.account.login,

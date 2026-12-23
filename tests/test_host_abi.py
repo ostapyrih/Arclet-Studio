@@ -35,7 +35,7 @@ class HostABI(TestCase):
             with patch("arclet_sdk.Project.open") as project, patch("arclet_sdk.metadata") as metadata, patch("subprocess.run") as compiler, \
                     patch("sys.argv", ["arclet-studio", "sim", "."]), contextlib.redirect_stderr(error):
                 project.return_value.sdk = self.sdk
-                metadata.return_value = {"sdk": "0.2.9"}
+                metadata.return_value = {"sdk": "0.2.10"}
                 self.assertEqual(main(), 1)
                 compiler.assert_not_called()
             self.assertIn("SDK", error.getvalue())

@@ -295,9 +295,12 @@ Place _placeOf(Json live) => Place(
   live['roll'],
 );
 
-/// The camera of the running game when the scene is in 3D.
+/// The camera the running game looks through now, when it is one in 3D.
 Eye? _eyeOf(Json state, Json? layout) {
-  final Json? camera = layout?['camera'];
+  if (state['deep'] != true) return null;
+  final Json? camera = List<Json>.from(
+    layout?['cameras'] ?? const [],
+  ).where((c) => c['id'] == state['eye']).firstOrNull;
   if (camera == null) return null;
   for (final Json live in state['objects']) {
     if (live['id'] == camera['id'] && live['z'] != null) {
@@ -331,7 +334,7 @@ Json? runningAt(
   final objects = List<Json>.from(state['objects']);
   Json? made(Json live) {
     final String id = live['id'];
-    // What a Spawner made is drawn as its prefab.
+    // What an Event or a script made is drawn as its prefab.
     if (live['copy'] != true || placed.containsKey(id)) return placed[id];
     for (final prefab in prefabs.values) {
       for (final Json o in prefab['objects']) {
@@ -373,7 +376,7 @@ Json? runningAt(
     for (final Json live in state['objects']) {
       if (live['visible'] == false ||
           live['z'] == null ||
-          live['id'] == layout?['camera']?['id']) {
+          live['id'] == state['eye']) {
         continue;
       }
       final seen = eye.project(_placeOf(live).point);
@@ -391,6 +394,8 @@ Json? runningAt(
     if (object == null) continue;
     final by = anchorOf(object, screen);
     final fixed = object['anchor'] != null;
+    // A camera in 3D does not show the flat world, only what is on the screen.
+    if (state['deep'] == true && !fixed) continue;
     final Json? layer = object['layer'];
     final look = fixed
         ? Offset.zero
@@ -1029,8 +1034,6 @@ class _Painter extends CustomPainter {
         case 'box':
           final color = shape.data['solid'] == true
               ? Palette.dark.rose
-              : (shape.object['marks'] as List).contains('Exit')
-              ? Palette.dark.mint
               : Palette.dark.blue;
           canvas.drawRect(
             at,

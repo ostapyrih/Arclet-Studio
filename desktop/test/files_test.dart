@@ -240,7 +240,7 @@ void main() {
   testWidgets('asset settings, their mistakes and a changed original', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.physicalSize = const Size(1280, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final result = {
