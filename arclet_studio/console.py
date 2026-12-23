@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-from . import air, devices, players
+from . import air, devices, driver, players
 from .run import Line, NoReply, Session, SYSTEM_PROFILES, deploy, development_header, emulator, emulator_binary, studio_reply
 
 FRAME = 1 / 60
@@ -237,6 +237,8 @@ def session(params, emit):
         if package:
             from arclet_compat import parse
             info = parse(package).info()
+            if driver.needed(info):
+                driver.provide(line, profile.env, log)
             prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development, said=said,
                             local=bool(params.get("local")))
         player = None

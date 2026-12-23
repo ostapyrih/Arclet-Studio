@@ -134,6 +134,10 @@ HTTP server, and checks success, denial, conflict, disconnect and cancellation.
 
 ## Local on consoles
 
+A game in 3D needs the console's 3D driver. A virtual console gets the signed one of Arclet Store from Core
+before the first such game; the last download serves without internet. On a console on USB the person installs it
+from Store > Drivers.
+
 In Local a virtual console and a console on USB use the services of Core instead of Arclet Network: Database, Files,
 server code and matches (achievements only in the simulator). No account and no internet is needed; the console plays as Player 1 and the one of
 `pair` as Player 2. The OS must announce `local-v1` (0.2.26 or newer). Requests and match packets travel over the

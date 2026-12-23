@@ -13,6 +13,7 @@ import re
 from .platform_io import pipe_read, trust_the_web
 from .database_bridge import bridge
 from .achievements import bridge as award_bridge
+from . import driver
 from .console import session as console_session
 import subprocess
 import sys
@@ -276,6 +277,8 @@ def native(params, emit, ended=None, keys=None, services=None):
                         fields.update(own)
                         own = {}
                     emit("profile", metrics=fields)
+        if not virtual and game.exit_code == -1 and driver.needed(game.compatibility):
+            emit("log", source="studio", text="A game in 3D needs the 3D driver on the console: Store > Drivers")
         return game.exit_code
 
 
