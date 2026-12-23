@@ -230,6 +230,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   Future<AppExitResponse> didRequestAppExit() async {
+    // A Core that does not answer does not keep the window open.
+    final settled = await studio.settle().timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => true,
+    );
+    if (!settled) return AppExitResponse.cancel;
     await studio.shutdown();
     return AppExitResponse.exit;
   }

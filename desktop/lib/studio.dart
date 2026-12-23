@@ -2740,6 +2740,25 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  /// Writes what the author typed before the window closes: a field saves when
+  /// it loses the focus, and open code saves as it does when its tab closes.
+  /// False while the author has to choose between two versions of a file.
+  Future<bool> settle() async {
+    if (closed || core == null) return true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    await Future<void>.delayed(Duration.zero); // now the field has heard it
+    await _paging;
+    for (var i = 0; busy && !live && i < 100; ++i) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    try {
+      await _saveCode();
+    } catch (e) {
+      failure(e);
+    }
+    return clashes.isEmpty;
+  }
+
   Future<void> shutdown() async {
     if (closed) return;
     closed = true;

@@ -150,6 +150,72 @@ void main() {
     expect(find.text('Not saved'), findsNothing);
   });
 
+  testWidgets('closing the window saves the field being typed in', (
+    tester,
+  ) async {
+    final core = _Core(), studio = _Studio(core)..core = core;
+    final written = <dynamic>[];
+    core.answers['listing.write'] = (p) {
+      written.add(p['values']);
+      return <String, dynamic>{};
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: studioTheme(Brightness.light),
+        home: Language(
+          code: 'en',
+          child: Material(
+            child: Field(
+              label: 'Description',
+              text: '',
+              save: (text) => studio.writeListing({'description': text}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'A hero walks');
+    expect(written, isEmpty);
+    final settled = studio.settle();
+    await tester.pumpAndSettle();
+    expect(await settled, isTrue);
+    expect(written, [
+      {'description': 'A hero walks'},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
+  testWidgets('closing the window saves open code or asks about it', (
+    tester,
+  ) async {
+    final core = _Core(), studio = _Studio(core)..core = core;
+    final written = <String>[];
+    core.answers['file.write'] = (p) {
+      written.add(p['text']);
+      return <String, dynamic>{};
+    };
+    studio
+      ..docs['a.cpp'] = const Doc('int a;', false)
+      ..edited('a.cpp', 'int b;');
+    final settled = studio.settle();
+    await tester.pumpAndSettle();
+    expect(await settled, isTrue);
+    expect(written, ['int b;']);
+    expect(studio.drafts, isEmpty);
+    // Changed on the disk meanwhile: the window stays until the author chooses.
+    studio
+      ..edited('a.cpp', 'int c;')
+      ..clashes['a.cpp'] = 'int d;';
+    core.answers['file.write'] = (_) => throw StateError('changed');
+    final again = studio.settle();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(() => again), isFalse);
+    expect(studio.drafts['a.cpp']?.text, 'int c;');
+    await studio.shutdown();
+  });
+
   group('Development after Core stopped', () {
     late _Core core;
     late _Studio studio;
