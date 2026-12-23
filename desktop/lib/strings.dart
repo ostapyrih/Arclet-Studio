@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 /// Every visible string, English first. Core diagnostics stay in English.
@@ -838,6 +839,10 @@ const strings = <String, (String, String)>{
     'Studio did not find git. Install it and open this page again.',
     'Studio не знайшла git. Встанови його й відкрий цю сторінку знову.',
   ),
+  'gitNoneMac': (
+    'git comes with the free Command Line Tools from Apple. Install them and open this page again.',
+    'git є в безкоштовних Command Line Tools від Apple. Встанови їх і відкрий цю сторінку знову.',
+  ),
   'gitGet': ('Get git', 'Завантажити git'),
   'gitStart': (
     'This game has no history yet. With git you can see what changed, return to any version and work together.',
@@ -1319,6 +1324,11 @@ const strings = <String, (String, String)>{
     'Run "sudo apt install g++ zlib1g-dev", or install the same packages of your system, then check again.',
     'Виконай «sudo apt install g++ zlib1g-dev» або встанови ці пакети своєї системи, тоді перевір ще раз.',
   ),
+  'compilerMac': (
+    'The compiler and git come with the free Command Line Tools from Apple. Install them, then check again.',
+    'Компілятор і git є в безкоштовних Command Line Tools від Apple. Встанови їх, тоді перевір ще раз.',
+  ),
+  'compilerInstall': ('Install', 'Встановити'),
   'checkAgain': ('Check again', 'Перевірити ще раз'),
   'environmentTip': (
     'Local keeps everything on this computer. Development uses the test services of this game on Arclet Network.',
@@ -1530,8 +1540,12 @@ String translate(String language, String key, [List<Object> args = const []]) {
   for (var i = 0; i < args.length; i++) {
     text = text.replaceAll('{$i}', '${args[i]}');
   }
-  return text;
+  return keys(text);
 }
+
+/// The keys as this computer names them.
+String keys(String text) =>
+    Platform.isMacOS ? text.replaceAll('Ctrl+', '⌘') : text;
 
 class Language extends InheritedWidget {
   final String code;

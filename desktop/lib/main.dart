@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'benchmark.dart';
 import 'agent.dart';
+import 'core.dart';
 import 'pages/account.dart';
 import 'pages/devices.dart';
 import 'pages/projects.dart';
@@ -38,8 +39,7 @@ Future<void> main(List<String> args) async {
     }
   }
   final install = Installation(
-    Platform.environment['ARCLET_STUDIO_BASE'] ??
-        File(Platform.resolvedExecutable).parent.path,
+    Platform.environment['ARCLET_STUDIO_BASE'] ?? installedBase(),
     args.contains('--local-core'),
   );
   await install.start(args);

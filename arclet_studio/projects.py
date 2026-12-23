@@ -10,7 +10,7 @@ import tempfile
 
 import arclet_sdk as sdk
 from . import ENGINE_ABI, check_sdk, game_abi, object_cache, objects, supported
-from . import files
+from . import files, platform_io
 from . import tools as packages, usb
 
 
@@ -109,7 +109,7 @@ def tools():
     """The compiler of the simulator, and the tools Studio looks after."""
     windows = os.name == "nt"
     compiler = os.environ.get("CXX") or ("g++" if windows else "c++")
-    return dict(compiler=bool(shutil.which(compiler)), compilerName=compiler,
+    return dict(compiler=bool(platform_io.which(compiler)), compilerName=compiler,
                 packages=packages.state(), cache=objects.size(object_cache()))
 
 

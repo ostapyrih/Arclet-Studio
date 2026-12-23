@@ -73,10 +73,31 @@ def registry(root, key, name):
         return ""
 
 
+def developer_tools():
+    """Whether Apple's Command Line Tools are here. Without them git and c++ in /usr/bin
+    exist, but only open a window that offers to install the tools."""
+    return subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode == 0
+
+
+def which(name):
+    found = shutil.which(name)
+    if sys.platform == "darwin" and found and found.startswith("/usr/bin/") and not developer_tools():
+        return None
+    return found
+
+
+def add_mac_paths():
+    """A program started from Finder does not get the PATH of the terminal, so Homebrew is missing."""
+    if sys.platform == "darwin":
+        path = os.environ.get("PATH", "").split(os.pathsep)
+        os.environ["PATH"] = os.pathsep.join(
+            [*filter(None, path), *(p for p in ("/opt/homebrew/bin", "/usr/local/bin") if p not in path)])
+
+
 def git():
     """The git program. On Windows a program keeps the PATH it was started with, so a git installed
     since, by winget for example, is looked up where Windows and its installer wrote it down."""
-    found = shutil.which("git")
+    found = which("git")
     if found or not WINDOWS:
         return found
     paths = [registry("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "Path"),

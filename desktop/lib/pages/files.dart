@@ -202,7 +202,9 @@ class _FilesPanelState extends State<FilesPanel> {
     }
     if (event.logicalKey == LogicalKeyboardKey.f2) {
       _rename(entry);
-    } else if (event.logicalKey == LogicalKeyboardKey.delete) {
+    } else if (event.logicalKey == LogicalKeyboardKey.delete ||
+        // The Delete key of a Mac.
+        Platform.isMacOS && event.logicalKey == LogicalKeyboardKey.backspace) {
       _delete(entry);
     } else {
       return KeyEventResult.ignored;

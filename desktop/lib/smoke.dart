@@ -91,10 +91,7 @@ Future<void> smokeGame() async {
 /// Opens a real editor process, finds it again, and survives its crash.
 /// Uses the profile in ARCLET_HOME, so give it an empty one.
 Future<void> smokeWindows() async {
-  final install = Installation(
-    File(Platform.resolvedExecutable).parent.path,
-    false,
-  );
+  final install = Installation(installedBase(), false);
   final folder = Directory('${Prefs.path().parent.path}/windows');
   final windows = Windows(folder, install);
   final dir = Directory.systemTemp.createTempSync('Studio вікно ');

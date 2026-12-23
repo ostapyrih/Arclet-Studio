@@ -106,7 +106,10 @@ class LookPage extends StatelessWidget {
                               children: [
                                 SizedBox(
                                   width: 130,
-                                  child: Text(entry.key, style: context.mono),
+                                  child: Text(
+                                    keys(entry.key),
+                                    style: context.mono,
+                                  ),
                                 ),
                                 Expanded(child: Text(context.t(entry.value))),
                               ],

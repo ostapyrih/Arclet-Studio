@@ -7,6 +7,11 @@ on:
         required: true
         type: string
   workflow_dispatch:
+    inputs:
+      os:
+        description: One runner; every system without it
+        required: false
+        type: string
   push:
     branches: [main]
 permissions:
@@ -43,7 +48,7 @@ jobs:
           path: dist/core-*.*
           if-no-files-found: error
       - uses: subosito/flutter-action@v2
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' || runner.os == 'macOS' && github.workflow == 'Portable Studio'
         with:
           flutter-version: '3.32.8'
           cache: true
@@ -82,4 +87,26 @@ jobs:
           name: ArcletStudio-Windows-x64-preview
           path: dist/ArcletStudio-Setup-*.exe
           if-no-files-found: error
+          retention-days: 14
+      - name: Build Mac preview
+        if: runner.os == 'macOS' && github.workflow == 'Portable Studio' # not in a release of Core
+        run: |
+          set -e
+          (cd desktop && flutter pub get && flutter analyze && flutter test && flutter build macos --release)
+          app="$RUNNER_TEMP/Arclet Studio.app"
+          python tools/make_installer.py mac-app "desktop/build/macos/Build/Products/Release/Arclet Studio.app" "$app"
+          mv dist/core "$app/Contents/Resources/core"
+          "$app/Contents/Resources/core/python/bin/python3" -B tools/prepare_install.py "$app/Contents/Resources" "Arclet Studio"
+          python tools/make_installer.py mac "$app" dist
+      - name: Install the app, run a game, check an update
+        if: runner.os == 'macOS' && github.workflow == 'Portable Studio'
+        run: tools/check_mac.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS' && github.workflow == 'Portable Studio'
+        with:
+          name: ArcletStudio-${{ matrix.os }}-preview
+          path: |
+            dist/ArcletStudio-*.dmg
+            mac-window.png
+          if-no-files-found: ignore
           retention-days: 14

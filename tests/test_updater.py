@@ -64,6 +64,35 @@ class UpdatesTest(unittest.TestCase):
         self.data[f"{tag}/{stem}.json.sig"] = self.key.sign(raw)
         return tag + "/" + asset
 
+    def test_mac_app_downloads_whole_and_never_changes_itself(self):
+        base = self.root / "Applications/Arclet Studio.app/Contents/Resources"
+        (base / "updater").mkdir(parents=True)
+        entry = "Arclet Studio.app/Contents/MacOS/Arclet Studio"
+        (base / "updater/release.pub").write_bytes(self.key.public_key().public_bytes_raw())
+        (base / "updater/install.json").write_text(json.dumps(dict(
+            pair=self.original, executable="../MacOS/Arclet Studio", downloaded=entry)))
+        m = u.Manager(base, self.root / "mac", self.fetch)
+        self.assertEqual(Path(m.paths(m.pair())["desktop"]),
+                         self.root.resolve() / "Applications/Arclet Studio.app/Contents/MacOS/Arclet Studio")
+        self.add("desktop")
+        content = io.BytesIO()
+        with zipfile.ZipFile(content, "w") as z:
+            z.writestr(entry, b"binary")
+        raw = content.getvalue()
+        for name in [name for name in self.data if name.endswith(".zip")]:
+            self.data[name] = raw
+        info = json.loads(self.data["desktop-v1.1.0/desktop-x86_64-pc-windows-msvc.json"])
+        [item] = info["assets"].values()
+        item.update(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        signed = json.dumps(info).encode()
+        self.data["desktop-v1.1.0/desktop-x86_64-pc-windows-msvc.json"] = signed
+        self.data["desktop-v1.1.0/desktop-x86_64-pc-windows-msvc.json.sig"] = self.key.sign(signed)
+        with patch.object(m, "probe"):
+            staged = m.prepare({"desktop": "1.1.0"})
+        self.assertTrue(Path(staged["desktop"]).is_relative_to(self.root.resolve() / "mac"), staged)
+        self.assertTrue(staged["desktop"].replace("\\", "/").endswith(entry))
+        self.assertTrue(Path(staged["desktop"]).is_file())
+
     def test_select_independent_versions_and_offline_restart(self):
         m = self.manager
         self.add("studio")

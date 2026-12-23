@@ -43,7 +43,8 @@ def stage(folder, component):
     assets = {path.name: asset(path, system, cpu)}
     if component == "desktop":
         # Installers are for people. The updater reads only the archive.
-        name = {"windows": f"ArcletStudio-Setup-{version}.exe", "linux": f"arclet-studio_{version}_amd64.deb"}[system]
+        name = {"windows": f"ArcletStudio-Setup-{version}.exe", "linux": f"arclet-studio_{version}_amd64.deb",
+                "macos": f"ArcletStudio-{version}-{cpu}.dmg"}[system]
         assets[name] = asset(folder / name, system, cpu)
     info = dict(schema=1, component=component, release_version=version, source_commit=commit,
                 compatibility=json.loads((ROOT / "desktop/compatibility.json").read_bytes()), assets=assets)

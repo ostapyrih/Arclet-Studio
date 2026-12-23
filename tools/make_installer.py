@@ -1,4 +1,4 @@
-"""Build the Windows installer or the Debian package from a finished Desktop bundle."""
+"""Build the Windows installer, the Debian package or the Mac disk image from a finished Desktop bundle."""
 import argparse
 import ctypes
 import os
@@ -6,7 +6,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "desktop/installer"
@@ -138,6 +141,51 @@ def debian(bundle, out):
                         out / f"arclet-studio_{version()}_amd64.deb"], check=True)
 
 
+FIRST = """Перетягни Arclet Studio до папки Applications і відкрий звідти.
+
+Застосунок не має підпису Apple, тому macOS перший раз його зупинить. Дозволь один раз:
+1. Відкрий Arclet Studio і закрий повідомлення macOS.
+2. Системні параметри > Приватність і безпека > внизу «Все одно відкрити».
+Оновлення зсередини Studio дозволу вже не потребують.
+
+
+Drag Arclet Studio to the Applications folder and open it there.
+
+The app has no Apple signature, so macOS stops it the first time. Allow it once:
+1. Open Arclet Studio and close the message from macOS.
+2. System Settings > Privacy & Security > "Open Anyway" at the bottom.
+Updates from inside Studio do not need this again.
+"""
+
+
+def mac_app(built, app):
+    """The app for this processor alone: Core inside it is, so the rest must not promise more."""
+    subprocess.run(["ditto", "--arch", os.uname().machine, built, app], check=True)
+
+
+def mac(app, out):
+    """Apple silicon starts only signed programs. Without a certificate the signature names nobody."""
+    subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+    sys.path.insert(0, str(ROOT / "tools"))
+    from updater import target
+    triple, _, cpu = target()
+    with tarfile.open(out / f"desktop-{triple}.tar.gz", "w:gz") as archive:
+        archive.add(app, app.name)
+    with tempfile.TemporaryDirectory() as work:
+        subprocess.run(["ditto", app, Path(work) / app.name], check=True)
+        (Path(work) / "Applications").symlink_to("/Applications")
+        (Path(work) / "Перший запуск — First launch.txt").write_text(FIRST, encoding="utf-8")
+        image = out / f"ArcletStudio-{version()}-{cpu}.dmg"
+        for attempt in range(5):  # Spotlight may still be reading the volume
+            done = subprocess.run(["hdiutil", "create", "-volname", "Arclet Studio", "-srcfolder", work,
+                                   "-fs", "HFS+", "-format", "UDZO", "-ov", image])
+            if done.returncode == 0:
+                return
+            time.sleep(5)
+        done.check_returncode()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -150,13 +198,23 @@ if __name__ == "__main__":
     command = commands.add_parser("debian")
     command.add_argument("bundle", type=Path)
     command.add_argument("out", type=Path)
+    command = commands.add_parser("mac-app", help="Take the app Flutter built, for this processor")
+    command.add_argument("built", type=Path)
+    command.add_argument("app", type=Path)
+    command = commands.add_parser("mac", help="Sign the app and pack it")
+    command.add_argument("bundle", type=Path)
+    command.add_argument("out", type=Path)
     args = parser.parse_args()
-    if args.action == "toolchain":
+    if args.action == "mac-app":
+        mac_app(args.built, args.app)
+    elif args.action == "toolchain":
         args.work.mkdir(parents=True)
         toolchain(args.work.resolve())
     else:
         args.out.mkdir(parents=True, exist_ok=True)
         if args.action == "windows":
             windows(args.bundle.resolve(), args.out.resolve(), args.work.resolve() / TOOLS)
+        elif args.action == "mac":
+            mac(args.bundle.resolve(), args.out.resolve())
         else:
             debian(args.bundle.resolve(), args.out.resolve())

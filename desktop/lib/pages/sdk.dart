@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
+import 'account.dart';
 import 'devices.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -137,9 +138,21 @@ class SdkPage extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 28, bottom: 8),
                 child: SelectableText(
                   context.t(
-                    Platform.isWindows ? 'compilerWindows' : 'compilerLinux',
+                    Platform.isWindows
+                        ? 'compilerWindows'
+                        : Platform.isMacOS
+                        ? 'compilerMac'
+                        : 'compilerLinux',
                   ),
                   style: context.small,
+                ),
+              ),
+            if (tools['compiler'] != true && Platform.isMacOS)
+              Padding(
+                padding: const EdgeInsets.only(left: 28, bottom: 8),
+                child: OutlinedButton(
+                  onPressed: installAppleTools,
+                  child: Text(context.t('compilerInstall')),
                 ),
               ),
             ToolRows(studio),

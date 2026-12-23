@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -840,9 +841,11 @@ class GitDesk extends ChangeNotifier {
     if (studio.git == null) return const SizedBox();
     if (git['installed'] != true) {
       return _nothing(
-        'gitNone',
-        'gitGet',
-        () => browse('https://git-scm.com/downloads'),
+        Platform.isMacOS ? 'gitNoneMac' : 'gitNone',
+        Platform.isMacOS ? 'compilerInstall' : 'gitGet',
+        Platform.isMacOS
+            ? installAppleTools
+            : () => browse('https://git-scm.com/downloads'),
       );
     }
     if (git['repository'] != true) {

@@ -387,7 +387,7 @@ class SceneDesk extends ChangeNotifier {
               child: Text(context.t('takeDisk')),
             ),
           Tooltip(
-            message: 'Ctrl+S',
+            message: keys('Ctrl+S'),
             child: TextButton.icon(
               onPressed: editor.dirty.isEmpty ? null : studio.save,
               icon: const Icon(Icons.save_outlined, size: 17),

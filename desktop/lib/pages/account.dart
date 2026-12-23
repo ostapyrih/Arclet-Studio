@@ -239,3 +239,8 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 }
+
+/// macOS shows its own window for this and downloads them itself.
+Future<void> installAppleTools() => Process.start('/usr/bin/xcode-select', [
+  '--install',
+], mode: ProcessStartMode.detached);

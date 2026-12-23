@@ -1,0 +1,6 @@
+PRODUCT_NAME = Arclet Studio
+PRODUCT_BUNDLE_IDENTIFIER = com.ostapyrih.arclet-studio
+PRODUCT_COPYRIGHT = GPL-3.0-or-later
+
+// native/media.cc plays sound and shows windows. Dart looks its functions up by name.
+OTHER_LDFLAGS = $(inherited) -framework AudioToolbox -framework Cocoa -Wl,-export_dynamic

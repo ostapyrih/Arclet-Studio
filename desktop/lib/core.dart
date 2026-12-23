@@ -49,12 +49,12 @@ class Core {
     String? interpreter,
     bool local = false,
   }) async {
-    final home = File(Platform.resolvedExecutable).parent;
-    final bundle = Directory('${home.path}/core');
+    final home = installedBase();
+    final bundle = Directory('$home/core');
 
     // The Windows installer brings a compiler for games. A downloaded Desktop
     // update runs from another folder, so look in the installed one.
-    final base = Platform.environment['ARCLET_STUDIO_BASE'] ?? home.path;
+    final base = Platform.environment['ARCLET_STUDIO_BASE'] ?? home;
     final tools = Directory('$base/toolchain/ucrt64/bin').absolute;
     final python = Platform.isWindows ? 'python.exe' : 'bin/python3';
     final process = await Process.start(
@@ -120,6 +120,12 @@ class Core {
       process.kill();
     }
   }
+}
+
+/// The folder with Core and the updater. A Mac app keeps data apart from programs.
+String installedBase() {
+  final programs = File(Platform.resolvedExecutable).parent;
+  return Platform.isMacOS ? '${programs.parent.path}/Resources' : programs.path;
 }
 
 final nativeLibrary = Platform.isWindows

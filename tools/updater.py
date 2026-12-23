@@ -100,6 +100,8 @@ class Manager:
         self.store = store or Path.home() / ".arclet/studio/installs" / key
         self.state = self.store / "active.json"
         self.download = download
+        # Data of a Mac app lies in Contents/Resources, and a download brings the whole app.
+        self.downloaded = self.config.get("downloaded", self.config["executable"])
 
     def pair(self):
         # A removed download must not keep Studio from starting: step back to the
@@ -136,7 +138,8 @@ class Manager:
         def folder(name):
             item = pair[name]
             return self.base if "dir" not in item else self.store / item["dir"]
-        return dict(desktop=str(folder("desktop") / self.config["executable"]),
+        entry = self.config["executable"] if "dir" not in pair["desktop"] else self.downloaded
+        return dict(desktop=os.path.normpath(folder("desktop") / entry),
                     python=str(folder("studio") / "core" / PYTHON),
                     versions={c: pair[c]["version"] for c in PREFIX},
                     signedUpdates=(self.base / "updater/release.pub").is_file())
@@ -194,7 +197,7 @@ class Manager:
             unpacked = folder / "unpacked"
             unpacked.mkdir()
             extract(archive, unpacked)
-            entry = "core/" + PYTHON if name == "studio" else self.config["executable"]
+            entry = "core/" + PYTHON if name == "studio" else self.downloaded
             require((unpacked / entry).is_file() and (unpacked / entry).resolve().is_relative_to(unpacked.resolve()),
                     "Missing executable")
             dest = name + "-" + item["version"] + "-" + secrets.token_hex(6)

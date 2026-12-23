@@ -60,6 +60,11 @@ jobs:
             python tools/prepare_install.py "$dir" ArcletStudio.exe --published-core "$CORE_VERSION"
             "$dir/ArcletStudio.exe" --smoke-core
             python -m zipfile -c dist/desktop-x86_64-pc-windows-msvc.zip "$dir"/*
+          elif [[ "$RUNNER_OS" == macOS ]]; then
+            app="$RUNNER_TEMP/Arclet Studio.app"
+            python tools/make_installer.py mac-app "desktop/build/macos/Build/Products/Release/Arclet Studio.app" "$app"
+            python tools/prepare_install.py "$app/Contents/Resources" "Arclet Studio" --published-core "$CORE_VERSION"
+            python tools/make_installer.py mac "$app" dist
           else
             dir=desktop/build/linux/x64/release/bundle
             python tools/prepare_install.py "$dir" arclet_studio_ui --published-core "$CORE_VERSION"
@@ -68,7 +73,7 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             python tools/make_installer.py windows "$dir" dist "$RUNNER_TEMP/tools"
-          else
+          elif [[ "$RUNNER_OS" == Linux ]]; then
             python tools/make_installer.py debian "$dir" dist
           fi
       - name: Install like a new user, run a game, install again, uninstall
@@ -86,6 +91,9 @@ jobs:
           xvfb-run -a /opt/arclet-studio/arclet_studio_ui --smoke-game
           sudo apt-get remove -y arclet-studio
           test ! -e /opt/arclet-studio
+      - name: Install the app, run a game, check an update
+        if: runner.os == 'macOS'
+        run: tools/check_mac.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Desktop-${{ inputs.os }}

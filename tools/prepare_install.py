@@ -16,15 +16,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(base, executable, published=None):
-    if Path(executable).name != executable or not (base / executable).is_file():
+    if Path(executable).name != executable:
         raise ValueError("Expected the filename of the Desktop executable")
+    config = dict(executable=executable)
+    if base.parent.name == "Contents":  # of a Mac app
+        config = dict(executable="../MacOS/" + executable,
+                      downloaded=f"{base.parents[1].name}/Contents/MacOS/{executable}")
+    if not (base / config["executable"]).is_file():
+        raise ValueError("There is no Desktop here")
     pubspec = (ROOT / "desktop/pubspec.yaml").read_text()
     desktop = re.search(r"^version: (\d+\.\d+\.\d+)\+", pubspec, re.M)[1]
     core = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     spec = json.loads((ROOT / "desktop/compatibility.json").read_bytes())
     pair = {name: dict(version=version, spec=spec) for name, version in (("desktop", desktop), ("studio", core))}
     updater = base / "updater"
-    config = dict(executable=executable, pair=pair)
+    config["pair"] = pair
     updater.mkdir()
     if published:
         public = base64.b64decode(os.environ["ARCLET_RELEASE_PUB"], validate=True)

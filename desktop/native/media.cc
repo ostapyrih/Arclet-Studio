@@ -7,13 +7,18 @@
 #include <cwchar>
 #define EXPORT extern "C" __declspec(dllexport)
 #else
+#ifdef __APPLE__  // compiled as Objective-C++
+#include <AudioToolbox/AudioToolbox.h>
+#include <Cocoa/Cocoa.h>
+#else
 #include <dlfcn.h>
-#include <fcntl.h>
 #include <gtk/gtk.h>
+#endif
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#define EXPORT extern "C" __attribute__((visibility("default")))
+#define EXPORT extern "C" __attribute__((visibility("default"), used))
 #endif
 #include <algorithm>
 #include <chrono>
@@ -104,6 +109,57 @@ class Speaker {
       if (waveOutPrepareHeader(device, &header, sizeof header) != MMSYSERR_NOERROR ||
           waveOutWrite(device, &header, sizeof header) != MMSYSERR_NOERROR)
         header.dwFlags = 0;
+    }
+  }
+#elif defined(__APPLE__)
+  // The queue hands back each buffer it has played; this thread fills it again.
+  struct Free {
+    std::mutex lock;
+    std::condition_variable wake;
+    std::vector<AudioQueueBufferRef> buffers;
+  };
+
+  static void played(void* user, AudioQueueRef, AudioQueueBufferRef buffer) {
+    auto* free = static_cast<Free*>(user);
+    std::lock_guard<std::mutex> hold(free->lock);
+    free->buffers.push_back(buffer);
+    free->wake.notify_one();
+  }
+
+  void run() {
+    AudioStreamBasicDescription format{};
+    format.mSampleRate = kRate;
+    format.mFormatID = kAudioFormatLinearPCM;
+    format.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
+    format.mBytesPerPacket = format.mBytesPerFrame = 4;
+    format.mFramesPerPacket = 1;
+    format.mChannelsPerFrame = 2;
+    format.mBitsPerChannel = 16;
+    constexpr UInt32 kBytes = kBlock * 2;
+    Free free;
+    AudioQueueRef queue = nullptr;
+    bool open = AudioQueueNewOutput(&format, played, &free, nullptr, nullptr, 0, &queue) == noErr;
+    for (int i = 0; open && i < 6; ++i) {
+      AudioQueueBufferRef buffer;
+      open = AudioQueueAllocateBuffer(queue, kBytes, &buffer) == noErr;
+      if (open) free.buffers.push_back(buffer);
+    }
+    open = open && AudioQueueStart(queue, nullptr) == noErr;
+    std::vector<int16_t> block;
+    for (;;) {
+      take(block);
+      if (!open) continue;
+      AudioQueueBufferRef buffer;
+      {
+        std::unique_lock<std::mutex> hold(free.lock);
+        // A device that was unplugged may never give its buffers back.
+        if (!free.wake.wait_for(hold, std::chrono::seconds(1), [&] { return !free.buffers.empty(); })) continue;
+        buffer = free.buffers.back();
+        free.buffers.pop_back();
+      }
+      memcpy(buffer->mAudioData, block.data(), kBytes);
+      buffer->mAudioDataByteSize = kBytes;
+      if (AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr) != noErr) played(&free, queue, buffer);
     }
   }
 #else
@@ -244,6 +300,28 @@ static BOOL CALLBACK show_own(HWND window, LPARAM) {
 }
 
 EXPORT void studio_show() { EnumWindows(show_own, 0); }
+#elif defined(__APPLE__)
+// Since macOS 14 a program comes forward only when the one in front lets it.
+EXPORT void studio_allow_front(uint32_t process) {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (@available(macOS 14.0, *)) {
+      NSRunningApplication* other =
+          [NSRunningApplication runningApplicationWithProcessIdentifier:static_cast<pid_t>(process)];
+      if (other) [NSApp yieldActivationToApplication:other];
+    }
+  });
+}
+
+EXPORT void studio_show() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [NSApp activateIgnoringOtherApps:YES];
+    for (NSWindow* window in NSApp.windows) {
+      if (!window.canBecomeMainWindow) continue;
+      if (window.miniaturized) [window deminiaturize:nil];
+      [window makeKeyAndOrderFront:nil];
+    }
+  });
+}
 #else
 static gboolean show_own(gpointer) {
   GApplication* app = g_application_get_default();

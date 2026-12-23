@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from .platform_io import EXE, trust_the_web
+from .platform_io import EXE, add_mac_paths, trust_the_web
 from .run import NativeRequest, native_session
 
 
@@ -133,6 +133,7 @@ def main():
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     trust_the_web()
+    add_mac_paths()
     try:
         return command(args.command, args.args)
     except KeyboardInterrupt:
