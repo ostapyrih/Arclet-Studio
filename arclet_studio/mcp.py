@@ -392,7 +392,7 @@ def file_restore(s, trash):
 
 @tool("file.remove editor.open editor.recover editor.save", ["path"], path=text("File or folder in the project"))
 def file_delete(s, path):
-    """Delete a file or folder; the person confirms. What scenes or assets still use is refused with the place that uses it."""
+    """Delete a file or folder; the person confirms. An asset leaves the game with its file; instances of a deleted prefab become ordinary objects. What the game still uses is refused with the place that uses it."""
     s.save()
     return s.call("file.remove", path=path)
 
@@ -440,7 +440,7 @@ def scene_read(s, id=None):
 
 CHANGE = dict(type="object", required=["op", "id"], properties=dict(
     op=choice("What to do", "add", "set", "field", "remove", "move", "duplicate", "copy", "create", "start",
-              "paint", "prefab", "override", "reset", "promote", "value"),
+              "paint", "prefab", "unpack", "override", "reset", "promote", "value"),
     id=text("The scene, object or component it is about"),
     value=dict(description="add: the new object or component. set, field: the new value. value: {start, save}, or null to remove the number"),
     renamed=text("value: the new name; everything that uses the number follows"),
@@ -480,7 +480,7 @@ Add a component: the same with an object's id. An object has at most one of Spri
 3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (one per scene, needed; what follows an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. A game not made in 3D first needs scene_enable with space. Read sdk_docs "3d" and "scenes" first.
 Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
 Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. Count changes one at an event, a Condition shows its object only while one is large or small enough, a Text shows it as {coins}, a script uses world.value("coins"). Prefer these components to a script.
-Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab.
+Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab. {"op":"unpack","id":INSTANCE} makes it an ordinary object again.
 Change a property: {"op":"set","id":COMPONENT,"field":"x","value":10}; a script value: {"op":"field","id":COMPONENT,"field":"speed","value":3}. Remove: {"op":"remove","id":...}. New scene: {"op":"create","id":"level2","name":"Level 2"}; first scene of the game: {"op":"start","id":"level2"}.
 IDs of new objects and components may be left out; the reply has them."""
     s.scenes()

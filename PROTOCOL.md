@@ -43,7 +43,7 @@ interleave with replies. Correlate by operation number, independent of request I
 | `file.read`, `file.write` | One source file by `path`: `text`, or base64 `data` when it is not UTF-8, up to 4 MiB. Writing replaces the whole file in an existing folder. `game.json` is validated first. Scenes, `studio.json` and `assets.json` change only through `editor.*` and `asset.*`. Build output, hidden files and keys are refused. |
 | `sdk.docs` | The guides of the SDK the game uses; with `name`, the `text` of one. |
 | `file.move` | Renames or moves the file or folder `path` to `to`. Scenes, `studio.json`, `assets.json` and the Store page follow. An error changes nothing. |
-| `file.remove` | Takes `path` out of the game and returns its place in `trash`. What scenes or assets use is refused. |
+| `file.remove` | Takes `path` out of the game and returns its place in `trash`. The asset made of a file leaves the game with it, and instances of a prefab become ordinary objects. What objects, other assets or the start scene still use is refused with the place that uses it. |
 | `file.restore` | Puts back what `file.remove` took; `trash` is the value it returned. |
 | `project.search` | Finds `text` in the project's text files: up to 200 `lines` with `path`, `line` and `text`; `more` when there are others. |
 | `agents.guide` | Adds `AGENTS.md` and `CLAUDE.md` with rules for agents to the game and returns the names `created`. Existing files stay as they are. |
@@ -658,6 +658,7 @@ These operations edit levels and prefabs:
 | `override` | `id` of an instance, `component` of its prefab, `field` and `value`: changes this instance only. |
 | `reset` | `id` of an instance, optional `component` and `field`: drops its changes. |
 | `promote` | The same fields: moves the changes into the prefab. |
+| `unpack` | `id` of an instance: it becomes an ordinary object with everything its prefab has. |
 
 Each accepted group updates the recovery journal under
 `ARCLET_HOME/studio/editor`. Saves replace individual files atomically. If a

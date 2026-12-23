@@ -1,4 +1,4 @@
-Compact devices, one place for files and assets, and components that say what they are for. Core stays 0.2.16.
+Compact devices, one place for files and assets, and components that say what they are for. Comes with Core 0.2.17.
 
 **Update in the program:** Settings → Updates. From 0.1.6 or older, install this version once with the installer.
 
@@ -12,7 +12,9 @@ Compact devices, one place for files and assets, and components that say what th
 - A narrow window with a list: name, screen, state, start or stop, and the rest under ⋮. A running console is shown above it with its power, HOME and sound buttons.
 
 **Project panel**
-- Folders on the left, the files of the open one on the right as pictures or a list. Drag a file onto the scene, into a field of the Inspector or to another folder, listen to sounds on their tiles, and find every action under the right button.
+- Folders on the left, the files of the open one on the right as pictures or a list. Drag a file onto the scene, into a field of the Inspector or to another folder, listen to sounds on their tiles, and find every action under ⋮ or the right button.
+- A new prefab is a file at once. Deleting a prefab leaves its objects in the scenes as ordinary ones, and "Unpack" does that for one object.
+- A picture or sound is deleted together with its asset. When something still needs it, the dialog says which object and scene.
 
 **Add component**
 - Groups, icons, search and a short explanation for each component. What cannot be added yet says what is missing. Adding an object to the scene looks the same.
@@ -28,7 +30,7 @@ The Windows program has no Microsoft certificate yet, so SmartScreen may ask: Mo
 
 ## Українською
 
-Компактні пристрої, одне місце для файлів і асетів, і компоненти, які пояснюють, для чого вони. Core лишається 0.2.16.
+Компактні пристрої, одне місце для файлів і асетів, і компоненти, які пояснюють, для чого вони. Разом із Core 0.2.17.
 
 **Оновлення в програмі:** «Налаштування» → «Оновлення». З 0.1.6 і старіших один раз постав цю версію інсталятором.
 
@@ -42,7 +44,9 @@ The Windows program has no Microsoft certificate yet, so SmartScreen may ask: Mo
 - Вузьке вікно зі списком: назва, екран, стан, запуск або зупинка, решта під ⋮. Увімкнена консоль показується над списком із кнопками вимкнення, HOME і звуку.
 
 **Панель «Проєкт»**
-- Ліворуч папки, праворуч файли відкритої, картинками або списком. Перетягуй файл на сцену, в поле інспектора чи в іншу папку, слухай звуки на плитках, а всі дії шукай на правій кнопці.
+- Ліворуч папки, праворуч файли відкритої, картинками або списком. Перетягуй файл на сцену, в поле інспектора чи в іншу папку, слухай звуки на плитках, а всі дії шукай під ⋮ або на правій кнопці.
+- Новий префаб одразу стає файлом. Якщо видалити префаб, його обʼєкти лишаються у сценах звичайними; «Розпакувати» робить це для одного обʼєкта.
+- Картинка чи звук видаляється разом з асетом. Якщо він ще потрібен, діалог назве обʼєкт і сцену.
 
 **Додати компонент**
 - Групи, іконки, пошук і коротке пояснення до кожного компонента. Недоступний каже, чого бракує. Додавання обʼєкта в сцену виглядає так само.

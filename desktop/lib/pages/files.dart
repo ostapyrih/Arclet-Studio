@@ -122,7 +122,9 @@ class _FilesPanelState extends State<FilesPanel> {
   /// Follows a file that was picked elsewhere, and leaves a folder that is gone.
   void _follow() {
     final entry = studio.entry;
-    if (studio.selected != _seen) {
+    // A file that was just made is followed once the list has it.
+    if (studio.selected != _seen &&
+        (entry != null || studio.selected == null)) {
       _seen = studio.selected;
       if (entry != null && entry['kind'] != 'folder') {
         _here = _parent(entry['path']);
@@ -168,28 +170,11 @@ class _FilesPanelState extends State<FilesPanel> {
     ),
   );
 
-  Future<void> _delete(Json entry) async {
-    final String path = entry['path'];
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(studio.t('deleteTitle', [path])),
-        content: SizedBox(width: 380, child: Text(studio.t('deleteText'))),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(studio.t('cancel')),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(studio.t('deleteEntry')),
-          ),
-        ],
-      ),
-    );
-    if (sure == true) await studio.removeEntry(path);
-  }
+  Future<void> _delete(Json entry) => showDialog<void>(
+    context: context,
+    builder: (_) =>
+        Language(code: studio.prefs.code, child: DeleteEntry(studio, entry)),
+  );
 
   PopupMenuItem<T> _item<T>(
     IconData icon,
@@ -204,7 +189,7 @@ class _FilesPanelState extends State<FilesPanel> {
       children: [
         Icon(icon, size: 17, color: context.c.muted),
         const SizedBox(width: 10),
-        Text(studio.t(name)),
+        Flexible(child: Text(studio.t(name), overflow: TextOverflow.ellipsis)),
       ],
     ),
   );
@@ -1127,6 +1112,13 @@ class _FilesPanelState extends State<FilesPanel> {
       icon: Icon(icon, size: 18),
     );
     return [
+      if (studio.entry case final Json entry when !widget.single)
+        PopupMenuButton<void>(
+          tooltip: context.t('entryActions', [projectName(entry['path'])]),
+          icon: const Icon(Icons.more_vert, size: 18),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          itemBuilder: (_) => _actions(entry),
+        ),
       if (studio.removed.isNotEmpty)
         icon(
           Icons.undo,
@@ -1297,6 +1289,68 @@ class ProjectImage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Asks before a file leaves the game, and tells what still needs it.
+class DeleteEntry extends StatefulWidget {
+  final Studio studio;
+  final Json entry;
+  const DeleteEntry(this.studio, this.entry, {super.key});
+  @override
+  State<DeleteEntry> createState() => _DeleteEntryState();
+}
+
+class _DeleteEntryState extends State<DeleteEntry> {
+  String? _error;
+  bool _working = false;
+
+  Future<void> _remove() async {
+    setState(() => _working = true);
+    final done = await widget.studio.removeEntry(widget.entry['path']);
+    if (!mounted) return;
+    if (done) return Navigator.pop(context);
+    setState(() {
+      _working = false;
+      _error = widget.studio.lastError ?? context.t('loading');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(context.t('deleteTitle', [widget.entry['path']])),
+    content: SizedBox(
+      width: 400,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.entry['kind'] == 'prefab') ...[
+            Text(context.t('deletePrefab')),
+            const SizedBox(height: 8),
+          ],
+          Text(context.t('deleteText')),
+          if (_error case final String error) ...[
+            const SizedBox(height: 12),
+            SelectableText(
+              '${context.t('notDeleted')}\n$error',
+              style: TextStyle(color: context.c.rose),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _working ? null : () => Navigator.pop(context),
+        child: Text(context.t('cancel')),
+      ),
+      FilledButton(
+        autofocus: true,
+        onPressed: _working ? null : _remove,
+        child: Text(context.t('deleteEntry')),
+      ),
+    ],
+  );
 }
 
 /// Asks for a new path: the same field renames and moves.

@@ -400,7 +400,7 @@ class Inspector extends StatelessWidget {
         if (prefab == null && editor.isScene) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () => editor.extract(object),
+            onPressed: () => editor.studio.makePrefab(object),
             icon: const Icon(Icons.widgets_outlined, size: 17),
             label: Text(context.t('makePrefab')),
           ),
@@ -430,6 +430,12 @@ class Inspector extends StatelessWidget {
       Wrap(
         children: [
           action('openPrefab', () => editor.show(prefab['id'])),
+          action(
+            'unpackPrefab',
+            () => editor.apply([
+              {'op': 'unpack', 'id': object['id']},
+            ]),
+          ),
           if (changes) ...[
             action(
               'resetAll',

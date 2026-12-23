@@ -145,6 +145,56 @@ def extract(files, siblings, obj, ident, name):
     siblings[:] = [o for o in siblings if o is obj or o["id"] not in inside]
 
 
+def unpack(files, siblings, item):
+    """Make an instance an ordinary object with everything its prefab has. It stays where it is."""
+    ident = item.pop("prefab")
+    source = next(d for p, d in files.items() if p.endswith(".prefab.json") and d["id"] == ident)
+    overrides, copies = item.pop("overrides", {}), deepcopy(source["objects"])
+    for c in (c for o in copies for c in o["components"]):
+        (c["values"] if c["type"] == "Script" else c).update(overrides.get(c["id"], {}))
+    root, *rest = clone(files, copies)
+    inside = [root, *rest]
+    for obj in inside:
+        if obj.get("parent") == root["id"]:
+            obj["parent"] = item["id"]
+        for holder, key in linked(files, obj):
+            if holder[key] == root["id"]:
+                holder[key] = item["id"]
+    own = {c["type"]: c for c in item["components"]}
+    children = [o for o in siblings if o.get("parent") == item["id"]]
+    for spot in [c for c in root["components"] if c["type"] in ("Position2D", "Position3D")]:
+        # The prefab has a place of its own. Only what came with it is moved by that.
+        root["components"].remove(spot)
+        flat = spot["type"] == "Position2D"
+        if not (any(spot[k] for k in ("x", "y")) if flat else space.of(spot) != space.HOME):
+            if spot["type"] not in own:
+                item["components"].insert(0, spot)
+            continue
+        check(flat or not children, item["id"], "objects under it would move with the place its prefab has")
+        for child in children:
+            at = next((c for c in child["components"] if c["type"] == "Position2D"), None)
+            if at is None:
+                at = dict(id="id_" + uuid4().hex, type="Position2D", x=0, y=0)
+                child["components"].insert(0, at)
+            at.update(x=at["x"] - spot["x"], y=at["y"] - spot["y"])
+        mine = own.get(spot["type"])
+        if mine is None:
+            item["components"].insert(0, spot)
+        elif flat:
+            mine.update(x=mine["x"] + spot["x"], y=mine["y"] + spot["y"])
+        else:
+            mine.update(zip(space.AXES, space.nested(space.of(mine), space.of(spot))))
+    item["components"] += root["components"]
+    if not root.get("visible", True):
+        item["visible"] = False
+    if "prefab" in root:  # a prefab made of another one
+        item["prefab"] = root["prefab"]
+        if "overrides" in root:
+            item["overrides"] = root["overrides"]
+    at = next(i for i, o in enumerate(siblings) if o is item) + 1
+    siblings[at:at] = rest
+
+
 def instance(item, ident):
     check(isinstance(item, dict) and "prefab" in item, ident, "not an instance of a prefab")
     return item
@@ -394,6 +444,8 @@ def change(files, op, root=None):
             kept = source.get("values", {}) if source["type"] == "Script" else source
             if op["field"] in kept and kept[op["field"]] == op["value"]:
                 reset(item, op["component"], op["field"])
+        elif action == "unpack":
+            unpack(files, siblings, instance(item, ident))
         elif action == "reset":
             reset(instance(item, ident), op.get("component"), op.get("field"))
         elif action == "promote":

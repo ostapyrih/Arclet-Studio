@@ -115,6 +115,49 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a prefab is deleted, or the dialog says who needs it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Fake()
+      ..project = {'path': '/game', 'id': 'game'}
+      ..features = {'scenes': true}
+      ..files = {
+        'scenes': true,
+        'entries': [
+          {'path': 'prefabs', 'kind': 'folder'},
+          {'path': 'prefabs/coin.prefab.json', 'kind': 'prefab', 'id': 'coin'},
+        ],
+      }
+      ..selected = 'prefabs/coin.prefab.json';
+    await tester.pumpWidget(
+      MaterialApp(home: Material(child: FilesPanel(studio))),
+    );
+    await tester.pump();
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('Actions with "coin.prefab.json"'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.textContaining('stay in the scenes'), findsOneWidget);
+    studio.error = 'used by Door in Level 1';
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('used by Door in Level 1'), findsOneWidget);
+    studio.error = null;
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteEntry), findsNothing);
+    expect(studio.gone, ['prefabs/coin.prefab.json']);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
   test('Mono shows the engine pattern', () {
     int lit(int color) => [
       for (var y = 0; y < 4; y++)
@@ -316,6 +359,14 @@ class _Fake extends Studio {
       );
   Map<String, dynamic>? asked, saved, result;
   String? error;
+  final gone = <String>[];
+
+  @override
+  Future<bool> removeEntry(path) async {
+    lastError = error;
+    if (error == null) gone.add(path);
+    return error == null;
+  }
 
   @override
   Future<Map<String, dynamic>> assetPreview(entry, name) async {

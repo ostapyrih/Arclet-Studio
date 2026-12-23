@@ -949,6 +949,23 @@ class Studio extends ChangeNotifier {
     removed.add((path: path, trash: gone['trash']));
   }, () => note(t('deletedNote', [path]), 'ready'));
 
+  /// Makes the object a prefab. Its file is there at once, and picked.
+  Future<void> makePrefab(Json object) async {
+    lastError = null;
+    if (!await editor.extract(object)) return;
+    await _guard(() async {
+      await _saveScenes();
+      final made = editor.files.keys
+          .where(
+            (p) => p.endsWith('/${editor.selected?['prefab']}.prefab.json'),
+          )
+          .firstOrNull;
+      if (made != null) selected = made;
+      outdated = live;
+      await _files();
+    }, running: true);
+  }
+
   /// What was deleted while the project is open, the latest last.
   final removed = <({String path, String trash})>[];
 

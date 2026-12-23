@@ -73,8 +73,12 @@ class FilesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bad()
             self.assertEqual({p: p.read_bytes() for p in root.rglob("*") if p.is_file()}, kept)
-        with self.assertRaisesRegex(ValueError, "uses it as the asset"):
+        with self.assertRaisesRegex(ValueError, "used by .+ in .+"):
             remove("art/renamed.png")
+        with self.assertRaisesRegex(ValueError, "used by .+ in .+"):
+            remove(moved)
+        with self.assertRaisesRegex(ValueError, "the game starts with"):
+            remove(f"scenes/{start}.scene.json")
         self.rpc["project.add"]("script", "scripts", "unused")
         self.assertIn("scripts/unused.cpp", scenes.documents(root)["studio.json"]["runtime"]["scripts"])
         gone = remove("scripts/unused.cpp")
@@ -91,6 +95,52 @@ class FilesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"):
             restore(gone["trash"])
         self.assertEqual((root / "common.h").read_text(), "mine")
+
+    def test_remove_an_asset_with_its_file(self):
+        root = self.make("platformer")
+
+        def put(name, stem):
+            """An asset as an import makes it, without the converter of the SDK."""
+            shutil.copy(PIXEL, root / f"assets/{stem}.png")
+            for file, change in (("assets.json", lambda d: d.append(dict(d[0], type="image", name=name, file=f"assets/{stem}.png"))),
+                                 ("studio.json", lambda d: d["assets"].update({stem + "_id": name}))):
+                data = json.loads((root / file).read_text())
+                change(data)
+                (root / file).write_text(json.dumps(data))
+        put("spare", "spare")
+        self.assertEqual(scenes.use(root), ("scenes", None))
+        before = scenes.documents(root)
+        gone = self.rpc["file.remove"]("assets/spare.png")
+        after = scenes.documents(root)
+        self.assertNotIn("spare", [e["name"] for e in after["assets.json"]])
+        self.assertNotIn("spare_id", after["studio.json"]["assets"])
+        self.assertEqual(scenes.use(root), ("scenes", None))
+        self.rpc["file.restore"](gone["trash"])
+        self.assertEqual(scenes.documents(root), before)
+        # Something else is called that now: the file comes back alone.
+        gone = self.rpc["file.remove"]("assets/spare.png")
+        put("spare", "other")
+        self.rpc["file.restore"](gone["trash"])
+        self.assertTrue((root / "assets/spare.png").is_file())
+        self.assertEqual([e["file"] for e in scenes.documents(root)["assets.json"] if e["name"] == "spare"], ["assets/other.png"])
+
+    def test_remove_a_prefab(self):
+        root = self.make("platformer")
+        before = self.rpc["scene.layout"]("level1")["objects"]
+        gone = self.rpc["file.remove"]("prefabs/coin.prefab.json")
+        self.assertNotIn("prefabs/coin.prefab.json", self.paths())
+        after = self.rpc["scene.layout"]("level1")["objects"]
+        self.assertEqual(after, [dict(o, prefab=None) if o["prefab"] == "coin" else o
+                                 for o in before])
+        self.rpc["file.restore"](gone["trash"])
+        self.assertIn("prefabs/coin.prefab.json", self.paths())
+        spawner = dict(type="Spawner", prefab="coin", event="start", every=1000, x=0, y=0)
+        self.rpc["editor.open"]()
+        made = self.rpc["editor.apply"]([dict(op="add", id="l1_door", value=spawner)])
+        self.assertTrue(made["applied"], made)
+        self.rpc["editor.save"]()
+        with self.assertRaisesRegex(ValueError, "used by .+ in .+"):
+            self.rpc["file.remove"]("prefabs/coin.prefab.json")
 
     def test_search(self):
         root = self.make("platformer")

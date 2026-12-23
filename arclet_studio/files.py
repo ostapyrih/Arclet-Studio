@@ -1,5 +1,6 @@
 """The Project tree: what an open game holds, and new folders, scenes, scripts and assets."""
 import base64
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import tempfile
 import arclet_sdk as sdk
 from . import scenes
 from .assets import Assets, digest, originals, symbol, unused, workspace
-from .editor import atomic, encode
+from .editor import atomic, encode, unpack
 from .scenes import check
 
 # The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
@@ -431,28 +432,62 @@ def move(root, path, to):
     return dict(path=to)
 
 
+def whose(files, where):
+    """A place in the documents in the words of a person: "Hero in Level 1"."""
+    path, _, rest = where.partition(".json")
+    doc, match = files.get(path + ".json"), re.match(r"/objects/(\d+)", rest)
+    return f"{doc['objects'][int(match[1])]['name']} in {doc['name']}" if match else where
+
+
 def remove(root, path, trash):
-    """Take a file or folder out of the game. It goes to `trash`; what the game still uses stays."""
+    """Take a file or folder out of the game. It goes to `trash`; what the game still uses stays.
+
+    An asset leaves the game with its file, and instances of a prefab become ordinary objects."""
     file = existing(root, path)
     names = set(inside(file, path))
-    scripts = {}
+    note = dict(project=str(root.resolve()), path=path, scripts={}, assets=[], bindings={})
     with Change(root) as change:
-        for name, data in list(change.documents()):
-            if name in names:
-                continue
+        before = dict(change.documents())
+        files = deepcopy(before)
+        left = {n: d for n, d in files.items() if n not in names}
+        gone = {files[n]["id"] for n in names & files.keys() if isinstance(files[n], dict) and "id" in files[n]}
+        if not change.broken:
+            packed = True
+            while packed:  # a prefab may bring instances of another one
+                packed = [(o, d["objects"]) for n, d in left.items() if n.endswith((".scene.json", ".prefab.json"))
+                          for o in d["objects"] if o.get("prefab") in gone]
+                for item, siblings in packed:
+                    unpack(files, siblings, item)
+            if "assets.json" in left:
+                own = Assets(root)
+                note["assets"] = [e for e in left["assets.json"] if e.get("file") in names]
+                lost = {e["name"] for e in note["assets"]}
+                for entry in left["assets.json"]:
+                    needs = lost & own.needs(entry) if entry["name"] not in lost else ()
+                    check(not needs, path, f"used by the asset {entry['name']}")
+                left["assets.json"][:] = [e for e in left["assets.json"] if e["name"] not in lost]
+            if "studio.json" in left:
+                lost = {e["name"] for e in note["assets"]}
+                note["bindings"] = {k: v for k, v in before["studio.json"]["assets"].items() if v in lost}
+                found = scenes.Index(root, sdk.metadata(root).get("sdk"), {**files, "assets.json": before.get("assets.json", [])})
+                users = [w for i in sorted(gone | note["bindings"].keys()) for w in found.uses.get(i, ())
+                         if w.partition(".json")[0] + ".json" not in names]
+                check("studio.json/start" not in users, path, "the game starts with this scene")
+                check(not users, path, "used by " + ", ".join(dict.fromkeys(whose(files, w) for w in users[:5])))
+                for ident in note["bindings"]:
+                    del left["studio.json"]["assets"][ident]
+        for name, data in left.items():
             used = []
             leaves(data, lambda text, where: used.append(where) if text in names else None)
-            if used and name == "assets.json":
-                entry = data[int(used[0].split("/")[1])]
-                raise ValueError(f"{path}: the game uses it as the asset {entry['name']}. Remove the asset from the game first")
-            check(not used, path, f"used in {name}{used[0] if used else ''}")
+            check(not used, path, f"used by {whose(files, name + used[0])}" if used else "")
             if name == "studio.json" and isinstance(data.get("runtime"), dict) and names & (data["runtime"].get("scripts") or {}).keys():
-                scripts = {k: v for k, v in data["runtime"]["scripts"].items() if k in names}
+                note["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k in names}
                 data["runtime"]["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k not in names}
+            if data != before[name]:
                 change.write(name, data)
         change.move(file, trash / file.name)
         change.finish()
-        atomic(trash / NOTE, encode(dict(project=str(root.resolve()), path=path, scripts=scripts)))
+        atomic(trash / NOTE, encode(note))
     return dict(path=path, trash=trash.name)
 
 
@@ -469,10 +504,18 @@ def restore(root, name):
     check(not target.exists(), path, "already exists")
     with Change(root) as change:
         change.move(folder / last, target)
-        for file, data in list(change.documents()):
-            if file == "studio.json" and note["scripts"] and isinstance(data.get("runtime"), dict):
+        files = dict(change.documents())
+        taken = {e.get("name") for e in files.get("assets.json", [])}
+        back = [e for e in note["assets"] if e["name"] not in taken]
+        if back:
+            change.write("assets.json", files.get("assets.json", []) + back)
+        data = files.get("studio.json")
+        if data is not None:
+            names = {e["name"] for e in back}
+            data["assets"] = {**{k: v for k, v in note["bindings"].items() if v in names}, **data["assets"]}
+            if note["scripts"] and isinstance(data.get("runtime"), dict):
                 data["runtime"]["scripts"] = {**(data["runtime"].get("scripts") or {}), **note["scripts"]}
-                change.write(file, data)
+            change.write("studio.json", data)
         change.finish()
     shutil.rmtree(folder)
     return dict(path=path)

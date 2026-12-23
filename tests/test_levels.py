@@ -186,6 +186,37 @@ class LevelTest(unittest.TestCase):
         self.assertEqual(self.object(copy)["prefab"], "player")
         self.do(dict(op="prefab", id="l1_camera", prefab="view"), refused="belongs to a scene")
 
+    def test_unpack(self):
+        looks = lambda: [{k: v for k, v in o.items() if k not in ("id", "prefab", "scripts", "depth")}
+                         for o in self.rpc["scene.layout"]("level1")["objects"]]
+        plain = looks()
+        coin = next(c for c in self.files()["prefabs/coin.prefab.json"]["objects"][0]["components"] if c["type"] == "Script")
+        self.do(dict(op="override", id="l1_coin1", component=coin["id"], field="worth", value=9),
+                dict(op="unpack", id="l1_coin1"))
+        mine = self.object("l1_coin1")
+        self.assertFalse({"prefab", "overrides"} & mine.keys())
+        self.assertEqual(next(c for c in mine["components"] if c["type"] == "Script")["values"]["worth"], 9)
+        self.do(dict(op="unpack", id="l1_coin1"), refused="not an instance")
+        self.assertEqual(looks(), plain)
+        # A prefab and back: the children, their links and the picture stay.
+        self.do(dict(op="add", id="level1", value=dict(id="hat", parent="l1_hero", components=[
+                    dict(type="Position2D", x=3, y=-4), dict(type="Sprite", asset="coin_art")])))
+        before = looks()
+        self.do(dict(op="prefab", id="l1_hero", prefab="player"))
+        # The first object of the prefab is moved while a child of the instance stands in the scene.
+        root = self.files()["prefabs/player.prefab.json"]["objects"][0]["id"]
+        self.do(dict(op="add", id=root, value=dict(type="Position2D", x=5, y=6)),
+                dict(op="add", id="level1", value=dict(id="tail", name="Tail", parent="l1_hero",
+                                                       components=[dict(type="Shape")])))
+        tail = next(o for o in self.rpc["scene.layout"]("level1")["objects"] if o["id"] == "tail")
+        self.do(dict(op="unpack", id="l1_hero"))
+        rows = {o["id"]: o for o in self.rpc["scene.layout"]("level1")["objects"]}
+        self.assertEqual((rows["tail"]["x"], rows["tail"]["y"]), (tail["x"], tail["y"]))
+        hero = next(o for o in before if o["name"] == rows["l1_hero"]["name"])
+        self.assertEqual((rows["l1_hero"]["x"], rows["l1_hero"]["y"]), (hero["x"] + 5, hero["y"] + 6))
+        hat = [o for o in rows.values() if o["depth"] == 1 and o["id"] != "tail" and o["sprites"]]
+        self.assertEqual([(o["x"], o["y"]) for o in hat], [(hero["x"] + 8, hero["y"] + 2)])
+
     def test_hidden_links_follow_copies(self):
         ident = self.do(dict(op="duplicate", id="l1_door"))["ids"][0]
         self.assertEqual(self.part(ident, "Exit")["object"], "l1_hero")
