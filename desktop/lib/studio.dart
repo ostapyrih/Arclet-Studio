@@ -2488,7 +2488,13 @@ class Studio extends ChangeNotifier {
         sending = null;
         final done = e['done'] == true;
         if (action != 'compare' || !done) {
-          note(done ? t('did.$action') : t('didNot', ['${e['reason']}']));
+          note(
+            !done
+                ? t('didNot', ['${e['reason']}'])
+                : action == 'queue'
+                ? t(e['queue'] ? 'queueIsOn' : 'queueIsOff')
+                : t('did.$action'),
+          );
         }
         // The website's texts may have come into game.json.
         if (action == 'sync' || action == 'link') readListing();

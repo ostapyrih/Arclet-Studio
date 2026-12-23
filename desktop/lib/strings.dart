@@ -950,6 +950,14 @@ const strings = <String, (String, String)>{
   'did.upload': ('Sources uploaded', 'Сорси завантажено'),
   'did.rebuild': ('Building again', 'Збираю ще раз'),
   'did.submit': ('Sent to review', 'Надіслано на ревʼю'),
+  'queueIsOn': (
+    'Players are matched in Development',
+    'Гравців у Development підбирає черга',
+  ),
+  'queueIsOff': (
+    'Matchmaking in Development is off',
+    'Підбір гравців у Development вимкнено',
+  ),
   'didNot': ('Arclet Network: {0}', 'Arclet Network: {0}'),
   'signIn': ('Sign in to Arclet ID', 'Увійти в Arclet ID'),
   'signOut': ('Sign out', 'Вийти'),
@@ -1464,6 +1472,10 @@ const strings = <String, (String, String)>{
     'Build the failed targets of this version again.',
     'Зібрати невдалі цілі цієї версії ще раз.',
   ),
+  'ask.release.queue': (
+    'Matchmaking of this version in Development on the server: {0}',
+    'Підбір гравців цієї версії в Development на сервері: {0}',
+  ),
   'ask.release.submit': (
     'Send this version to review for the Store.',
     'Надіслати цю версію на ревʼю для Store.',
@@ -1763,6 +1775,12 @@ const strings = <String, (String, String)>{
     'У Studio цей сервіс працює лише в Local. Для Development відкрий Developer Console.',
   ),
   'serviceReach': ('The run uses', 'Запуск використовує'),
+  'queueAbout': (
+    'The server matches players of an uploaded version only after you turn it on.',
+    'Сервер підбирає гравців для завантаженої версії лише після того, як ти це ввімкнеш.',
+  ),
+  'queueOn': ('Turn matchmaking on', 'Увімкнути підбір'),
+  'queueOff': ('Turn matchmaking off', 'Вимкнути підбір'),
   'openServices': ('Open Developer Console', 'Відкрити Developer Console'),
   'logFetching': ('Taking the build from the server', 'Беру збірку із сервера'),
   'logEnvironment': ('Services: {0}', 'Сервіси: {0}'),

@@ -174,6 +174,25 @@ class _ServicesPanelState extends State<ServicesPanel> {
           const SizedBox(height: 8),
           Text(context.t('developmentData'), style: context.small),
         ],
+        if (row['service'] == 'matchmaking') ...[
+          const SizedBox(height: 12),
+          Text(context.t('queueAbout')),
+          const SizedBox(height: 8),
+          // The server says what a change did, not what the queue was before.
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final on in const [true, false])
+                OutlinedButton(
+                  onPressed: studio.sending != null || studio.busy
+                      ? null
+                      : () => studio.ask('queue', {'enabled': on}),
+                  child: Text(context.t(on ? 'queueOn' : 'queueOff')),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         Wrap(
           spacing: 14,

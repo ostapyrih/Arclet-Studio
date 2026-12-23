@@ -76,6 +76,9 @@ class API(BaseHTTPRequestHandler):
             return self.reply(200, s.build or signed(s.source))
         if self.command == "GET" and not s.source:
             return self.reply(404, "404 page not found")
+        if path == "matchmaking/demo":
+            s.queue = json.loads(body)
+            return self.reply(200, {})
         if path == "releases/demo":
             digest = hashlib.sha512(body).hexdigest()
             if s.source not in (None, digest):
@@ -278,6 +281,18 @@ class StoreTest(unittest.TestCase):
             package.unlink()
             with self.assertRaisesRegex(ValueError, "release.fetch"):
                 self.core.launch("usb", port="mono")
+
+    def test_matchmaking_of_the_uploaded_build(self):
+        self.ask("release.create")
+        self.assertIn("Upload version 1.2.3", self.ask("release.queue", enabled=True)["reason"])
+        self.ask("release.upload")
+        for enabled in (True, False):
+            state = self.ask("release.queue", enabled=enabled)
+            self.assertEqual((state["done"], state["queue"]), (True, enabled))
+            self.assertEqual(self.server.queue, dict(version=0x10203, buildSHA512=self.server.source,
+                                                     enabled=enabled, environment="development"))
+        with self.assertRaises(ValueError):
+            self.core.methods()["release.queue"](enabled="yes")
 
     def test_a_terminal_runs_development_like_the_window(self):
         from arclet_studio import run

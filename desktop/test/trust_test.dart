@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/pages/needs.dart';
+import 'package:arclet_studio_ui/pages/services.dart';
 import 'package:arclet_studio_ui/pages/store.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/reasons.dart';
@@ -207,6 +208,70 @@ void main() {
     core.answers['file.write'] = (_) => throw StateError('changed');
     expect(await studio.settle(), isFalse);
     expect(studio.drafts['a.cpp']?.text, 'int c;');
+    await studio.shutdown();
+  });
+
+  testWidgets('matchmaking of Development is turned on from Services', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final core = _Core(), studio = _Studio(core)..core = core;
+    final asked = <Json>[];
+    core.answers['release.queue'] = (p) {
+      asked.add(p);
+      return <String, dynamic>{};
+    };
+    core.answers['services.read'] = (_) => <String, dynamic>{
+      'services': [
+        {
+          'service': 'matchmaking',
+          'declared': true,
+          'environments': ['Local', 'Development'],
+        },
+      ],
+    };
+    studio
+      ..project = {'path': '/game'}
+      ..environment = 'Development'
+      ..service = 'matchmaking';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: studioTheme(Brightness.light),
+        home: Language(
+          code: 'en',
+          child: Material(child: ServicesPanel(studio)),
+        ),
+      ),
+    );
+    await studio.readServices();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: studioTheme(Brightness.light),
+        home: Language(
+          code: 'en',
+          child: Material(child: ServicesPanel(studio, key: UniqueKey())),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Turn matchmaking on'));
+    await tester.pump();
+    expect(asked, [
+      {'enabled': true},
+    ]);
+    expect(studio.sending, 'queue');
+    studio.event({
+      'event': 'release',
+      'path': '/game',
+      'action': 'queue',
+      'done': true,
+      'queue': true,
+    });
+    expect(studio.sending, isNull);
+    expect(studio.lines.last.text, contains('Players are matched'));
+    await tester.pumpWidget(const SizedBox());
     await studio.shutdown();
   });
 

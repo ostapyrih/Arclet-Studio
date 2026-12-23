@@ -70,7 +70,7 @@ class AccountTest(unittest.TestCase):
     def test_projects_belong_to_the_window(self):
         from arclet_studio import agent
         self.assertIn("account.projects", agent.PRIVATE)
-        for name in ("create", "sync", "upload", "rebuild", "submit"):
+        for name in ("create", "sync", "upload", "rebuild", "submit", "queue"):
             self.assertIs(agent.POLICY["release." + name], agent.ALWAYS)
 
     def test_without_cli_or_store(self):

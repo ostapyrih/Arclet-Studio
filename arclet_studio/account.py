@@ -266,17 +266,22 @@ class Account:
                     Authorization="Bearer " + token).close()
 
     @staticmethod
-    def _fetch(root, game, version, module, base, token, chip):
-        """The exact build of the server for the console that runs in Development."""
-        auth = dict(Authorization="Bearer " + token)
+    def uploaded(game, version, module, base, token):
+        """This version as the server holds it."""
         try:
-            with module.get(base, f"/api/v1/developer/releases/{game}/{version}", **auth) as response:
-                release = json.loads(response.read(1 << 20))
+            with module.get(base, f"/api/v1/developer/releases/{game}/{version}", Authorization="Bearer " + token) as response:
+                return json.loads(response.read(1 << 20))
         except HTTPError as exc:
             if exc.code != 404:
                 raise
             exc.close()
             raise ValueError(f"Upload version {version} to the server first") from None
+
+    @staticmethod
+    def _fetch(root, game, version, module, base, token, chip):
+        """The exact build of the server for the console that runs in Development."""
+        auth = dict(Authorization="Bearer " + token)
+        release = Account.uploaded(game, version, module, base, token)
         build = next(t for t in release["targets"] if t["target"] == chip)
         if build["status"] != "built":
             raise ValueError(f"The server has not built version {version} for {chip}: {build['status']}")
@@ -291,6 +296,16 @@ class Account:
         folder.mkdir(exist_ok=True)
         (folder / f"{game}.development.pub").write_text(key + "\n", "ascii")
         (folder / f"{game}.development.arc").write_bytes(blob)
+
+    @staticmethod
+    def _queue(root, game, version, module, base, token, enabled):
+        """Matchmaking of this uploaded build in Development. The server keeps it off until the author turns it on."""
+        major, minor, patch = map(int, version.split("."))
+        body = dict(version=major << 16 | minor << 8 | patch, enabled=enabled, environment="development",
+                    buildSHA512=Account.uploaded(game, version, module, base, token)["source_digest"])
+        module.post(base, f"/api/v1/developer/matchmaking/{game}", json.dumps(body).encode(),
+                    Authorization="Bearer " + token).close()
+        return dict(queue=enabled)
 
     @staticmethod
     def _rebuild(root, game, version, module, base, token):

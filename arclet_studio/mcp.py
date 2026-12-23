@@ -1106,15 +1106,17 @@ def store_page(s, values=None, slot=None, source=None, capture=False):
     return s.call("listing.read")
 
 
-@tool("account.state release.status release.create release.link release.compare release.sync release.upload release.rebuild release.submit "
+@tool("account.state release.status release.create release.link release.compare release.sync release.upload release.rebuild release.submit release.queue "
       "editor.open editor.recover editor.save", action=choice(
       "Without it, only the state. create: a project for this game on the server. link: tie it to the existing project `game`. compare: what a sync would send, take or has in conflict. sync: send the Store page. upload: send the "
       "sources of this version and build them for every console. rebuild: failed targets again. submit: send the built version "
-      "to review. The person confirms each except compare", "create", "link", "compare", "sync", "upload", "rebuild", "submit"),
+      "to review. queue: turn matchmaking of the uploaded build in Development on or off, as `enabled` says; the server keeps it off at "
+      "first and then refuses arc::Matchmaking with 409. The person confirms each except compare", "create", "link", "compare", "sync", "upload", "rebuild", "submit", "queue"),
       game=text("link: the Game ID of a project on the server"),
       prefer=dict(type="object", description="sync: which side stays for each field compare shows in conflict",
-                  additionalProperties=choice("", "local", "remote")))
-def server_release(s, action=None, game=None, prefer=None):
+                  additionalProperties=choice("", "local", "remote")),
+      enabled=dict(type="boolean", description="queue: whether players are matched"))
+def server_release(s, action=None, game=None, prefer=None, enabled=None):
     """The game on Arclet Network: its project, builds of this version for each console and reviews, when the person is signed in."""
     state = s.call("account.state")
     if not state["signedIn"]:
@@ -1126,6 +1128,8 @@ def server_release(s, action=None, game=None, prefer=None):
         options = dict(game=game)
     elif action == "sync" and prefer:
         options = dict(prefer=prefer)
+    elif action == "queue":
+        options = dict(enabled=enabled)
     return ask_server(s, action, **options)
 
 

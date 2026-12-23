@@ -21,6 +21,8 @@ Future<bool> askAgent(
       (question['method'] == 'git.publish'
           ? '${params['owner'] == null ? '' : '${params['owner']}/'}${params['name']} '
                 '(${studio.t(params['private'] == false ? 'ghPublic' : 'ghPrivate')})'
+          : question['method'] == 'release.queue'
+          ? studio.t(params['enabled'] == true ? 'queueOn' : 'queueOff')
           : null) ??
       params['source'] ??
       params['message'] ??

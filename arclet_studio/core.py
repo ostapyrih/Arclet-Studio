@@ -639,6 +639,11 @@ class Core:
             raise ValueError("Expected usb or qemu")
         return self.account.request(self.project(), "fetch", chip=CHIPS[target])
 
+    def queue(self, enabled):
+        if type(enabled) is not bool:
+            raise ValueError("Expected enabled")
+        return self.account.request(self.project(), "queue", enabled=enabled)
+
     def link(self, game):
         self.idle()  # a run and its saves belong to the Game ID
         return self.account.request(self.project(), "link", to=sdk.game_id(game))
@@ -983,7 +988,7 @@ class Core:
             "release.sync": self.sync_listing, "release.link": self.link,
             "release.upload": lambda: self.account.request(self.project(), "upload"),
             "release.rebuild": lambda: self.account.request(self.project(), "rebuild"),
-            "release.fetch": self.fetch,
+            "release.fetch": self.fetch, "release.queue": self.queue,
             "release.submit": lambda: self.account.request(self.project(), "submit"),
             "settings.read": lambda: settings.read(self.project()), "settings.write": self.write_settings,
             "listing.read": lambda: listing.read(self.project()), "listing.write": self.write_listing,
