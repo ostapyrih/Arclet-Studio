@@ -212,7 +212,18 @@ class SettingsWindow extends StatelessWidget {
         ),
         const VerticalDivider(),
         Expanded(
+          // A page reads what it shows when it opens, so it opens again once
+          // Core and the project are there.
+          key: ValueKey('${studio.coreVersion} ${studio.path}'),
           child: switch (page) {
+            'game' ||
+            'store' ||
+            'versions' when studio.project == null => Center(
+              child: Text(
+                studio.lastError ?? context.t('loading'),
+                style: context.small,
+              ),
+            ),
             'game' => ProjectPage(studio),
             'store' => StorePage(studio, key: const ValueKey('store')),
             'versions' => StorePage(

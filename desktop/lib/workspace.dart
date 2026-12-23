@@ -605,7 +605,10 @@ class _WorkspaceState extends State<Workspace> {
                 ),
               ],
             ),
-            'services' => ServicesPanel(studio),
+            'services' => ServicesPanel(
+              studio,
+              key: ValueKey('${studio.coreVersion} ${studio.path}'),
+            ),
             'profiler' => _profiler(),
             _ => LogView(
               studio.lines,
