@@ -186,9 +186,8 @@ void main() {
     await studio.shutdown();
   });
 
-  testWidgets('closing the window saves open code or asks about it', (
-    tester,
-  ) async {
+  // Looks at the real disk, so it runs in real time.
+  test('closing the window saves open code or asks about it', () async {
     final core = _Core(), studio = _Studio(core)..core = core;
     final written = <String>[];
     core.answers['file.write'] = (p) {
@@ -198,9 +197,7 @@ void main() {
     studio
       ..docs['a.cpp'] = const Doc('int a;', false)
       ..edited('a.cpp', 'int b;');
-    final settled = studio.settle();
-    await tester.pumpAndSettle();
-    expect(await settled, isTrue);
+    expect(await studio.settle(), isTrue);
     expect(written, ['int b;']);
     expect(studio.drafts, isEmpty);
     // Changed on the disk meanwhile: the window stays until the author chooses.
@@ -208,10 +205,7 @@ void main() {
       ..edited('a.cpp', 'int c;')
       ..clashes['a.cpp'] = 'int d;';
     core.answers['file.write'] = (_) => throw StateError('changed');
-    final again = studio.settle();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pumpAndSettle();
-    expect(await tester.runAsync(() => again), isFalse);
+    expect(await studio.settle(), isFalse);
     expect(studio.drafts['a.cpp']?.text, 'int c;');
     await studio.shutdown();
   });
