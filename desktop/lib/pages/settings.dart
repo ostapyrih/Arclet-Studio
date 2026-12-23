@@ -7,6 +7,7 @@ import '../updates.dart';
 import '../agent.dart';
 import 'account.dart';
 import 'project.dart';
+import 'projects.dart';
 import 'sdk.dart';
 import 'store.dart';
 
@@ -128,8 +129,9 @@ class LookPage extends StatelessWidget {
   }
 }
 
-/// The sections of the settings window. The first three need a project.
+/// The sections of the manager and of the settings of a project.
 const sections = {
+  'projects': Icons.grid_view_rounded,
   'game': Icons.videogame_asset_outlined,
   'store': Icons.storefront_outlined,
   'versions': Icons.rocket_launch_outlined,
@@ -140,14 +142,15 @@ const sections = {
   'look': Icons.palette_outlined,
 };
 
-class SettingsWindow extends StatelessWidget {
+class SectionsPage extends StatelessWidget {
   final Studio studio;
-  const SettingsWindow(this.studio, {super.key});
+  const SectionsPage(this.studio, {super.key});
 
   static Map<String, IconData> of(Studio studio) => {
     for (final e in sections.entries)
-      if (studio.folder != null ||
-          !const {'game', 'store', 'versions', 'agents'}.contains(e.key))
+      if (studio.folder != null
+          ? e.key != 'projects'
+          : !const {'game', 'store', 'versions', 'agents'}.contains(e.key))
         e.key: e.value,
   };
 
@@ -227,6 +230,7 @@ class SettingsWindow extends StatelessWidget {
                 style: context.small,
               ),
             ),
+            'projects' => ProjectsPage(studio),
             'game' => ProjectPage(studio),
             'store' => StorePage(studio, key: const ValueKey('store')),
             'versions' => StorePage(

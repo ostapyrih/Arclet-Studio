@@ -8,7 +8,7 @@ import 'updates.dart';
 
 /// What a window of Studio is for.
 enum Role {
-  /// The projects of this computer.
+  /// The projects of this computer, with its SDKs, account and updates.
   manager,
 
   /// One project: its scenes, code and running game.
@@ -17,7 +17,7 @@ enum Role {
   /// The consoles a game can run on.
   devices,
 
-  /// Settings, the account and SDKs; with a project also its Store page.
+  /// One project: its Store page, versions and settings, and those of Studio.
   settings,
 }
 

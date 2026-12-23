@@ -127,9 +127,7 @@ void main() {
     expect(find.text('New game'), findsOneWidget);
     expect(find.text('Run'), findsNothing);
     expect(find.text('Services'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    final studio = window(Role.settings);
-    await tester.pumpWidget(StudioApp(studio));
+    // The manager holds the sections of this computer itself.
     // Without a game there is nothing to set in it.
     expect(find.text('Store page'), findsNothing);
     for (final page in ['SDK', 'Software updates', 'Look and language']) {
@@ -240,7 +238,6 @@ void main() {
     for (final (role, folder, scenes) in [
       (Role.manager, null, false),
       (Role.devices, null, false),
-      (Role.settings, null, false),
       (Role.settings, '/game', false),
       (Role.editor, '/game', false),
       (Role.editor, '/game', true),
@@ -277,7 +274,7 @@ void main() {
         }
 
         await look('start');
-        if (role == Role.settings) {
+        if (role == Role.settings || role == Role.manager) {
           for (final page in sections.keys) {
             studio.prefs.change(() => studio.prefs.page = page);
             await look(page);
@@ -320,7 +317,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = window(Role.settings)
+    final studio = fake()
       ..catalog = [
         version('0.2.2'),
         version('0.2.1', projects: ['/games/jumper']),
@@ -654,7 +651,7 @@ void main() {
     tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = window(Role.settings)..account = {'signedIn': true};
+    final studio = fake()..account = {'signedIn': true};
     studio.prefs.page = 'account';
     await tester.pumpWidget(StudioApp(studio));
     studio.event({
@@ -675,7 +672,7 @@ void main() {
       ],
     });
     await tester.pump();
-    expect(find.text('Dev'), findsOneWidget);
+    expect(find.text('Dev'), findsWidgets);
     expect(find.text('In review'), findsOneWidget);
     expect(find.text('Tester'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

@@ -48,7 +48,7 @@ Future<void> main(List<String> args) async {
   final folder = named == null ? null : Windows.canonical(named);
   final role = args.contains('--devices')
       ? Role.devices
-      : args.contains('--settings')
+      : args.contains('--settings') && folder != null
       ? Role.settings
       : null;
   final section = args.where((a) => a.startsWith('--section=')).firstOrNull;
@@ -221,7 +221,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       prefs.reload();
       studio.lookAtDisk();
       if (studio.editing) studio.refreshGit();
-      if (studio.role == Role.settings) studio.refreshSdk();
+      studio.lookAtSdk();
       studio.noticeAccount();
     } else {
       studio.send(0);
@@ -327,7 +327,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return true;
   }
 
-  /// The bar of the windows around the editor.
+  /// The bar of the manager.
   Widget _bar(double width) {
     final c = context.c;
     return Container(
@@ -360,15 +360,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             wide: width > 900,
             open: () => studio.showSettings('account'),
           ),
-          IconButton(
-            tooltip: context.t('devices'),
+          TextButton.icon(
             onPressed: studio.showDevices,
             icon: const Icon(Icons.devices_other_outlined, size: 20),
-          ),
-          IconButton(
-            tooltip: context.t('settings'),
-            onPressed: () => studio.showSettings('sdk'),
-            icon: const Icon(Icons.settings_outlined, size: 20),
+            label: Text(context.t('devices')),
           ),
         ],
       ),
@@ -433,10 +428,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           ],
           Expanded(
             child: switch (studio.role) {
-              Role.manager => ProjectsPage(studio),
+              Role.manager || Role.settings => SectionsPage(studio),
               Role.editor => Workspace(studio, run: run),
               Role.devices => DevicesPage(studio),
-              Role.settings => SettingsWindow(studio),
             },
           ),
           _status(),

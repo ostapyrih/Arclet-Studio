@@ -252,18 +252,25 @@ class _NewGameState extends State<NewGame> {
   String template = '2d';
   final displays = {'color', 'mono'};
 
-  List<String> get ready => [
+  /// SDKs this game can start on, the newest first; a missing one is downloaded.
+  Map<String, bool> get offered => {
     for (final row in widget.studio.catalog)
-      if (row['installed'] && row['compatible']) row['version'],
-  ];
+      if (row['compatible'] && (row['installed'] || row['published']))
+        row['version']: row['installed'],
+  };
 
   bool get valid =>
       RegExp(r'^[a-z0-9_-]{1,27}$').hasMatch(id.text) &&
       folder.text.trim().isNotEmpty &&
-      ready.isNotEmpty &&
+      offered.isNotEmpty &&
       displays.isNotEmpty;
 
-  String get chosen => sdk ?? ready.first;
+  String get chosen {
+    final all = offered;
+    return all.containsKey(sdk)
+        ? sdk!
+        : all.keys.firstWhere((v) => all[v]!, orElse: () => all.keys.first);
+  }
 
   Future<void> create() async {
     if (!valid || working) return;
@@ -337,7 +344,12 @@ class _NewGameState extends State<NewGame> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.studio,
+    builder: (context, _) => _dialog(context),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
     title: Text(context.t('newGame')),
     content: SizedBox(
       width: 480,
@@ -428,22 +440,35 @@ class _NewGameState extends State<NewGame> {
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
-            if (ready.isEmpty)
+            if (offered.isEmpty)
               Text(
                 context.t('needSdk'),
                 style: context.small.copyWith(color: context.c.rose),
               )
             else
               DropdownButton<String>(
+                isExpanded: true,
                 value: chosen,
                 items: [
-                  for (final version in ready)
+                  for (final MapEntry(key: version, value: installed)
+                      in offered.entries)
                     DropdownMenuItem(
                       value: version,
-                      child: Text('SDK $version'),
+                      child: Text(
+                        installed
+                            ? 'SDK $version'
+                            : 'SDK $version  ·  ${context.t('willDownload')}',
+                      ),
                     ),
                 ],
-                onChanged: (value) => setState(() => sdk = value),
+                onChanged: working
+                    ? null
+                    : (value) => setState(() => sdk = value),
+              ),
+            if (working)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: LinearProgressIndicator(),
               ),
             if (error != null)
               Text(

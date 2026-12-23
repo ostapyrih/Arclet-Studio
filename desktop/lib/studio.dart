@@ -515,6 +515,10 @@ class Studio extends ChangeNotifier {
   }) async {
     String? made;
     await _guard(() async {
+      await refreshSdk();
+      if (!catalog.any((r) => r['version'] == sdk && r['installed'])) {
+        await _install(sdk);
+      }
       final Json result = await core!.call('project.create', {
         'path': folder,
         'title': title,
@@ -1234,10 +1238,16 @@ class Studio extends ChangeNotifier {
   Future<void> showDevices() =>
       _window(() => windows!.open(null, role: Role.devices));
 
-  /// Opens a section of the settings, with the Store page of this project.
-  Future<void> showSettings(String section) => _window(
-    () => windows!.open(folder, role: Role.settings, section: section),
-  );
+  /// Opens a section: of the manager, or of the settings of this project.
+  Future<void> showSettings(String section) async => manager
+      ? prefs.change(() => prefs.page = section)
+      : _window(
+          () => windows!.open(
+            folder,
+            role: folder == null ? null : Role.settings,
+            section: section,
+          ),
+        );
 
   /// What another window asks this one for.
   Future<bool> _asked(String word, String argument) async {
@@ -1279,11 +1289,21 @@ class Studio extends ChangeNotifier {
 
   Future<void> refreshSdk() async {
     final rows = await core!.call('sdk.catalog', {
-      if (role == Role.settings) 'projects': prefs.recent,
+      if (manager || role == Role.settings) 'projects': prefs.recent,
     });
     catalog = List<Json>.from(rows);
     tools = await core!.call('tools.check');
     notifyListeners();
+  }
+
+  /// Another window may have installed or removed one meanwhile.
+  Future<void> lookAtSdk() async {
+    if (core == null || busy || closed) return;
+    try {
+      await refreshSdk();
+    } catch (e) {
+      if (core != null) failure(e);
+    }
   }
 
   // Devices and the tools they need

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
+import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/pages/files.dart';
 import 'package:arclet_studio_ui/pages/projects.dart';
@@ -143,6 +144,42 @@ void main() {
     await studio.shutdown();
   });
 
+  testWidgets('a new game offers an SDK that is not installed yet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Map<String, dynamic> row(String version, bool installed, bool compatible) =>
+        {
+          'version': version,
+          'installed': installed,
+          'published': true,
+          'compatible': compatible,
+        };
+    final core = _Sdks([row('0.2.9', false, true), row('0.2.8', true, false)]);
+    final studio = fake()
+      ..core = core
+      ..catalog = core.rows;
+    await tester.pumpWidget(
+      MaterialApp(home: Material(child: NewGame(studio))),
+    );
+    await tester.enterText(find.byType(TextField).first, 'my-game');
+    await tester.enterText(find.byType(TextField).last, '/games');
+    await tester.pump();
+    expect(find.textContaining('will be downloaded'), findsOneWidget);
+    final create = find.widgetWithText(FilledButton, 'Create');
+    expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+    // Another window installs it: the open dialog sees that.
+    core.rows = [row('0.2.9', true, true)];
+    await studio.lookAtSdk();
+    await tester.pump();
+    expect(find.text('SDK 0.2.9'), findsOneWidget);
+    expect(find.textContaining('will be downloaded'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await studio.shutdown();
+  });
+
   testWidgets('asset settings, their mistakes and a changed original', (
     tester,
   ) async {
@@ -243,6 +280,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await studio.shutdown();
   });
+}
+
+class _Sdks implements Core {
+  List<Json> rows;
+  _Sdks(this.rows);
+  @override
+  Future<dynamic> call(String method, [Object? params]) async =>
+      method == 'sdk.catalog' ? rows : <String, dynamic>{};
+  @override
+  Future<void> close() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _Fake extends Studio {

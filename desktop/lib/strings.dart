@@ -1209,9 +1209,10 @@ const strings = <String, (String, String)>{
   ),
   'switchSdk': ('Switch', 'Перейти'),
   'needSdk': (
-    'Install a compatible SDK first.',
-    'Спершу встанови сумісний SDK.',
+    'This Studio found no SDK for a new game. Look at the SDK page.',
+    'Studio не знайшла SDK для нової гри. Глянь на сторінку SDK.',
   ),
+  'willDownload': ('will be downloaded', 'завантажиться'),
   'sdkShared': (
     'Versions are kept side by side and shared with the arclet CLI.',
     'Версії зберігаються поруч і спільні з CLI arclet.',
