@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'core.dart';
 import 'editor.dart';
 import 'sheet.dart';
+import 'space.dart';
+import 'studio.dart';
 import 'theme.dart';
 
 /// Something on its way from the assets or the tree: an asset, a prefab, a
@@ -196,6 +198,197 @@ class ScenePicture extends StatelessWidget {
       },
     ),
   );
+}
+
+/// The first screen of a scene, small: what a player sees when it opens.
+class SceneFace extends StatefulWidget {
+  final Studio studio;
+  final String id;
+
+  /// Shown until the picture is there, and for a scene in 3D or one without any.
+  final Widget icon;
+  const SceneFace(this.studio, this.id, this.icon, {super.key});
+  @override
+  State<SceneFace> createState() => _SceneFaceState();
+}
+
+class _SceneFaceState extends State<SceneFace> {
+  Json? _layout;
+  Object? _of;
+  bool _asking = false;
+  SceneEditor get editor => widget.studio.editor;
+
+  @override
+  void didUpdateWidget(SceneFace old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id) _layout = _of = null;
+  }
+
+  /// Every edit brings new files, so one more look is enough after each.
+  Future<void> _read() async {
+    final files = editor.files;
+    if (_asking || identical(files, _of)) return;
+    _asking = true;
+    _of = files;
+    Json? next;
+    try {
+      next = await widget.studio.core?.call('scene.layout', {'id': widget.id});
+    } catch (_) {
+      // The scene is being repaired or has just gone.
+    }
+    _asking = false;
+    if (mounted) setState(() => _layout = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!identical(editor.files, _of)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _read();
+      });
+    }
+    final Json? layout = _layout;
+    if (layout == null) return widget.icon;
+    final prefs = widget.studio.prefs;
+    final screen = prefs.display == 'mono'
+        ? const Size(128, 64)
+        : const Size(160, 120);
+    final shapes = [
+      for (final s in _shapesOf(editor, layout, screen, prefs.gameLanguage))
+        // Frames of boxes and marks are for the editor.
+        if (s.kind != 'box' && s.kind != 'mark') s,
+    ];
+    if (shapes.isEmpty) return widget.icon;
+    return FittedBox(
+      child: ClipRect(
+        child: CustomPaint(
+          size: screen,
+          painter: _Painter(
+            shapes,
+            editor,
+            editor.tint(layout['background']),
+            screen,
+            1,
+            Offset.zero,
+            const {},
+            (0, 0),
+            0,
+            false,
+            null,
+            const {},
+            null,
+            const {},
+            bare: true,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Place _placeOf(Json live) => Place(
+  live['x'],
+  live['y'],
+  live['z'],
+  live['yaw'],
+  live['pitch'],
+  live['roll'],
+);
+
+/// The camera of the running game when the scene is in 3D.
+Eye? _eyeOf(Json state, Json? layout) {
+  final Json? camera = layout?['camera'];
+  if (camera == null) return null;
+  for (final Json live in state['objects']) {
+    if (live['id'] == camera['id'] && live['z'] != null) {
+      return Eye.game(_placeOf(live), camera['horizon'] ?? 60);
+    }
+  }
+  return null;
+}
+
+/// The object of the running game under a point of its screen, the front one.
+Json? runningAt(
+  SceneEditor editor,
+  Json state,
+  Json? layout,
+  Map<String, Json> prefabs,
+  Offset point,
+  Size screen,
+  String language,
+) {
+  final eye = _eyeOf(state, layout);
+  if (eye != null) {
+    // In 3D the nearest middle counts: a player clicks at the body of a thing.
+    (double, Json)? near;
+    for (final Json live in state['objects']) {
+      if (live['visible'] == false ||
+          live['z'] == null ||
+          live['id'] == layout?['camera']?['id']) {
+        continue;
+      }
+      final seen = eye.project(_placeOf(live).point);
+      if (seen == null) continue;
+      final far = (seen - point).distance;
+      if (far < 24 && (near == null || far < near.$1)) near = (far, live);
+    }
+    if (near != null) return near.$2;
+  }
+  final camera = List<num>.from(state['camera'] ?? const [0, 0]);
+  final placed = {
+    for (final Json o in layout?['objects'] ?? const []) o['id'] as String: o,
+  };
+  (int, int, Json)? best;
+  for (final (i, Json live) in List<Json>.from(state['objects']).indexed) {
+    if (live['visible'] == false || live['z'] != null) continue;
+    final String id = live['id'];
+    // What a Spawner made is drawn as its prefab.
+    final from = live['copy'] == true && !placed.containsKey(id)
+        ? prefabs.values
+              .where((p) => (p['objects'] as List).any((o) => o['id'] == id))
+              .firstOrNull
+        : null;
+    final Json? object = from == null
+        ? placed[id]
+        : (from['objects'] as List).firstWhere((o) => o['id'] == id);
+    if (object == null) continue;
+    final by = anchorOf(object, screen);
+    final fixed = object['anchor'] != null;
+    final Json? layer = object['layer'];
+    final look = fixed
+        ? Offset.zero
+        : Offset(
+            camera[0] * (layer?['move_x'] ?? 100) / 100,
+            camera[1] * (layer?['move_y'] ?? 100) / 100,
+          );
+    // Where it was in the scene, and how far it has gone since.
+    final start = Offset(
+      (object['x'] as num).toDouble(),
+      (object['y'] as num).toDouble(),
+    );
+    final now = Offset(
+      (live['x'] as num).toDouble(),
+      (live['y'] as num).toDouble(),
+    );
+    final shapes = _shapesOf(
+      editor,
+      {
+        'objects': [object],
+      },
+      screen,
+      language,
+    ).where((s) => s.kind != 'mark');
+    for (final shape in shapes) {
+      final area = shape.area.shift(
+        (fixed ? now - by : now) - start - (fixed ? Offset.zero : look),
+      );
+      if (!area.contains(point)) continue;
+      // A level is behind what stands in it, whatever the order.
+      final rank = shape.kind == 'tiles' ? -10000 : shape.order;
+      if (best == null || rank >= best.$1) best = (rank, i, live);
+    }
+  }
+  return best?.$3;
 }
 
 /// The scene as it starts, where objects are picked, moved, painted and dropped.
@@ -555,6 +748,9 @@ class _Painter extends CustomPainter {
   final Map<(int, int), int> stroke;
   final (int, int)? hover;
   final Set<String> selected;
+
+  /// Only what the console draws, without the frame and the size.
+  final bool bare;
   const _Painter(
     this.shapes,
     this.editor,
@@ -569,8 +765,9 @@ class _Painter extends CustomPainter {
     this.layer,
     this.stroke,
     this.hover,
-    this.selected,
-  );
+    this.selected, {
+    this.bare = false,
+  });
 
   Rect _view(Rect area) => Rect.fromLTWH(
     area.left * scale + origin.dx,
@@ -821,6 +1018,7 @@ class _Painter extends CustomPainter {
       }
     }
     models();
+    if (bare) return;
     _brush(canvas, paint);
     outline
       ..strokeWidth = 1

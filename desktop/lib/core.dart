@@ -110,6 +110,9 @@ class Core {
     );
   }
 
+  /// Ends a Core that does not answer any more. The `disconnected` event follows.
+  void kill() => process.kill(ProcessSignal.sigkill);
+
   Future<void> close() async {
     try {
       await process.stdin.close();

@@ -12,12 +12,18 @@ Future<void> openProject(Studio studio) async {
   if (folder != null) await studio.edit(folder);
 }
 
-Future<void> newProject(BuildContext context, Studio studio) =>
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Language(code: studio.prefs.code, child: NewGame(studio)),
-    );
+Future<void> newProject(
+  BuildContext context,
+  Studio studio, [
+  String template = '2d',
+]) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => Language(
+    code: studio.prefs.code,
+    child: NewGame(studio, template: template),
+  ),
+);
 
 class ProjectsPage extends StatelessWidget {
   final Studio studio;
@@ -56,7 +62,7 @@ class ProjectsPage extends StatelessWidget {
         ),
       ],
       child: recent.isEmpty
-          ? Center(child: Text(context.t('openHint'), style: context.small))
+          ? _Start(studio)
           : ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
@@ -106,6 +112,74 @@ class ProjectsPage extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The manager without projects yet: what a game can begin with.
+class _Start extends StatelessWidget {
+  final Studio studio;
+  const _Start(this.studio);
+
+  static const _icons = {
+    '2d': Icons.image_outlined,
+    'platformer': Icons.directions_run_rounded,
+    '3d': Icons.view_in_ar_outlined,
+    'code': Icons.code_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(context.t('startWith'), style: context.heading),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final MapEntry(key: name, value: icon) in _icons.entries)
+              SizedBox(
+                width: 250,
+                height: 150,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: studio.busy
+                        ? null
+                        : () => newProject(context, studio, name),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(icon, size: 28, color: context.c.mint),
+                          const SizedBox(height: 10),
+                          Text(
+                            context.t('template_$name'),
+                            style: context.heading,
+                          ),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: Text(
+                              context.t('template_${name}_hint'),
+                              overflow: TextOverflow.fade,
+                              style: context.small,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(context.t('openHint'), style: context.small),
+      ],
+    ),
+  );
 }
 
 /// The folder new projects go to: beside the last one.
@@ -239,7 +313,8 @@ class _CloneGameState extends State<CloneGame> {
 
 class NewGame extends StatefulWidget {
   final Studio studio;
-  const NewGame(this.studio, {super.key});
+  final String template;
+  const NewGame(this.studio, {super.key, this.template = '2d'});
   @override
   State<NewGame> createState() => _NewGameState();
 }
@@ -249,7 +324,7 @@ class _NewGameState extends State<NewGame> {
   late final folder = TextEditingController(text: projectsHome(widget.studio));
   String? sdk, error;
   bool working = false, repository = true;
-  String template = '2d';
+  late String template = widget.template;
   final displays = {'color', 'mono'};
 
   /// SDKs this game can start on, the newest first; a missing one is downloaded.

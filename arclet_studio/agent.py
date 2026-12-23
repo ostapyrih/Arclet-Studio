@@ -37,7 +37,7 @@ POLICY = {
     "project.files": READ, "project.validate": READ, "project.build": READ, "project.bundle": READ,
     "project.add": outside, "file.read": READ, "file.write": WRITE,
     "file.move": WRITE, "file.remove": ALWAYS,
-    "file.restore": WRITE, "project.search": READ,
+    "file.restore": WRITE, "file.duplicate": WRITE, "project.search": READ,
     "editor.open": READ, "editor.apply": WRITE, "editor.undo": WRITE, "editor.redo": WRITE,
     "editor.save": WRITE, "editor.compare": READ, "editor.recover": WRITE,
     "editor.reload": lambda params, core: params.get("discard") is True,

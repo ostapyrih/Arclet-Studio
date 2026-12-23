@@ -1,4 +1,5 @@
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -141,6 +142,87 @@ class FilesTest(unittest.TestCase):
         self.rpc["editor.save"]()
         with self.assertRaisesRegex(ValueError, "used by .+ in .+"):
             self.rpc["file.remove"]("prefabs/coin.prefab.json")
+
+    def test_history_of_files(self):
+        root = self.make("platformer")
+        undo, redo = self.rpc["editor.undo"], self.rpc["editor.redo"]
+        every = lambda: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        # An instance taken apart again gets new IDs.
+        same = lambda files: {n: re.sub(rb"id_[0-9a-f]{32}", b"id", b) for n, b in files.items()}
+        (root / "notes.txt").write_text("mine")
+        self.rpc["editor.open"]()
+        self.assertTrue(self.rpc["editor.apply"]([dict(op="set", id="level1", field="name", value="One")])["applied"])
+        self.rpc["editor.save"]()
+        states = [every()]
+        self.rpc["file.remove"](["prefabs/coin.prefab.json", "notes.txt"])
+        states.append(every())
+        self.rpc["file.move"]("scripts/player.cpp", "scripts/hero.cpp")
+        states.append(every())
+        made = self.rpc["file.duplicate"](["scripts/hero.cpp", "scenes/level1.scene.json"])["path"]
+        self.assertEqual(made[0], "scripts/hero_2.cpp")
+        self.assertIn("game_scripts::Player_2", (root / made[0]).read_text())
+        self.assertEqual(scenes.use(root), ("scenes", None))
+        states.append(every())
+        self.assertEqual(self.rpc["project.files"]()["undo"], 4)
+        for before, action in ((2, "remove"), (1, "move"), (0, "restore")):
+            self.assertEqual(undo()["file"]["action"], action)
+            self.assertEqual(every(), states[before])
+        self.assertEqual(self.rpc["editor.open"]()["files"]["scenes/level1.scene.json"]["name"], "One")
+        for after in (1, 2, 3):
+            redo()
+            self.assertEqual(same(every()), same(states[after]))
+        for _ in range(3):
+            undo()
+        self.assertNotIn("file", undo())  # and the edit of the scene before them
+        self.assertNotEqual(self.rpc["editor.open"]()["files"]["scenes/level1.scene.json"]["name"], "One")
+
+    def test_write_over_what_was_read(self):
+        """A save never replaces a version its author has not seen."""
+        root, path = self.make("platformer"), "scripts/player.cpp"
+        file = root / path
+        old = file.read_text(encoding="utf-8")
+        file.write_text("// agent\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "was changed outside"):
+            self.rpc["file.write"](path, "// mine\n", was=old)
+        self.assertEqual(file.read_text(encoding="utf-8"), "// agent\n")
+        self.rpc["file.write"](path, "// mine\n", was="// agent\n")
+        file.write_bytes(b"\xef\xbb\xbf// bom\n")
+        self.rpc["file.write"](path, "// mine\n", was="// bom\n")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.rpc["file.write"](path, "// new\n", create=True)
+        file.unlink()
+        with self.assertRaisesRegex(ValueError, "was deleted outside"):
+            self.rpc["file.write"](path, "// mine\n", was="// mine\n")
+        self.assertFalse(file.exists())
+        self.rpc["file.write"](path, "// mine\n", create=True)
+        self.assertEqual(file.read_text(encoding="utf-8"), "// mine\n")
+
+    def test_history_without_scenes(self):
+        root = self.make("code")
+        self.rpc["project.add"]("folder", "", "src")
+        (root / "a.h").write_text("a")
+        (root / "b.h").write_text("b")
+        self.rpc["file.move"](["a.h", "b.h"], ["src/a.h", "src/b.h"])
+        self.assertEqual(self.rpc["file.duplicate"]("src/a.h")["path"], ["src/a_2.h"])
+        self.rpc["editor.undo"]()
+        self.assertEqual(self.rpc["editor.undo"]()["file"], dict(action="move", path=["a.h", "b.h"], **{"from": ["src/a.h", "src/b.h"]}))
+        self.assertTrue((root / "a.h").is_file() and (root / "b.h").is_file())
+        with self.assertRaises(ValueError):
+            self.rpc["editor.undo"]()
+        for bad in (([], []), (["a.h"], ["c.h", "d.h"]), (["a.h", "b.h"], ["c.h", "C.h"]), ("a.h", ["c.h"])):
+            with self.assertRaises(ValueError):
+                self.rpc["file.move"](*bad)
+
+    def test_duplicate_an_asset(self):
+        root = self.make("platformer")
+        entry = scenes.documents(root)["assets.json"][0]
+        made = self.rpc["file.duplicate"](entry["file"])["path"][0]
+        after = scenes.documents(root)
+        copy = next(e for e in after["assets.json"] if e["file"] == made)
+        self.assertEqual({**copy, "name": "", "file": ""}, {**entry, "name": "", "file": ""})
+        self.assertIn(copy["name"], after["studio.json"]["assets"].values())
+        with self.assertRaises(ValueError):
+            self.rpc["file.duplicate"]("scenes")
 
     def test_search(self):
         root = self.make("platformer")

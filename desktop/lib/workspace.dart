@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -33,7 +34,9 @@ class _WorkspaceState extends State<Workspace> {
   Prefs get prefs => studio.prefs;
   late final scene = SceneDesk(this, studio);
   late final git = GitDesk(this, studio);
-  String? _status;
+  late int _failures = studio.failures;
+  String? _message;
+  Timer? _gone;
   bool get scenes => studio.features['scenes'] == true;
 
   @override
@@ -45,21 +48,71 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void dispose() {
     studio.removeListener(_news);
+    _gone?.cancel();
     scene.dispose();
     git.dispose();
     super.dispose();
   }
 
-  /// A problem is told in the console, so the console comes forward.
+  /// What failed is told over the panels, which stay as they were.
   void _news() {
-    final now = studio.status;
-    if (now == _status) return;
-    _status = now;
-    if (now == 'error' && (prefs.bottomPanel != 'console' || !prefs.bottom)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _bottomPanel('console');
-      });
-    }
+    if (studio.failures == _failures) return;
+    _failures = studio.failures;
+    _gone?.cancel();
+    _message = studio.lastError;
+    _gone = Timer(const Duration(seconds: 12), _forget);
+    // An error may come while the window is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _forget() {
+    _gone?.cancel();
+    if (mounted) setState(() => _message = null);
+  }
+
+  Widget _failure(String text) {
+    final c = context.c;
+    return Material(
+      color: c.raised,
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: c.rose),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 18, color: c.rose),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(text, maxLines: 4, overflow: TextOverflow.ellipsis),
+              ),
+              const SizedBox(width: 8),
+              if (prefs.bottomPanel != 'console' || !prefs.bottom)
+                TextButton(
+                  onPressed: () {
+                    _forget();
+                    _bottomPanel('console');
+                  },
+                  child: Text(context.t('console')),
+                ),
+              IconButton(
+                tooltip: context.t('close'),
+                visualDensity: VisualDensity.compact,
+                onPressed: _forget,
+                icon: const Icon(Icons.close, size: 16),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _bottomPanel(String name) => prefs.change(() {
@@ -132,6 +185,25 @@ class _WorkspaceState extends State<Workspace> {
     set: (value) => value == '' ? studio.showDevices() : studio.aim(value),
   );
 
+  /// The whole game from its start, or the scene on the screen at once.
+  Widget _what(double room) => Tooltip(
+    message: context.t('runWhat'),
+    child: _choice(
+      value: prefs.oneScene,
+      items: {
+        false: Text(context.t('wholeGame')),
+        true: ListenableBuilder(
+          listenable: studio.editor,
+          builder: (context, _) => _short(
+            context.t('thisScene', [studio.editor.doc?['name'] ?? '']),
+            room,
+          ),
+        ),
+      },
+      set: (value) => prefs.change(() => prefs.oneScene = value),
+    ),
+  );
+
   Widget? _second(double room) {
     if (studio.partners.isNotEmpty) {
       return _choice(
@@ -160,13 +232,15 @@ class _WorkspaceState extends State<Workspace> {
     final running = studio.operation != null, paused = studio.paused;
     final clock = studio.live && studio.simulated;
     final room = wide ? 170.0 : 100.0;
-    Widget toggle(IconData icon, String tip, bool on, VoidCallback flip) =>
-        _icon(
-          icon,
-          context.t(tip),
-          () => prefs.change(flip),
-          color: on ? c.mint : c.muted,
-        );
+    PopupMenuItem<VoidCallback> toggle(
+      String name,
+      bool on,
+      VoidCallback flip,
+    ) => CheckedPopupMenuItem(
+      value: flip,
+      checked: on,
+      child: Text(studio.t(name)),
+    );
     return Container(
       height: 52,
       color: c.panel,
@@ -221,6 +295,7 @@ class _WorkspaceState extends State<Workspace> {
                 Row(
                   spacing: 4,
                   children: [
+                    if (scenes) _what(room),
                     ?_second(room),
                     _target(room),
                     if (studio.target.startsWith('usb:'))
@@ -251,6 +326,14 @@ class _WorkspaceState extends State<Workspace> {
                         icon: const Icon(Icons.stop_rounded, size: 19),
                         label: Text(context.t('stop')),
                       )
+                    else if (studio.waiting || studio.stuck)
+                      OutlinedButton.icon(
+                        onPressed: studio.cancelJob,
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        label: Text(
+                          context.t(studio.stuck ? 'restartCore' : 'cancel'),
+                        ),
+                      )
                     else
                       FilledButton.icon(
                         onPressed: studio.busy ? null : widget.run,
@@ -273,31 +356,45 @@ class _WorkspaceState extends State<Workspace> {
                 ),
                 Row(
                   children: [
-                    toggle(
-                      Icons.view_sidebar_outlined,
-                      prefs.beside ? 'besideOff' : 'besideOn',
-                      prefs.beside,
-                      () => prefs.beside = !prefs.beside,
-                    ),
-                    toggle(
-                      Icons.vertical_split_outlined,
-                      'toggleLeft',
-                      prefs.left,
-                      () => prefs.left = !prefs.left,
-                    ),
-                    toggle(
-                      Icons.call_to_action_outlined,
-                      'toggleBottom',
-                      prefs.bottom,
-                      () => prefs.bottom = !prefs.bottom,
-                    ),
-                    if (scenes)
-                      toggle(
-                        Icons.tune_rounded,
-                        'toggleRight',
-                        prefs.right,
-                        () => prefs.right = !prefs.right,
+                    PopupMenuButton<VoidCallback>(
+                      tooltip: context.t('viewMenu'),
+                      onSelected: prefs.change,
+                      itemBuilder: (_) => [
+                        toggle(
+                          'viewBeside',
+                          prefs.beside,
+                          () => prefs.beside = !prefs.beside,
+                        ),
+                        toggle(
+                          'toggleLeft',
+                          prefs.left,
+                          () => prefs.left = !prefs.left,
+                        ),
+                        toggle(
+                          'toggleBottom',
+                          prefs.bottom,
+                          () => prefs.bottom = !prefs.bottom,
+                        ),
+                        if (scenes)
+                          toggle(
+                            'toggleRight',
+                            prefs.right,
+                            () => prefs.right = !prefs.right,
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(context.t('viewMenu')),
+                            const Icon(Icons.arrow_drop_down, size: 18),
+                          ],
+                        ),
                       ),
+                    ),
                     const SizedBox(width: 6),
                     AgentChip(
                       studio,
@@ -620,10 +717,9 @@ class _WorkspaceState extends State<Workspace> {
           _bar(box.maxWidth),
           const Divider(),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Stack(
               children: [
-                Expanded(
+                Positioned.fill(
                   child: Column(
                     children: [
                       Expanded(
@@ -682,6 +778,13 @@ class _WorkspaceState extends State<Workspace> {
                     ],
                   ),
                 ),
+                if (_message case final String text)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 14,
+                    child: Center(child: _failure(text)),
+                  ),
               ],
             ),
           ),

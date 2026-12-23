@@ -23,29 +23,32 @@ class Stage extends StatelessWidget {
             onTap: () => studio.focus(index),
             child: AspectRatio(
               aspectRatio: item.video.width / item.video.height,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: .3),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
+              child: _Pointed(
+                (at) => studio.watchAt(at),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: .3),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                    border: Border.all(
+                      color: active ? context.c.mint : context.c.line,
+                      width: 2,
                     ),
-                  ],
-                  border: Border.all(
-                    color: active ? context.c.mint : context.c.line,
-                    width: 2,
                   ),
-                ),
-                child: RepaintBoundary(
-                  child: ValueListenableBuilder<ui.Image?>(
-                    valueListenable: item.image,
-                    builder: (_, frame, _) => RawImage(
-                      image: frame,
-                      fit: BoxFit.fill,
-                      filterQuality: FilterQuality.none,
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<ui.Image?>(
+                      valueListenable: item.image,
+                      builder: (_, frame, _) => RawImage(
+                        image: frame,
+                        fit: BoxFit.fill,
+                        filterQuality: FilterQuality.none,
+                      ),
                     ),
                   ),
                 ),
@@ -150,6 +153,26 @@ class Stage extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Tells which part of its width and height was clicked.
+class _Pointed extends StatelessWidget {
+  final void Function(Offset at) press;
+  final Widget child;
+  const _Pointed(this.press, {required this.child});
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerUp: (e) {
+      final size = context.size!;
+      press(
+        Offset(
+          e.localPosition.dx / size.width,
+          e.localPosition.dy / size.height,
+        ),
+      );
+    },
+    child: child,
   );
 }
 
@@ -509,14 +532,28 @@ class Plot extends CustomPainter {
   bool shouldRepaint(Plot oldDelegate) => true;
 }
 
-class LogView extends StatelessWidget {
+class LogView extends StatefulWidget {
   final List<Line> lines;
   final VoidCallback clear;
   final void Function(String file, int row)? open;
   const LogView(this.lines, this.clear, {super.key, this.open});
   @override
+  State<LogView> createState() => _LogViewState();
+}
+
+class _LogViewState extends State<LogView> {
+  bool _bad = false;
+
+  @override
   Widget build(BuildContext context) {
-    final c = context.c;
+    final c = context.c, clear = widget.clear, open = widget.open;
+    final bad = widget.lines.where((l) => l.bad).length;
+    final lines = _bad
+        ? [
+            for (final l in widget.lines)
+              if (l.bad) l,
+          ]
+        : widget.lines;
     return ColoredBox(
       color: c.panel,
       child: Column(
@@ -524,7 +561,22 @@ class LogView extends StatelessWidget {
           Row(
             children: [
               const SizedBox(width: 16),
-              Text('${lines.length}', style: context.mono),
+              Text(
+                context.t('logLines', [widget.lines.length]),
+                style: context.small,
+              ),
+              const SizedBox(width: 12),
+              FilterChip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                selected: _bad,
+                showCheckmark: false,
+                onSelected: (on) => setState(() => _bad = on),
+                label: Text(
+                  context.t('logErrors', [bad]),
+                  style: context.small.copyWith(color: bad > 0 ? c.rose : null),
+                ),
+              ),
               const Spacer(),
               IconButton(
                 tooltip: context.t('copyConsole'),
@@ -587,7 +639,7 @@ class LogView extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.mono.copyWith(
-                      color: line.file != null
+                      color: line.bad
                           ? c.rose
                           : i == 0
                           ? c.mint
@@ -604,7 +656,7 @@ class LogView extends StatelessWidget {
                       child: line.file == null || open == null
                           ? text
                           : InkWell(
-                              onTap: () => open!(line.file!, line.row),
+                              onTap: () => open(line.file!, line.row),
                               child: text,
                             ),
                     ),

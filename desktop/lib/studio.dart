@@ -5,9 +5,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'canvas.dart' show runningAt;
 import 'core.dart';
 import 'editor.dart';
 import 'prefs.dart';
+import 'reasons.dart';
 import 'strings.dart';
 import 'updates.dart';
 import 'windows.dart';
@@ -78,7 +80,10 @@ class Line {
   final String text;
   final String? file;
   final int row;
-  const Line(this.text, [this.file, this.row = 0]);
+
+  /// It tells what went wrong.
+  final bool bad;
+  const Line(this.text, [this.file, this.row = 0, this.bad = false]);
   @override
   String toString() => text;
 }
@@ -87,7 +92,10 @@ class Line {
 class Draft {
   final String base;
   String text;
-  Draft(this.base, this.text);
+
+  /// The file was deleted, and the author wants it back with this text.
+  final bool gone;
+  Draft(this.base, this.text, [this.gone = false]);
 }
 
 /// A file open in a tab: its text on the disk.
@@ -164,6 +172,9 @@ class Studio extends ChangeNotifier {
   /// The selected file as an asset of the game, when it is or can be one.
   Json? asset;
   String? selected;
+
+  /// Other entries picked together with [selected].
+  Set<String> also = const {};
 
   /// The files open in tabs, and the tab on the screen: `scene`, `game`, `diff`
   /// or the path of a file.
@@ -262,6 +273,7 @@ class Studio extends ChangeNotifier {
         telemetry.value++;
         readPlay();
       }
+      if (++_beats % 40 == 0) unawaited(checkJobs());
     });
   }
 
@@ -274,7 +286,7 @@ class Studio extends ChangeNotifier {
       screens.isEmpty ? null : screens[focused.clamp(0, screens.length - 1)];
   String? get path => project?['path'];
 
-  void note(String text, [String? state, Json? place]) {
+  void note(String text, [String? state, Json? place, bool bad = false]) {
     if (closed) return;
     status = state ?? status;
     lines.add(
@@ -282,17 +294,32 @@ class Studio extends ChangeNotifier {
         '${(time.elapsedMilliseconds / 1000).toStringAsFixed(2).padLeft(7)}  $text',
         place?['file'],
         place?['line'] ?? 0,
+        bad || place != null || const {'error', 'failed'}.contains(state),
       ),
     );
     if (lines.length > 500) lines.removeAt(0);
     notifyListeners();
   }
 
+  /// Counts failures, so the window can tell each one once.
+  int failures = 0;
+
+  /// What [error] says, in the person's language.
+  String say(Object error) => explain(errorText(error), prefs.code);
+
   void failure(Object error) {
-    final text = errorText(error);
+    final text = say(error);
     lastError = text;
+    failures++;
     note(text, 'error');
     onFailure?.call(error);
+  }
+
+  /// An edit that was refused. The game and the project are as they were.
+  void refuse(String text) {
+    lastError = text;
+    failures++;
+    note(text, null, null, true);
   }
 
   // Connection
@@ -338,10 +365,27 @@ class Studio extends ChangeNotifier {
 
   /// Core keeps no state between processes, so the project is opened again.
   Future<void> _reconnect() async {
-    if (core != null) return;
-    await attach(install.interpreter);
-    if (path ?? folder case final String current) await _open(current);
+    if (core == null) {
+      // A new Core starts in Local, but the person may have chosen Development.
+      _chosen ??= environment;
+      await attach(install.interpreter);
+      if (path ?? folder case final String current) await _open(current);
+    }
+    if (_chosen case final String chosen) {
+      if (chosen != environment && project != null) {
+        // Nothing runs until the choice is back: the other one has other data.
+        try {
+          _state(await core!.call('environment.set', {'name': chosen}));
+        } catch (e) {
+          throw StateError(t('environmentLost', [chosen, say(e)]));
+        }
+      }
+      _chosen = null;
+    }
   }
+
+  /// What was chosen before Core stopped, until the new one has it too.
+  String? _chosen;
 
   /// Files can be added while a game runs: it has its own copy.
   bool get canAdd => !busy || live && !loading && !switching;
@@ -365,13 +409,65 @@ class Studio extends ChangeNotifier {
   }
 
   int? _running;
+  int _beats = 0, _silent = 0;
+  bool _checking = false;
 
-  /// Stops the clone or another operation someone waits for.
+  /// Whether an operation runs that can be stopped before it ends.
+  bool get waiting => _running != null;
+
+  /// Core has not answered for about a minute while something runs.
+  bool get stuck => _silent > 1;
+
+  /// Asks Core whether what this window waits for still runs. A long build is
+  /// left alone; one that has ended without a word is over.
+  Future<void> checkJobs() async {
+    final asked = core, job = _running, session = operation;
+    if (_checking || asked == null || job == null && session == null) return;
+    _checking = true;
+    try {
+      final Json now = await asked.call('core.state');
+      if (asked != core) return;
+      if (_silent > 0) {
+        _silent = 0;
+        notifyListeners();
+      }
+      // Core tells of an end before it forgets the operation.
+      for (final id in {job, session}) {
+        if (id == null || now['operation'] == id) continue;
+        if (_running == id || operation == id) {
+          event({'event': 'failed', 'operation': id, 'reason': t('jobLost')});
+        }
+      }
+    } on TimeoutException {
+      if (asked == core && ++_silent == 2) refuse(t('coreStuck'));
+    } catch (_) {
+      // Core has just stopped; its own event follows.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  /// Stops the build, clone or another operation someone waits for.
   Future<void> cancelJob() async {
+    if (stuck) return core?.kill();
+    if (_running == null) return;
     try {
       await core!.call('operation.cancel', {'operation': _running});
     } catch (_) {
-      // It ended by itself.
+      // It ended by itself, or the next check tells that Core is stuck.
+    }
+  }
+
+  /// Waits for the event that ends an operation.
+  Future<Json> _ending(int id) async {
+    if (_ended.remove(id) case final Json early) return early;
+    final end = _waiting[id] = Completer<Json>();
+    _running = id;
+    notifyListeners();
+    try {
+      return await end.future;
+    } finally {
+      if (_running == id) _running = null;
     }
   }
 
@@ -382,9 +478,7 @@ class Studio extends ChangeNotifier {
   Future<Json> _job(String method, Json params) async {
     lastCode = null;
     final int id = (await core!.call(method, params))['operation'];
-    _running = id;
-    final early = _ended.remove(id);
-    final result = early ?? await (_waiting[id] = Completer<Json>()).future;
+    final result = await _ending(id);
     if (result['event'] != 'finished') {
       lastCode = result['code'];
       throw StateError(_why(result) ?? 'Operation cancelled');
@@ -558,6 +652,10 @@ class Studio extends ChangeNotifier {
     }
     _problem = tree['problem'];
     if (entry == null) selected = null;
+    also = {
+      for (final row in picked)
+        if (row['path'] != selected) row['path'],
+    };
     for (final name in [...docs.keys]) {
       final doc = await _read(name);
       if (doc != null) {
@@ -597,6 +695,48 @@ class Studio extends ChangeNotifier {
   void look(bool asset) {
     if (aside == asset) return;
     aside = asset;
+    // One thing is picked at a time: a file, or objects of the scene.
+    if (asset) editor.select(null);
+    notifyListeners();
+  }
+
+  /// Everything picked in the project, in the order of the tree.
+  List<Json> get picked => [
+    for (final Json row in files?['entries'] ?? const [])
+      if (row['path'] == selected || also.contains(row['path'])) row,
+  ];
+
+  /// Whether the project shows this entry as picked.
+  bool marked(String path) =>
+      (aside || features['scenes'] != true) &&
+      (path == selected || also.contains(path));
+
+  /// Picks one more entry, or lets it go.
+  Future<void> mark(String path) async {
+    if (!aside && features['scenes'] == true || selected == null) {
+      look(true);
+      return select(path);
+    }
+    final all = {selected!, ...also};
+    if (!all.remove(path)) {
+      also = all;
+      selected = path;
+    } else if (all.isEmpty) {
+      return;
+    } else {
+      selected = all.last;
+      also = all..remove(selected);
+    }
+    notifyListeners();
+    await _look();
+  }
+
+  /// Picks these entries; the first one is what the Inspector shows.
+  Future<void> markAll(List<String> paths) async {
+    if (paths.isEmpty) return;
+    look(true);
+    await select(paths.first);
+    also = paths.skip(1).toSet();
     notifyListeners();
   }
 
@@ -656,7 +796,17 @@ class Studio extends ChangeNotifier {
       if (docs.containsKey(tab)) await select(tab);
       notifyListeners();
     } catch (_) {
-      // Opened for the first time, or the file is not ours any more.
+      // Opened for the first time: a game from code starts with its code.
+      final known = [
+        for (final Json row in files?['entries'] ?? const [])
+          if (row['kind'] == 'script') row['path'] as String,
+      ];
+      if (features['scenes'] == true || known.isEmpty || docs.isNotEmpty) {
+        return;
+      }
+      final main = known.where((p) => projectName(p) == 'main.cpp');
+      await openText(main.firstOrNull ?? known.first);
+      if (docs.containsKey(selected)) await select(selected!);
     }
   }
 
@@ -796,6 +946,7 @@ class Studio extends ChangeNotifier {
 
   Future<void> select(String path) async {
     selected = path;
+    also = const {};
     notifyListeners();
     try {
       await _look();
@@ -840,22 +991,35 @@ class Studio extends ChangeNotifier {
   void edited(String path, String text) {
     final draft = drafts[path] ??= Draft(docs[path]?.text ?? '', '');
     draft.text = text;
-    if (text == draft.base.replaceAll('\r\n', '\n')) drafts.remove(path);
+    if (!draft.gone && text == draft.base.replaceAll('\r\n', '\n')) {
+      drafts.remove(path);
+      clashes.remove(path);
+    }
     notifyListeners();
   }
 
   Future<void> _saveCode() async {
     for (final MapEntry(key: name, value: draft) in [...drafts.entries]) {
-      final file = File('$path/$name');
       final text = draft.text;
-      final now = await file.exists() ? await file.readAsString() : null;
-      if (now != null && now != draft.base) {
-        throw StateError(t('codeConflict', [name]));
-      }
       final body = draft.base.contains('\r\n')
           ? text.replaceAll('\n', '\r\n')
           : text;
-      await core!.call('file.write', {'path': name, 'text': body});
+      try {
+        // Core compares and writes in one step, so nothing slips in between.
+        await core!.call('file.write', {
+          'path': name,
+          'text': body,
+          if (draft.gone) 'create': true else 'was': draft.base,
+        });
+      } on StateError {
+        final there = await File('$path/$name').exists();
+        final now = there ? (await _read(name))?.text ?? '' : null;
+        if (draft.gone ? !there : now == draft.base) rethrow;
+        clashes[name] = now;
+        notifyListeners();
+        throw StateError(t(there ? 'codeConflict' : 'codeGone', [name]));
+      }
+      clashes.remove(name);
       outdated = live;
       if (docs.containsKey(name)) docs[name] = Doc(body, false);
       // What was typed meanwhile is still unsaved.
@@ -877,12 +1041,29 @@ class Studio extends ChangeNotifier {
     }
   }
 
+  /// Files that changed on the disk under unsaved text: what is there now, or
+  /// null when the file is gone. Both versions stay until the person chooses.
+  final clashes = <String, String?>{};
+
+  /// Writes the author's text over the version of the disk they have seen.
+  Future<void> keepMine(String path) async {
+    final draft = drafts[path], theirs = clashes[path];
+    if (draft == null || !clashes.containsKey(path)) return;
+    drafts[path] = Draft(theirs ?? draft.base, draft.text, theirs == null);
+    await save();
+  }
+
   /// Forgets the unsaved text of a file and takes what is on the disk.
   Future<void> revert(String path) async {
     drafts.remove(path);
+    clashes.remove(path);
     lastError = null;
-    if (await _read(path) case final Doc doc) docs[path] = doc;
-    notifyListeners();
+    if (await _read(path) case final Doc doc) {
+      docs[path] = doc;
+      notifyListeners();
+    } else {
+      close(path);
+    }
   }
 
   Future<void> loadHints() async {
@@ -929,25 +1110,97 @@ class Studio extends ChangeNotifier {
     return done;
   }
 
-  /// Renames or moves an entry of the tree; Core changes the scenes with it.
-  Future<bool> moveEntry(String from, String to) =>
-      _entryChange(() => core!.call('file.move', {'path': from, 'to': to}), () {
-        String? moved(String path) => path == from || path.startsWith('$from/')
-            ? to + path.substring(from.length)
-            : null;
-        if (selected case final String path) selected = moved(path) ?? path;
-        tab = moved(tab) ?? tab;
-        final open = {...docs};
-        docs.clear();
-        for (final e in open.entries) {
-          docs[moved(e.key) ?? e.key] = e.value;
-        }
-      });
+  /// Renames or moves entries of the tree; Core changes the scenes with them.
+  Future<bool> moveEntries(Map<String, String> ways) => _entryChange(
+    () => core!.call('file.move', {
+      'path': [...ways.keys],
+      'to': [...ways.values],
+    }),
+    () => _moved(ways),
+  );
 
-  Future<bool> removeEntry(String path) => _entryChange(() async {
-    final Json gone = await core!.call('file.remove', {'path': path});
-    removed.add((path: path, trash: gone['trash']));
-  }, () => note(t('deletedNote', [path]), 'ready'));
+  /// The tabs and what is picked follow the files.
+  void _moved(Map<String, String> ways) {
+    String moved(String path) {
+      for (final MapEntry(key: from, value: to) in ways.entries) {
+        if (path == from || path.startsWith('$from/')) {
+          return to + path.substring(from.length);
+        }
+      }
+      return path;
+    }
+
+    if (selected case final String path) selected = moved(path);
+    also = {for (final path in also) moved(path)};
+    tab = moved(tab);
+    final open = {...docs};
+    docs.clear();
+    for (final e in open.entries) {
+      docs[moved(e.key)] = e.value;
+    }
+  }
+
+  Future<bool> removeEntries(List<String> paths) => _entryChange(
+    () => core!.call('file.remove', {'path': paths}),
+    () => note(t('deletedNote', [paths.join(', ')]), 'ready'),
+  );
+
+  Future<bool> duplicateEntries(List<String> paths) async {
+    var made = const <String>[];
+    return _entryChange(() async {
+      final Json done = await core!.call('file.duplicate', {'path': paths});
+      made = List<String>.from(done['path']);
+    }, () => _pickMade(made));
+  }
+
+  void _pickMade(List<String> paths) {
+    aside = true;
+    selected = paths.first;
+    also = paths.skip(1).toSet();
+  }
+
+  /// How many changes of the scenes and files can be taken back, or made again.
+  int get undos => features['scenes'] == true && files?['problem'] == null
+      ? editor.undos
+      : files?['undo'] ?? 0;
+  int get redos => features['scenes'] == true && files?['problem'] == null
+      ? editor.redos
+      : files?['redo'] ?? 0;
+
+  /// Takes back the last change, of a scene or of files, or makes it again.
+  Future<void> step(String way) async {
+    if ((way == 'undo' ? undos : redos) == 0) return;
+    if (features['scenes'] == true && files?['problem'] == null) {
+      // Quick presses wait for each other there.
+      if (await editor.step(way) case final Json file) await _stepped(file);
+      return;
+    }
+    Json? file;
+    await _guard(() async {
+      await _saveCode();
+      file = (await core!.call('editor.$way'))['file'];
+    }, running: true);
+    if (file != null) await _stepped(file!);
+  }
+
+  /// Follows the files that undo or redo has moved, returned or taken away.
+  Future<void> _stepped(Json file) async {
+    try {
+      final all = [file['path']].expand((p) => p is List ? p : [p]);
+      final paths = List<String>.from(all);
+      if (file['action'] == 'move') {
+        final from = [file['from']].expand((p) => p is List ? p : [p]);
+        _moved({for (final (i, p) in from.indexed) p as String: paths[i]});
+      } else if (file['action'] == 'restore') {
+        _pickMade(paths);
+      }
+      note(t('did_${file['action']}', [paths.join(', ')]));
+      outdated = live;
+      await _files();
+    } catch (e) {
+      failure(e);
+    }
+  }
 
   /// Makes the object a prefab. Its file is there at once, and picked.
   Future<void> makePrefab(Json object) async {
@@ -964,21 +1217,6 @@ class Studio extends ChangeNotifier {
       outdated = live;
       await _files();
     }, running: true);
-  }
-
-  /// What was deleted while the project is open, the latest last.
-  final removed = <({String path, String trash})>[];
-
-  Future<void> restoreEntry() async {
-    if (removed.isEmpty) return;
-    final last = removed.last;
-    await _entryChange(
-      () => core!.call('file.restore', {'trash': last.trash}),
-      () {
-        removed.remove(last);
-        selected = last.path;
-      },
-    );
   }
 
   Future<Json> searchText(String text) async =>
@@ -1051,7 +1289,7 @@ class Studio extends ChangeNotifier {
           });
           selected = made['path'];
         } catch (e) {
-          failed = '${source.split(RegExp(r'[/\\]')).last}: ${errorText(e)}';
+          failed = '${source.split(RegExp(r'[/\\]')).last}: ${say(e)}';
           note(failed!, 'error');
         }
       }
@@ -1060,6 +1298,7 @@ class Studio extends ChangeNotifier {
     }, running: true);
     if (failed != null) {
       lastError = failed;
+      failures++;
       notifyListeners();
     }
   }
@@ -1072,7 +1311,7 @@ class Studio extends ChangeNotifier {
       final entry = await core!.call('asset.propose', {'path': path});
       return (entry as Json?, null);
     } catch (e) {
-      return (null, errorText(e));
+      return (null, say(e));
     }
   }
 
@@ -1100,7 +1339,7 @@ class Studio extends ChangeNotifier {
     } catch (e) {
       if (hearing == key) hearing = null;
       notifyListeners();
-      return errorText(e);
+      return say(e);
     }
   }
 
@@ -1112,7 +1351,7 @@ class Studio extends ChangeNotifier {
       await _files();
       return null;
     } catch (e) {
-      return errorText(e);
+      return say(e);
     }
   }
 
@@ -1154,7 +1393,7 @@ class Studio extends ChangeNotifier {
       await core!.call('github.read', {'signIn': signIn});
     } catch (e) {
       githubReading = false;
-      githubError = {'reason': errorText(e)};
+      githubError = {'reason': say(e)};
       notifyListeners();
     }
   }
@@ -1562,6 +1801,8 @@ class Studio extends ChangeNotifier {
     problems = const [];
     changes = const [];
     outdated = false;
+    watched = null;
+    _layouts.clear();
     if (place.isNotEmpty) {
       if ([
         place,
@@ -1637,8 +1878,7 @@ class Studio extends ChangeNotifier {
   /// The package for a console, from the sources as they are now.
   Future<Json> _build() async {
     final int id = (await core!.call('project.build'))['operation'];
-    final result =
-        _ended.remove(id) ?? await (_waiting[id] = Completer<Json>()).future;
+    final result = await _ending(id);
     if (result['event'] != 'finished') {
       _failed(result);
       throw StateError(result['reason'] ?? t('stopping'));
@@ -1733,6 +1973,53 @@ class Studio extends ChangeNotifier {
     } finally {
       _reading = false;
     }
+  }
+
+  /// The slot of the running object whose values are open.
+  int? watched;
+  final _layouts = <String, Json>{};
+
+  Future<Json?> _layoutOf(String id) async {
+    try {
+      return _layouts[id] ??= await core!.call('scene.layout', {'id': id});
+    } catch (_) {
+      return null; // The scene has changed since the game was built.
+    }
+  }
+
+  /// Opens the live values of what is under a point of the game's screen.
+  /// [at] is a part of its width and height.
+  Future<void> watchAt(Offset at) async {
+    if (!simulated || features['scenes'] != true || core == null) return;
+    await readPlay();
+    final now = play;
+    if (now == null) return;
+    final layout = await _layoutOf('${now['scene']}');
+    final prefabs = <String, Json>{};
+    if ((now['objects'] as List).any((o) => o['copy'] == true)) {
+      for (final p in editor.prefabs) {
+        if (await _layoutOf(p['id']) case final Json made) {
+          prefabs[p['id']] = made;
+        }
+      }
+    }
+    final screen = prefs.display == 'mono'
+        ? const Size(128, 64)
+        : const Size(160, 120);
+    final live = runningAt(
+      editor,
+      now,
+      layout,
+      prefabs,
+      Offset(at.dx * screen.width, at.dy * screen.height),
+      screen,
+      prefs.gameLanguage,
+    );
+    if (live == null || closed) return;
+    watched = live['slot'];
+    watching = true;
+    prefs.change(() => prefs.right = true);
+    notifyListeners();
   }
 
   Future<void> control(String action) async {
@@ -1916,7 +2203,11 @@ class Studio extends ChangeNotifier {
     sending = action;
     notifyListeners();
     try {
-      await _paging;
+      if (!await _paged()) {
+        sending = null;
+        notifyListeners();
+        return;
+      }
       await _saveScenes();
       await core!.call('release.$action', params);
     } catch (e) {
@@ -1947,6 +2238,39 @@ class Studio extends ChangeNotifier {
   /// for it: leaving a field by pressing a button saves the field.
   Future<bool>? _paging;
 
+  /// What the author typed and game.json has refused, by field and language.
+  final unsaved = <(String, String?), dynamic>{};
+
+  static Map<(String, String?), dynamic> _fields(Json values) => {
+    for (final MapEntry(:key, :value) in values.entries)
+      if (value is Map)
+        for (final e in value.entries) (key, e.key as String): e.value
+      else
+        (key, null): value,
+  };
+
+  /// The refused text of a field, given as [writeListing] takes it.
+  String? refused(Json field) => unsaved[_fields(field).keys.single];
+
+  /// Whether game.json has all that is on the page. The server never gets an
+  /// older page than the author sees.
+  Future<bool> _paged() async {
+    final last = _paging;
+    final done = await last ?? true;
+    if (unsaved.isNotEmpty) {
+      final again = <String, dynamic>{};
+      for (final MapEntry(key: (name, language), :value) in unsaved.entries) {
+        language == null
+            ? again[name] = value
+            : (again[name] ??= <String, dynamic>{})[language] = value;
+      }
+      return writeListing(again);
+    }
+    // A picture that was refused is not on the page, so it stops one step only.
+    if (!done && identical(_paging, last)) _paging = null;
+    return done;
+  }
+
   Future<bool> _page(String method, Json params) =>
       _paging = _change(method, params, _paging);
 
@@ -1966,8 +2290,14 @@ class Studio extends ChangeNotifier {
     }
   }
 
-  Future<bool> writeListing(Json values) =>
-      _page('listing.write', {'values': values});
+  Future<bool> writeListing(Json values) async {
+    final done = await _page('listing.write', {'values': values});
+    for (final e in _fields(values).entries) {
+      done ? unsaved.remove(e.key) : unsaved[e.key] = e.value;
+    }
+    return done;
+  }
+
   Future<bool> addPicture(String slot, String source) =>
       _page('listing.image', {'slot': slot, 'source': source});
 
@@ -1984,11 +2314,15 @@ class Studio extends ChangeNotifier {
 
   // Services
 
-  Future<void> setEnvironment(String name) => _guard(() async {
-    _state(await core!.call('environment.set', {'name': name}));
-    note(t('logEnvironment', [name]), 'ready');
-    await readServices();
-  });
+  Future<void> setEnvironment(String name) {
+    _chosen = null; // a new choice replaces the one that waits
+    if (core == null) environment = name;
+    return _guard(() async {
+      _state(await core!.call('environment.set', {'name': name}));
+      note(t('logEnvironment', [name]), 'ready');
+      await readServices();
+    });
+  }
 
   /// Opens the page of a service; null is the list of every request.
   Future<void> showService(String? name) {
@@ -2013,7 +2347,7 @@ class Studio extends ChangeNotifier {
         held = await core!.call('services.read', {'service': service});
       }
     } catch (e) {
-      problem = errorText(e);
+      problem = say(e);
     }
     if (request != _serving || closed) return;
     services = rows;
@@ -2204,7 +2538,7 @@ class Studio extends ChangeNotifier {
     if (kind == 'disconnected') {
       agents = const [];
       account = const {};
-      environment = 'Local'; // a new Core starts there
+      _silent = 0;
       if (_fetching?.isCompleted == false) {
         _fetching!.complete({'reason': t('offline')});
       }

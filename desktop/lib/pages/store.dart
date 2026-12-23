@@ -452,6 +452,7 @@ class _StorePageState extends State<StorePage> {
       key: ValueKey(label),
       label: context.t(label),
       text: text,
+      refused: studio.refused(value('')),
       lines: lines,
       save: (text) => studio.writeListing(value(text)),
     );
@@ -776,12 +777,16 @@ class _StorePageState extends State<StorePage> {
 class Field extends StatefulWidget {
   final String label, text;
   final int lines;
+
+  /// What was typed here before and could not be saved.
+  final String? refused;
   final Future<bool> Function(String text) save;
   const Field({
     super.key,
     required this.label,
     required this.text,
     required this.save,
+    this.refused,
     this.lines = 1,
   });
   @override
@@ -789,7 +794,7 @@ class Field extends StatefulWidget {
 }
 
 class _FieldState extends State<Field> {
-  late final text = TextEditingController(text: widget.text);
+  late final text = TextEditingController(text: widget.refused ?? widget.text);
   late final focus = FocusNode()..addListener(_left);
 
   void _left() {
@@ -797,16 +802,20 @@ class _FieldState extends State<Field> {
   }
 
   Future<void> _save() async {
-    if (text.text.trim() == widget.text) return;
-    if (!await widget.save(text.text.trim()) && mounted) {
-      text.text = widget.text;
-    }
+    if (text.text.trim() == widget.text && !_refused) return;
+    // What was typed stays, so the author can correct it.
+    final done = await widget.save(text.text.trim());
+    if (mounted) setState(() => _refused = !done);
   }
+
+  late bool _refused = widget.refused != null;
 
   @override
   void didUpdateWidget(Field old) {
     super.didUpdateWidget(old);
-    if (old.text != widget.text && !focus.hasFocus) text.text = widget.text;
+    if (old.text != widget.text && !focus.hasFocus && !_refused) {
+      text.text = widget.text;
+    }
   }
 
   @override
@@ -825,6 +834,9 @@ class _FieldState extends State<Field> {
     minLines: widget.lines,
     maxLines: widget.lines,
     onSubmitted: widget.lines == 1 ? (_) => _save() : null,
-    decoration: InputDecoration(labelText: widget.label),
+    decoration: InputDecoration(
+      labelText: widget.label,
+      errorText: _refused ? context.t('notSaved') : null,
+    ),
   );
 }

@@ -27,6 +27,7 @@ class SceneDesk extends ChangeNotifier {
   final _canvas = GlobalKey<SceneCanvasState>();
   final _space = GlobalKey<SpaceCanvasState>();
   final _folded = <String>{};
+  final _search = TextEditingController();
   Handles _handles = Handles.move;
 
   /// Whether the scene is shown in 3D: only for a game that may have it.
@@ -43,6 +44,7 @@ class SceneDesk extends ChangeNotifier {
   @override
   void dispose() {
     focus.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -66,9 +68,9 @@ class SceneDesk extends ChangeNotifier {
     final VoidCallback? action = command
         ? {
             LogicalKeyboardKey.keyZ: keys.isShiftPressed
-                ? editor.redo
-                : editor.undo,
-            LogicalKeyboardKey.keyY: editor.redo,
+                ? () => studio.step('redo')
+                : () => studio.step('undo'),
+            LogicalKeyboardKey.keyY: () => studio.step('redo'),
             if (object != null) ...{
               LogicalKeyboardKey.keyD: editor.duplicate,
               LogicalKeyboardKey.keyC: editor.copy,
@@ -320,6 +322,13 @@ class SceneDesk extends ChangeNotifier {
   /// The tree as it is drawn: each object, then what hangs under it.
   List<(Json, int)> _tree() {
     final rows = <(Json, int)>[];
+    final words = _search.text.trim().toLowerCase();
+    if (words.isNotEmpty) {
+      return [
+        for (final object in editor.objects)
+          if ('${object['name']}'.toLowerCase().contains(words)) (object, 0),
+      ];
+    }
     void add(String? parent, int depth) {
       for (final object in editor.children(parent)) {
         rows.add((object, depth));
@@ -329,6 +338,99 @@ class SceneDesk extends ChangeNotifier {
 
     add(null, 0);
     return rows;
+  }
+
+  Future<void> _rename(Json object) async {
+    final name = await askName(
+      context,
+      title: studio.t('renameObject'),
+      value: object['name'],
+      action: studio.t('save'),
+      cancel: studio.t('cancel'),
+    );
+    if (name != null) await editor.set(object['id'], 'name', name);
+  }
+
+  /// What can be done with an object, or with the empty place under them all.
+  Future<void> _menu(Json? object, Offset at) async {
+    if (object != null && !editor.chosen.contains(object['id'])) {
+      editor.select(object['id']);
+    }
+    final one = editor.chosen.length < 2;
+    final shown = object?['visible'] != false;
+    PopupMenuItem<VoidCallback> item(
+      IconData icon,
+      String name,
+      VoidCallback press,
+    ) => PopupMenuItem(
+      value: press,
+      height: 36,
+      child: Row(
+        spacing: 10,
+        children: [
+          Icon(icon, size: 17, color: context.c.muted),
+          Flexible(child: Text(studio.t(name))),
+        ],
+      ),
+    );
+    final chosen = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        if (object != null) ...[
+          if (one)
+            item(
+              Icons.drive_file_rename_outline_rounded,
+              'renameObject',
+              () => _rename(object),
+            ),
+          item(Icons.copy_outlined, 'duplicate', editor.duplicate),
+          item(Icons.copy_rounded, 'copyObject', editor.copy),
+        ],
+        if (editor.taken != null)
+          item(Icons.paste_rounded, 'pasteObject', editor.paste),
+        if (object != null) ...[
+          item(
+            shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+            shown ? 'hideObject' : 'showObject',
+            () => editor.apply([
+              for (final id in editor.chosen)
+                {'op': 'set', 'id': id, 'field': 'visible', 'value': !shown},
+            ]),
+          ),
+          if (one && object['prefab'] != null) ...[
+            const PopupMenuDivider(),
+            item(
+              Icons.widgets_outlined,
+              'openItsPrefab',
+              () => editor.show(object['prefab']),
+            ),
+            item(
+              Icons.unarchive_outlined,
+              'unpackPrefab',
+              () => editor.apply([
+                {'op': 'unpack', 'id': object['id']},
+              ]),
+            ),
+          ] else if (one && editor.isScene) ...[
+            const PopupMenuDivider(),
+            item(
+              Icons.widgets_outlined,
+              'makePrefab',
+              () => studio.makePrefab(object),
+            ),
+          ],
+          const PopupMenuDivider(),
+          item(Icons.delete_outline, 'deleteObject', editor.removeChosen),
+        ] else
+          item(
+            Icons.add,
+            'emptyObject',
+            () => _create(deep ? 'newPlace' : 'emptyObject'),
+          ),
+      ],
+    );
+    chosen?.call();
   }
 
   Widget _hierarchy() {
@@ -375,6 +477,14 @@ class SceneDesk extends ChangeNotifier {
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: SearchField(
+            _search,
+            hint: context.t('searchObjects'),
+            changed: () => setState(() {}),
+          ),
+        ),
         const Divider(),
         Expanded(
           child: Listener(
@@ -382,22 +492,32 @@ class SceneDesk extends ChangeNotifier {
             child: rows.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(context.t('noObjects'), style: context.small),
+                    child: Text(
+                      context.t(
+                        _search.text.trim().isEmpty ? 'noObjects' : 'noFiles',
+                      ),
+                      style: context.small,
+                    ),
                   )
                 : ListView.builder(
                     itemExtent: 28,
                     itemCount: rows.length + 1,
                     itemBuilder: (_, i) => i == rows.length
-                        ? DragTarget<Carried>(
-                            onWillAcceptWithDetails: (d) =>
-                                d.data.kind == 'object',
-                            onAcceptWithDetails: (d) => editor.apply([
-                              {'op': 'move', 'id': d.data.id},
-                            ]),
-                            builder: (_, over, _) => Container(
-                              color: over.isEmpty
-                                  ? Colors.transparent
-                                  : context.c.raised,
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onSecondaryTapUp: (d) =>
+                                _menu(null, d.globalPosition),
+                            child: DragTarget<Carried>(
+                              onWillAcceptWithDetails: (d) =>
+                                  d.data.kind == 'object',
+                              onAcceptWithDetails: (d) => editor.apply([
+                                {'op': 'move', 'id': d.data.id},
+                              ]),
+                              builder: (_, over, _) => Container(
+                                color: over.isEmpty
+                                    ? Colors.transparent
+                                    : context.c.raised,
+                              ),
                             ),
                           )
                         : _Row(
@@ -409,6 +529,7 @@ class SceneDesk extends ChangeNotifier {
                               final String id = rows[i].$1['id'];
                               _folded.remove(id) || _folded.add(id);
                             }),
+                            menu: _menu,
                           ),
                   ),
           ),
@@ -424,8 +545,11 @@ class SceneDesk extends ChangeNotifier {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
         children: [
-          _icon(Icons.undo, 'undo', editor.undos > 0 ? editor.undo : null),
-          _icon(Icons.redo, 'redo', editor.redos > 0 ? editor.redo : null),
+          for (final (way, icon, left) in [
+            ('undo', Icons.undo, editor.undos),
+            ('redo', Icons.redo, editor.redos),
+          ])
+            _icon(icon, way, left > 0 ? () => studio.step(way) : null),
           const SizedBox(width: 6),
           for (final space in [false, true])
             Tooltip(
@@ -533,20 +657,7 @@ class SceneDesk extends ChangeNotifier {
                 ),
             ],
           ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Tooltip(
-                message: editor.error ?? '',
-                child: Text(
-                  editor.error ?? '',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.small.copyWith(color: c.rose),
-                ),
-              ),
-            ),
-          ),
+          const Spacer(),
           if (editor.conflict)
             TextButton(
               onPressed: () async {
@@ -672,12 +783,14 @@ class _Row extends StatefulWidget {
   final int depth;
   final bool folded;
   final VoidCallback onFold;
+  final void Function(Json object, Offset at) menu;
   const _Row(
     this.editor,
     this.object, {
     required this.depth,
     required this.folded,
     required this.onFold,
+    required this.menu,
   });
   @override
   State<_Row> createState() => _RowState();
@@ -748,6 +861,16 @@ class _RowState extends State<_Row> {
                   )
                 : null,
           ),
+          Icon(
+            objectIcon(widget.object),
+            size: 15,
+            color: !shown
+                ? c.muted.withValues(alpha: .5)
+                : widget.object['prefab'] != null
+                ? c.blue
+                : c.muted,
+          ),
+          const SizedBox(width: 6),
           Expanded(
             child: Text(
               widget.object['name'],
@@ -817,6 +940,7 @@ class _RowState extends State<_Row> {
                   keys.isMetaPressed,
             );
           },
+          onSecondaryTapUp: (d) => widget.menu(widget.object, d.globalPosition),
           child: row,
         ),
       ),

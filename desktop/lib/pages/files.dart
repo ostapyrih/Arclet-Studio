@@ -7,7 +7,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../canvas.dart' show Carried;
+import '../canvas.dart' show Carried, SceneFace;
 import '../code.dart';
 import '../core.dart';
 import '../editor.dart';
@@ -162,6 +162,21 @@ class _FilesPanelState extends State<FilesPanel> {
 
   bool _movable(Json entry) => studio.canAdd && !_kept.contains(entry['path']);
 
+  /// What the menu and the keys work on. Objects of the scene may be picked instead.
+  List<Json> get _picked => studio.aside || studio.files?['scenes'] != true
+      ? studio.picked
+      : const [];
+
+  static bool get _command {
+    final keys = HardwareKeyboard.instance;
+    return keys.isControlPressed || keys.isMetaPressed;
+  }
+
+  Future<void> _duplicate(List<Json> entries) => studio.duplicateEntries([
+    for (final e in entries)
+      if (e['kind'] != 'folder') e['path'],
+  ]);
+
   Future<void> _rename(Json entry) => showDialog<void>(
     context: context,
     builder: (_) => Language(
@@ -170,10 +185,10 @@ class _FilesPanelState extends State<FilesPanel> {
     ),
   );
 
-  Future<void> _delete(Json entry) => showDialog<void>(
+  Future<void> _delete(List<Json> entries) => showDialog<void>(
     context: context,
     builder: (_) =>
-        Language(code: studio.prefs.code, child: DeleteEntry(studio, entry)),
+        Language(code: studio.prefs.code, child: DeleteEntry(studio, entries)),
   );
 
   PopupMenuItem<T> _item<T>(
@@ -194,7 +209,32 @@ class _FilesPanelState extends State<FilesPanel> {
     ),
   );
 
-  List<PopupMenuEntry<void>> _actions(Json entry) => [
+  List<PopupMenuEntry<void>> _actions(List<Json> all) =>
+      all.length == 1 ? _forOne(all.single) : _changes(all);
+
+  List<PopupMenuEntry<void>> _changes(List<Json> all) => [
+    if (all.every(_movable)) ...[
+      if (all.every((e) => e['kind'] != 'folder'))
+        _item(
+          Icons.control_point_duplicate_rounded,
+          'duplicate',
+          press: () => _duplicate(all),
+        ),
+      if (all.length == 1)
+        _item(
+          Icons.drive_file_rename_outline_rounded,
+          'renameEntry',
+          press: () => _rename(all.single),
+        ),
+      _item(
+        Icons.delete_outline_rounded,
+        'deleteEntry',
+        press: () => _delete(all),
+      ),
+    ],
+  ];
+
+  List<PopupMenuEntry<void>> _forOne(Json entry) => [
     if (entry['kind'] != 'folder') ...[
       _item(
         Icons.open_in_full_rounded,
@@ -223,16 +263,7 @@ class _FilesPanelState extends State<FilesPanel> {
     ),
     if (_movable(entry)) ...[
       const PopupMenuDivider(),
-      _item(
-        Icons.drive_file_rename_outline_rounded,
-        'renameEntry',
-        press: () => _rename(entry),
-      ),
-      _item(
-        Icons.delete_outline_rounded,
-        'deleteEntry',
-        press: () => _delete(entry),
-      ),
+      ..._changes([entry]),
     ],
   ];
 
@@ -261,18 +292,38 @@ class _FilesPanelState extends State<FilesPanel> {
   }
 
   Future<void> _menu(Json entry, Offset at) async {
-    studio.select(entry['path']);
+    _keys.requestFocus();
+    if (!studio.marked(entry['path'])) _pick(entry['path']);
+    final items = _actions(_picked);
+    if (items.isEmpty) return;
     await showMenu<void>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
-      items: _actions(entry),
+      items: items,
     );
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    final entry = studio.entry;
+    final all = _picked, entry = all.isEmpty ? null : studio.entry;
     if (event is KeyUpEvent || !_keys.hasPrimaryFocus) {
       return KeyEventResult.ignored;
+    }
+    if (_command) {
+      final back = HardwareKeyboard.instance.isShiftPressed ? 'redo' : 'undo';
+      final VoidCallback? action = switch (event.logicalKey) {
+        LogicalKeyboardKey.keyZ => () => studio.step(back),
+        LogicalKeyboardKey.keyY => () => studio.step('redo'),
+        LogicalKeyboardKey.keyA => () => studio.markAll([
+          for (final row in _visible) row['path'],
+        ]),
+        LogicalKeyboardKey.keyD
+            when all.isNotEmpty &&
+                all.every((e) => _movable(e) && e['kind'] != 'folder') =>
+          () => _duplicate(all),
+        _ => null,
+      };
+      action?.call();
+      return action == null ? KeyEventResult.ignored : KeyEventResult.handled;
     }
     final step = switch (event.logicalKey) {
       LogicalKeyboardKey.arrowLeft => -1,
@@ -291,15 +342,15 @@ class _FilesPanelState extends State<FilesPanel> {
       _open(entry);
       return KeyEventResult.handled;
     }
-    if (event is! KeyDownEvent || !_movable(entry)) {
+    if (event is! KeyDownEvent || !all.every(_movable)) {
       return KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.f2) {
+    if (event.logicalKey == LogicalKeyboardKey.f2 && all.length == 1) {
       _rename(entry);
     } else if (event.logicalKey == LogicalKeyboardKey.delete ||
         // The Delete key of a Mac.
         Platform.isMacOS && event.logicalKey == LogicalKeyboardKey.backspace) {
-      _delete(entry);
+      _delete(all);
     } else {
       return KeyEventResult.ignored;
     }
@@ -776,7 +827,7 @@ class _FilesPanelState extends State<FilesPanel> {
     final c = context.c;
     final String path = row['path'];
     final asset = known[path], what = _carried(row, known);
-    final on = studio.selected == path, folder = row['kind'] == 'folder';
+    final on = studio.marked(path), folder = row['kind'] == 'folder';
     final sheet = row['kind'] == 'prefab'
         ? _face(row['id'])
         : studio.editor.art[asset?.$1];
@@ -812,7 +863,9 @@ class _FilesPanelState extends State<FilesPanel> {
         ),
         child: Padding(
           padding: const EdgeInsets.all(5),
-          child: sheet != null
+          child: row['kind'] == 'scene' && row['id'] != null
+              ? SceneFace(studio, row['id'], icon)
+              : sheet != null
               ? FittedBox(child: CellView(sheet, 0))
               : row['kind'] == 'image'
               ? Image.file(
@@ -930,8 +983,28 @@ class _FilesPanelState extends State<FilesPanel> {
       ? _enter(row['path'])
       : studio.openEntry(row['path']);
 
+  /// Ctrl picks one more file, Shift everything up to it.
+  bool _more(Json row) {
+    if (_command) {
+      studio.mark(row['path']);
+      return true;
+    }
+    final from = _picked.isEmpty ? null : studio.selected;
+    if (!HardwareKeyboard.instance.isShiftPressed || from == null) return false;
+    final paths = [for (final r in _visible) r['path'] as String];
+    final a = paths.indexOf(from), b = paths.indexOf(row['path']);
+    if (a < 0) return false;
+    studio.markAll([
+      from,
+      for (var i = math.min(a, b); i <= math.max(a, b); i++)
+        if (i != a) paths[i],
+    ]);
+    return true;
+  }
+
   void _tap(Json row) {
     _keys.requestFocus();
+    if (_more(row)) return;
     final String path = row['path'];
     final now = DateTime.now(), last = _last;
     _last = (path, now);
@@ -969,21 +1042,32 @@ class _FilesPanelState extends State<FilesPanel> {
     );
   }
 
+  /// The files that land in [folder]: the dragged one, or all that are picked with it.
+  List<String> _going(Carried what, String folder) {
+    final path = what.path;
+    if (path == null || !studio.canAdd) return const [];
+    final all = studio.marked(path)
+        ? [for (final e in _picked) e['path'] as String]
+        : [path];
+    return all.any(
+          (p) => _kept.contains(p) || p == folder || folder.startsWith('$p/'),
+        )
+        ? const []
+        : [
+            for (final p in all)
+              if (_parent(p) != folder) p,
+          ];
+  }
+
   /// A folder takes files that are dragged onto it.
   Widget _landing(String folder, Widget child) => DragTarget<Carried>(
-    onWillAcceptWithDetails: (d) {
-      final path = d.data.path;
-      return path != null &&
-          studio.canAdd &&
-          !_kept.contains(path) &&
-          path != folder &&
-          !folder.startsWith('$path/') &&
-          _parent(path) != folder;
-    },
-    onAcceptWithDetails: (d) {
-      final name = projectName(d.data.path!);
-      studio.moveEntry(d.data.path!, folder.isEmpty ? name : '$folder/$name');
-    },
+    onWillAcceptWithDetails: (d) => _going(d.data, folder).isNotEmpty,
+    onAcceptWithDetails: (d) => studio.moveEntries({
+      for (final path in _going(d.data, folder))
+        path: folder.isEmpty
+            ? projectName(path)
+            : '$folder/${projectName(path)}',
+    }),
     builder: (context, over, _) => DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
@@ -1019,7 +1103,7 @@ class _FilesPanelState extends State<FilesPanel> {
     final c = context.c;
     final String path = row['path'];
     final parts = path.split('/');
-    final folder = row['kind'] == 'folder', on = studio.selected == path;
+    final folder = row['kind'] == 'folder', on = studio.marked(path);
     final start = row['kind'] == 'scene' && row['id'] == studio.files?['start'];
     return Material(
       color: on ? c.raised : Colors.transparent,
@@ -1030,6 +1114,7 @@ class _FilesPanelState extends State<FilesPanel> {
         onTap: () {
           if (!widget.single) return _tap(row);
           _keys.requestFocus();
+          if (_more(row)) return;
           if (folder && !searching && (on || _closed.contains(path))) {
             setState(
               () => _closed.contains(path)
@@ -1112,18 +1197,22 @@ class _FilesPanelState extends State<FilesPanel> {
       icon: Icon(icon, size: 18),
     );
     return [
-      if (studio.entry case final Json entry when !widget.single)
+      if (_picked case final all when all.isNotEmpty && !widget.single)
         PopupMenuButton<void>(
-          tooltip: context.t('entryActions', [projectName(entry['path'])]),
+          tooltip: context.t('entryActions', [
+            all.length == 1 ? projectName(all.single['path']) : all.length,
+          ]),
           icon: const Icon(Icons.more_vert, size: 18),
           style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          itemBuilder: (_) => _actions(entry),
+          enabled: all.length == 1 || all.every(_movable),
+          itemBuilder: (_) => _actions(all),
         ),
-      if (studio.removed.isNotEmpty)
+      // A game of scenes has the same button over the scene.
+      if (studio.undos > 0 && studio.files?['scenes'] != true)
         icon(
           Icons.undo,
-          context.t('restoreEntry', [studio.removed.last.path]),
-          studio.canAdd ? studio.restoreEntry : null,
+          context.t('undo'),
+          studio.canAdd ? () => studio.step('undo') : null,
         ),
       icon(
         Icons.refresh,
@@ -1256,6 +1345,7 @@ class FileTab extends StatelessWidget {
             ],
           ),
         ),
+        if (studio.clashes.containsKey(path)) _clash(context),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
@@ -1265,6 +1355,63 @@ class FileTab extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// The file changed on the disk under unsaved text: the person chooses.
+  Widget _clash(BuildContext context) {
+    final theirs = studio.clashes[path];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.c.rose),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.t(theirs == null ? 'codeGone' : 'codeConflict', [path])),
+          Wrap(
+            children: [
+              if (theirs != null)
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text(path),
+                      content: SizedBox(
+                        width: 640,
+                        child: SingleChildScrollView(
+                          child: SelectableText(theirs, style: ctx.mono),
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(studio.t('close')),
+                        ),
+                      ],
+                    ),
+                  ),
+                  child: Text(context.t('clashShow')),
+                ),
+              TextButton(
+                onPressed: () => studio.revert(path),
+                child: Text(
+                  context.t(theirs == null ? 'clashClose' : 'clashTheirs'),
+                ),
+              ),
+              TextButton(
+                onPressed: () => studio.keepMine(path),
+                child: Text(
+                  context.t(theirs == null ? 'clashAgain' : 'clashMine'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1294,8 +1441,8 @@ class ProjectImage extends StatelessWidget {
 /// Asks before a file leaves the game, and tells what still needs it.
 class DeleteEntry extends StatefulWidget {
   final Studio studio;
-  final Json entry;
-  const DeleteEntry(this.studio, this.entry, {super.key});
+  final List<Json> entries;
+  const DeleteEntry(this.studio, this.entries, {super.key});
   @override
   State<DeleteEntry> createState() => _DeleteEntryState();
 }
@@ -1306,7 +1453,9 @@ class _DeleteEntryState extends State<DeleteEntry> {
 
   Future<void> _remove() async {
     setState(() => _working = true);
-    final done = await widget.studio.removeEntry(widget.entry['path']);
+    final done = await widget.studio.removeEntries([
+      for (final e in widget.entries) e['path'],
+    ]);
     if (!mounted) return;
     if (done) return Navigator.pop(context);
     setState(() {
@@ -1317,14 +1466,27 @@ class _DeleteEntryState extends State<DeleteEntry> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.t('deleteTitle', [widget.entry['path']])),
+    title: Text(
+      widget.entries.length == 1
+          ? context.t('deleteTitle', [widget.entries.single['path']])
+          : context.t('deleteMany', [widget.entries.length]),
+    ),
     content: SizedBox(
       width: 400,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (widget.entry['kind'] == 'prefab') ...[
+          if (widget.entries.length > 1) ...[
+            Text(
+              [
+                for (final e in widget.entries.take(8)) projectName(e['path']),
+                if (widget.entries.length > 8) '…',
+              ].join(', '),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (widget.entries.any((e) => e['kind'] == 'prefab')) ...[
             Text(context.t('deletePrefab')),
             const SizedBox(height: 8),
           ],
@@ -1390,7 +1552,9 @@ class _RenameEntryState extends State<RenameEntry> {
   Future<void> _move() async {
     if (!_valid || _working) return;
     setState(() => _working = true);
-    final done = await widget.studio.moveEntry(widget.path, _to.text.trim());
+    final done = await widget.studio.moveEntries({
+      widget.path: _to.text.trim(),
+    });
     if (!mounted) return;
     if (done) return Navigator.pop(context);
     setState(() {

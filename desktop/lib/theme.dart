@@ -310,3 +310,75 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Asks for a name. Null when the person changed their mind.
+Future<String?> askName(
+  BuildContext context, {
+  required String title,
+  required String value,
+  required String action,
+  required String cancel,
+}) {
+  final text = TextEditingController(text: value)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: value.length);
+  void done(BuildContext ctx) {
+    final name = text.text.trim();
+    Navigator.pop(ctx, name.isEmpty || name == value ? null : name);
+  }
+
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 340,
+        child: TextField(
+          controller: text,
+          autofocus: true,
+          onSubmitted: (_) => done(ctx),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(cancel)),
+        FilledButton(onPressed: () => done(ctx), child: Text(action)),
+      ],
+    ),
+  );
+}
+
+/// A narrow field that filters what is under it.
+class SearchField extends StatelessWidget {
+  final TextEditingController text;
+  final String hint;
+  final VoidCallback changed;
+  const SearchField(
+    this.text, {
+    super.key,
+    required this.hint,
+    required this.changed,
+  });
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: text,
+    style: const TextStyle(fontSize: 13),
+    onChanged: (_) => changed(),
+    decoration: InputDecoration(
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 9),
+      hintText: hint,
+      hintMaxLines: 1,
+      prefixIcon: const Icon(Icons.search, size: 18),
+      prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      suffixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      suffixIcon: text.text.isEmpty
+          ? null
+          : InkWell(
+              onTap: () {
+                text.clear();
+                changed();
+              },
+              child: const Icon(Icons.close, size: 15),
+            ),
+    ),
+  );
+}

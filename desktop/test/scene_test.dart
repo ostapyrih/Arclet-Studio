@@ -277,6 +277,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     expect(editor.asked.removeLast(), {'nudge': 'hero', 'by': (0, -1)});
     final speed = find.widgetWithText(ValueField, '2');
+    await tester.ensureVisible(speed);
+    await tester.pumpAndSettle();
     await tester.tap(speed);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);

@@ -390,11 +390,19 @@ def file_restore(s, trash):
     return s.call("file.restore", trash=trash)
 
 
-@tool("file.remove editor.open editor.recover editor.save", ["path"], path=text("File or folder in the project"))
-def file_delete(s, path):
-    """Delete a file or folder; the person confirms. An asset leaves the game with its file; instances of a deleted prefab become ordinary objects. What the game still uses is refused with the place that uses it."""
+@tool("file.duplicate editor.open editor.recover editor.save", ["path"], path=text("File in the project"))
+def file_duplicate(s, path):
+    """Copy a file next to itself under the next free name. A scene, prefab, script or asset gets its own ID, so both work at once."""
     s.save()
-    return s.call("file.remove", path=path)
+    return s.call("file.duplicate", path=path)
+
+
+@tool("file.remove editor.open editor.recover editor.save", ["paths"],
+      paths=dict(type="array", minItems=1, items=dict(type="string"), description="Files and folders in the project, deleted together"))
+def file_delete(s, paths):
+    """Delete files and folders; the person confirms. An asset leaves the game with its file; instances of a deleted prefab become ordinary objects. What the game still uses is refused with the place that uses it."""
+    s.save()
+    return s.call("file.remove", path=paths)
 
 
 @tool("project.add editor.open editor.recover editor.save", ["name"], name=text("Latin letters, digits, _ and -"),
@@ -495,7 +503,7 @@ IDs of new objects and components may be left out; the reply has them."""
 
 
 @tool("editor.open editor.recover editor.undo editor.redo editor.compare editor.reload", ["action"], action=choice(
-    "undo or redo one step; compare the draft with files changed on disk; discard all unsaved edits (the person confirms)",
+    "undo or redo one step, an edit of the scenes or files that were moved, deleted or copied; compare the draft with files changed on disk; discard all unsaved edits (the person confirms)",
     "undo", "redo", "compare", "discard"))
 def scene_history(s, action):
     """Step through the shared history of scene edits, or drop the draft."""

@@ -131,6 +131,7 @@ void main() {
           {'path': 'prefabs/coin.prefab.json', 'kind': 'prefab', 'id': 'coin'},
         ],
       }
+      ..aside = true
       ..selected = 'prefabs/coin.prefab.json';
     await tester.pumpWidget(
       MaterialApp(home: Material(child: FilesPanel(studio))),
@@ -362,9 +363,9 @@ class _Fake extends Studio {
   final gone = <String>[];
 
   @override
-  Future<bool> removeEntry(path) async {
+  Future<bool> removeEntries(paths) async {
     lastError = error;
-    if (error == null) gone.add(path);
+    if (error == null) gone.addAll(paths);
     return error == null;
   }
 

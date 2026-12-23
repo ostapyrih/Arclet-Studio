@@ -11,7 +11,7 @@ import tempfile
 import arclet_sdk as sdk
 from . import scenes
 from .assets import Assets, digest, originals, symbol, unused, workspace
-from .editor import atomic, encode, unpack
+from .editor import atomic, clone, encode, unpack
 from .scenes import check
 
 # The rules of arclet_sdk.bundle: what is not listed is not a source of the game.
@@ -132,8 +132,11 @@ def read(root, path):
         return dict(path=path, bytes=len(data), data=base64.b64encode(data).decode("ascii"))
 
 
-def write(root, path, text=None, data=None):
-    """Create or replace one file, all of it or nothing."""
+def write(root, path, text=None, data=None, was=None, create=False):
+    """Create or replace one file, all of it or nothing.
+
+    `was` is the text the change began from: a file that says something else now, or is gone, stays as it is.
+    `create` makes a new file only."""
     check(isinstance(text, str) != isinstance(data, str), "file", "expected text or base64 data")
     file = source(root, path)
     check(path not in ("studio.json", "assets.json") and kind(file.name) not in ("scene", "prefab"),
@@ -143,13 +146,20 @@ def write(root, path, text=None, data=None):
     if path == "game.json":
         from . import projects
         projects.validate(root, json.loads(body))
+    check(was is None or isinstance(was, str) and not create, "was", "expected the text of a file that exists")
     if not file.exists():
+        check(was is None, path, "was deleted outside this editor")
         fresh(file.parent, file.name)
     with tempfile.NamedTemporaryFile(dir=file.parent, prefix=".arclet-", delete=False) as out:
         temp = Path(out.name)
         out.write(body)
     try:
         temp.chmod(file.stat().st_mode & 0o777 if file.exists() else 0o644)
+        # The last look is right before the file changes.
+        check(not create or not file.exists(), path, "already exists")
+        if was is not None:
+            check(file.exists(), path, "was deleted outside this editor")
+            check(file.read_bytes().removeprefix(b"\xef\xbb\xbf") == was.encode(), path, "was changed outside this editor")
         temp.replace(file)
     finally:
         temp.unlink(missing_ok=True)
@@ -338,7 +348,7 @@ class Change:
     """Moves files of a game together with the places that name them, all of it or nothing."""
 
     def __init__(self, root):
-        self.root, self.moves, self.texts, self.made = root, [], {}, []
+        self.root, self.moves, self.texts, self.made, self.new = root, [], {}, [], []
         self.broken = scenes.use(root)[1]
 
     def documents(self):
@@ -347,8 +357,18 @@ class Change:
             yield name, scenes.read(self.root / name)
 
     def write(self, name, data):
-        self.texts[name] = (self.root / name).read_bytes()
-        atomic(self.root / name, encode(data))
+        self.replace(name, encode(data))
+
+    def replace(self, name, text):
+        if (self.root / name).exists():
+            self.texts.setdefault(name, (self.root / name).read_bytes())
+        else:
+            self.new.append(self.root / name)
+        atomic(self.root / name, text)
+
+    def create(self, target, body):
+        self.new.append(target)
+        target.write_bytes(body)
 
     def move(self, source, target):
         for folder in reversed([p for p in target.parents if not p.exists()]):
@@ -366,6 +386,8 @@ class Change:
             shutil.move(target, source)
         for name, body in self.texts.items():
             (self.root / name).write_bytes(body)
+        for file in self.new:
+            file.unlink(missing_ok=True)
         for folder in reversed(self.made):
             folder.rmdir()
 
@@ -396,8 +418,16 @@ def inside(file, path):
     return [f"{path}/{p.relative_to(file).as_posix()}" for p in sorted(file.rglob("*")) if p.is_file()]
 
 
-def move(root, path, to):
-    """Rename or move a file or folder. Scenes, assets and the Store page follow it."""
+def several(path):
+    """One path, or several at once. What is inside a chosen folder goes with it."""
+    paths = [path] if isinstance(path, str) else path
+    check(isinstance(paths, list) and 0 < len(paths) <= LIMIT and all(isinstance(p, str) for p in paths),
+          "path", "expected a path in the project")
+    return [p for p in dict.fromkeys(paths) if not any(p != q and p.startswith(q + "/") for q in paths)]
+
+
+def landing(root, path, to):
+    """Where an entry goes: its file now, its place then, and the files that move with it."""
     file = existing(root, path)
     check(isinstance(to, str) and to and to != path, "to", "expected a new path in the project")
     check(not f"{to}/".startswith(f"{path}/"), "to", "a folder cannot go into itself")
@@ -411,12 +441,25 @@ def move(root, path, to):
         check(target.suffix.lower() == file.suffix.lower() and kind(name) == kind(file.name), "to", "keep the file type")
     if target.exists():
         check(target.samefile(file), to, "already exists")  # only the case of letters changes
-    else:
-        fresh(target.parent, name) if target.parent != file.parent or name.casefold() != file.name.casefold() else None
+    elif target.parent != file.parent or name.casefold() != file.name.casefold():
+        fresh(target.parent, name)
     names = {old: to + old[len(path):] for old in inside(file, path)}
     for old, new in names.items():
         home = dict(scene="scenes", prefab="prefabs").get(kind(old))
         check(not home or new.startswith(home + "/"), "to", f"{home} belong to the {home} folder")
+    return file, target, names
+
+
+def move(root, path, to):
+    """Rename or move files and folders. Scenes, assets and the Store page follow them."""
+    paths, goals = several(path), [to] if isinstance(to, str) else to
+    check(isinstance(goals, list) and len(goals) == len(paths) and isinstance(path, str) == isinstance(to, str)
+          and (isinstance(path, str) or len(path) == len(paths)),
+          "to", "expected a new path for each file")
+    check(all(isinstance(g, str) for g in goals) and len({g.casefold() for g in goals}) == len(goals),
+          "to", "two files cannot have one name")
+    ways = [landing(root, one, goal) for one, goal in zip(paths, goals)]
+    names = {old: new for *_, some in ways for old, new in some.items()}
     imported = originals(root)
     with Change(root) as change:
         for name, data in list(change.documents()):
@@ -425,11 +468,69 @@ def move(root, path, to):
                 made["runtime"]["scripts"] = {names.get(k, k): v for k, v in made["runtime"]["scripts"].items()}
             if made != data:
                 change.write(name, made)
-        change.move(file, target)
+        for file, target, _ in ways:
+            change.move(file, target)
         change.finish()
     if imported.keys() & names.keys():
         atomic(workspace(root) / "originals.json", encode({names.get(k, k): v for k, v in imported.items()}))
     return dict(path=to)
+
+
+def following(name, taken):
+    """The next free name of a copy: hero, hero_2, hero_3."""
+    base = re.sub(r"_\d+$", "", name)
+    number = 2
+    while f"{base}_{number}".casefold() in taken:
+        number += 1
+    return f"{base}_{number}"
+
+
+def duplicate(root, path):
+    """Copies of files next to them, with names and IDs of their own: a scene, a prefab, a script or an asset."""
+    made = []
+    with Change(root) as change:
+        check(not change.broken, "scenes", "repair the scenes first")
+        files = dict(change.documents())
+        before = deepcopy(files)
+        studio, assets = files.get("studio.json"), files.get("assets.json", [])
+        ids = {i.casefold() for i in scenes.index(root).items} if studio is not None else set()
+        for one in several(path):
+            file = existing(root, one)
+            check(file.is_file(), one, "a folder cannot be duplicated")
+            stem, dot, rest = file.name.partition(".")
+            target = file.parent / (following(stem, {p.name.partition(".")[0].casefold() for p in file.parent.iterdir()}) + dot + rest)
+            new = target.relative_to(root).as_posix()
+            made.append(new)
+            if one in before:
+                doc = before[one]
+                ident = following(doc["id"], ids)
+                ids.add(ident.casefold())
+                titles = {d["name"].casefold() for n, d in files.items() if n.endswith((".scene.json", ".prefab.json"))}
+                number = 2
+                while f"{doc['name']} {number}".casefold() in titles:
+                    number += 1
+                files[new] = dict(doc, id=ident, name=f"{doc['name']} {number}", objects=clone(before, doc["objects"]))
+                continue
+            text = file.read_bytes()
+            spec = studio["runtime"].get("scripts", {}).get(one) if studio is not None else None
+            if spec is not None:
+                taken = {s["type"].casefold() for s in studio["runtime"]["scripts"].values()}
+                name = following(spec["type"], taken)
+                text = re.sub(rf"\bgame_scripts::{spec['type']}\b", f"game_scripts::{name}", text.decode()).encode()
+                studio["runtime"]["scripts"][new] = dict(deepcopy(spec), type=name)
+            for entry in [e for e in assets if e.get("file") == one]:
+                name = following(entry["name"], {e["name"].casefold() for e in assets})
+                assets.insert(assets.index(entry) + 1, dict(deepcopy(entry), name=name, file=new))
+                for ident in [i for i, n in studio["assets"].items() if n == entry["name"]] if studio is not None else ():
+                    ident = following(ident, ids)
+                    ids.add(ident.casefold())
+                    studio["assets"][ident] = name
+            change.create(target, text)
+        for name, data in files.items():
+            if data != before.get(name):
+                change.write(name, data)
+        change.finish()
+    return dict(path=made)
 
 
 def whose(files, where):
@@ -439,13 +540,20 @@ def whose(files, where):
     return f"{doc['objects'][int(match[1])]['name']} in {doc['name']}" if match else where
 
 
+def blame(paths, assets, names):
+    """Which of the chosen paths holds the file of one of these assets."""
+    file = next((e["file"] for e in assets if e["name"] in names), paths[0])
+    return next((p for p in paths if file == p or file.startswith(p + "/")), paths[0])
+
+
 def remove(root, path, trash):
-    """Take a file or folder out of the game. It goes to `trash`; what the game still uses stays.
+    """Take files and folders out of the game. They go to `trash`; what the game still uses stays.
 
     An asset leaves the game with its file, and instances of a prefab become ordinary objects."""
-    file = existing(root, path)
-    names = set(inside(file, path))
-    note = dict(project=str(root.resolve()), path=path, scripts={}, assets=[], bindings={})
+    paths = several(path)
+    found_files = {one: existing(root, one) for one in paths}
+    names = {name for one, file in found_files.items() for name in inside(file, one)}
+    note = dict(project=str(root.resolve()), path=path, paths=paths, scripts={}, assets=[], bindings={})
     with Change(root) as change:
         before = dict(change.documents())
         files = deepcopy(before)
@@ -464,7 +572,7 @@ def remove(root, path, trash):
                 lost = {e["name"] for e in note["assets"]}
                 for entry in left["assets.json"]:
                     needs = lost & own.needs(entry) if entry["name"] not in lost else ()
-                    check(not needs, path, f"used by the asset {entry['name']}")
+                    check(not needs, blame(paths, note["assets"], needs), f"used by the asset {entry['name']}")
                 left["assets.json"][:] = [e for e in left["assets.json"] if e["name"] not in lost]
             if "studio.json" in left:
                 lost = {e["name"] for e in note["assets"]}
@@ -472,20 +580,23 @@ def remove(root, path, trash):
                 found = scenes.Index(root, sdk.metadata(root).get("sdk"), {**files, "assets.json": before.get("assets.json", [])})
                 users = [w for i in sorted(gone | note["bindings"].keys()) for w in found.uses.get(i, ())
                          if w.partition(".json")[0] + ".json" not in names]
-                check("studio.json/start" not in users, path, "the game starts with this scene")
-                check(not users, path, "used by " + ", ".join(dict.fromkeys(whose(files, w) for w in users[:5])))
+                check("studio.json/start" not in users, paths[0], "the game starts with this scene")
+                check(not users, paths[0], "used by " + ", ".join(dict.fromkeys(whose(files, w) for w in users[:5])))
                 for ident in note["bindings"]:
                     del left["studio.json"]["assets"][ident]
         for name, data in left.items():
             used = []
             leaves(data, lambda text, where: used.append(where) if text in names else None)
-            check(not used, path, f"used by {whose(files, name + used[0])}" if used else "")
+            check(not used, paths[0], f"used by {whose(files, name + used[0])}" if used else "")
             if name == "studio.json" and isinstance(data.get("runtime"), dict) and names & (data["runtime"].get("scripts") or {}).keys():
                 note["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k in names}
                 data["runtime"]["scripts"] = {k: v for k, v in data["runtime"]["scripts"].items() if k not in names}
             if data != before[name]:
                 change.write(name, data)
-        change.move(file, trash / file.name)
+        # What the documents were and became: putting the files back at once undoes all of it.
+        note["texts"] = {n: [body.decode(), (root / n).read_bytes().decode()] for n, body in change.texts.items()}
+        for number, file in enumerate(found_files.values()):
+            change.move(file, trash / str(number) / file.name)
         change.finish()
         atomic(trash / NOTE, encode(note))
     return dict(path=path, trash=trash.name)
@@ -497,28 +608,36 @@ def restore(root, name):
     folder = trash() / name
     check((folder / NOTE).is_file(), "trash", "no such deleted file")
     note = json.loads((folder / NOTE).read_bytes())
-    path = note["path"]
     check(note["project"] == str(root.resolve()), "trash", "it was deleted from another project")
-    parent, _, last = path.rpartition("/")
-    target = place(root, parent) / last if (root / parent).is_dir() else source(root, path)
-    check(not target.exists(), path, "already exists")
+    ways = []
+    for number, path in enumerate(note["paths"]):
+        parent, _, last = path.rpartition("/")
+        target = place(root, parent) / last if (root / parent).is_dir() else source(root, path)
+        check(not target.exists(), path, "already exists")
+        ways.append((folder / str(number) / last, target))
     with Change(root) as change:
-        change.move(folder / last, target)
+        for file, target in ways:
+            change.move(file, target)
+        same = set()
+        for name, (before, after) in note["texts"].items():
+            if (root / name).is_file() and (root / name).read_bytes().decode() == after:
+                change.replace(name, before)
+                same.add(name)
         files = dict(change.documents())
         taken = {e.get("name") for e in files.get("assets.json", [])}
         back = [e for e in note["assets"] if e["name"] not in taken]
         if back:
             change.write("assets.json", files.get("assets.json", []) + back)
         data = files.get("studio.json")
-        if data is not None:
-            names = {e["name"] for e in back}
+        if data is not None and "studio.json" not in same:
+            names = {e["name"] for e in note["assets"] if e in back or e in files.get("assets.json", [])}
             data["assets"] = {**{k: v for k, v in note["bindings"].items() if v in names}, **data["assets"]}
             if note["scripts"] and isinstance(data.get("runtime"), dict):
                 data["runtime"]["scripts"] = {**(data["runtime"].get("scripts") or {}), **note["scripts"]}
             change.write("studio.json", data)
         change.finish()
     shutil.rmtree(folder)
-    return dict(path=path)
+    return dict(path=note["path"])
 
 
 def search(root, text, limit=200):

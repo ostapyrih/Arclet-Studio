@@ -506,7 +506,11 @@ class _ServicesPanelState extends State<ServicesPanel> {
                       ? Center(
                           child: Text(
                             context.t(
-                              all.isEmpty ? 'servicesEmpty' : 'nothingFound',
+                              all.isNotEmpty
+                                  ? 'nothingFound'
+                                  : studio.live
+                                  ? 'servicesQuiet'
+                                  : 'servicesEmpty',
                             ),
                             textAlign: TextAlign.center,
                             style: context.small,

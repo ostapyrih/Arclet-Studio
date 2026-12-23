@@ -162,6 +162,7 @@ class Core:
     def __init__(self, notify):
         self.notify = notify
         self.root = self.job = self.editor = self.session = None
+        self.file_steps = dict(undo=[], redo=[])  # until the scenes are open, and in a game without them
         tools.environment()
         self.number = 0
         self.environment = "Local"
@@ -221,7 +222,7 @@ class Core:
         root = Path(path).resolve()
         result = projects.describe(root)
         if self.root != root:
-            self.editor = None
+            self.editor, self.file_steps = None, dict(undo=[], redo=[])
             multiplayer = bool(self.services(root) or declarations(root) or sdk.metadata(root).get("sessions"))
             self.data.cleanup()
             self.data = tempfile.TemporaryDirectory(prefix="studio-local-")
@@ -246,7 +247,7 @@ class Core:
         self.settled()
         self.saved_scenes()
         result = getattr(git, action)(root, **params)
-        self.editor = None
+        self.editor, self.file_steps = None, dict(undo=[], redo=[])
         return result
 
     def saved_scenes(self):
@@ -278,33 +279,84 @@ class Core:
         editor = lambda: self.current(True) if (root / "studio.json").is_file() else None
         return dict(path=files.add(root, editor, kind, folder, name, source, object))
 
-    def change_file(self, change, path, *args):
+    def scenes_used(self):
+        return (self.project() / "studio.json").is_file()
+
+    def steps(self):
+        """What can be undone and redone: edits of the scenes, and changes of files between them."""
+        editor = self.editor
+        return dict(undo=editor.undo, redo=editor.redo) if editor is not None else self.file_steps
+
+    def file_change(self, action, *args):
+        """A change of files. Returns what it did and what takes it back."""
         root = self.project()
         self.settled()
         self.saved_scenes()
-        if self.editor is None or not self.editor.pending:
-            result = change(root, path, *args)
-            self.editor = None  # its files are not the same any more
-            return result
-        raise ValueError("Recover or discard the autosave before editing")
+        if self.editor is not None and self.editor.pending:
+            raise ValueError("Recover or discard the autosave before editing")
+        if action == "remove":
+            name = f"{time.strftime('%Y%m%d-%H%M%S')}-{root.name}-{secrets.token_hex(2)}"
+            result = files.remove(root, *args, files.trash() / name)
+            back = "restore", result["trash"]
+        else:
+            result = getattr(files, action)(root, *args)
+            back = (("move", args[1], args[0]) if action == "move"
+                    else ("remove", result["path"]))
+        old, steps, self.editor = self.editor, self.steps(), None  # its files are not the same any more
+        if self.scenes_used():
+            try:
+                self.editing()
+            except ValueError:
+                return result, back, self.file_steps  # broken scenes have no history
+            self.editor.undo, self.editor.redo = steps["undo"], steps["redo"]
+            self.editor.created = old.created if old is not None else set()
+            self.file_steps = dict(undo=[], redo=[])
+        return result, back, steps
 
-    def move_file(self, path, to):
-        return self.change_file(files.move, path, to)
+    def change_file(self, action, *args):
+        result, back, steps = self.file_change(action, *args)
+        steps["undo"].append(back)
+        del steps["undo"][:-50]
+        steps["redo"].clear()
+        return result
 
-    def remove_file(self, path):
-        name = f"{time.strftime('%Y%m%d-%H%M%S')}-{self.project().name}-{secrets.token_hex(2)}"
-        return self.change_file(files.remove, path, files.trash() / name)
+    def step(self, direction):
+        """Undo or redo the last change: an edit of the scenes, or files that were moved, deleted or copied."""
+        try:
+            editor = self.editing(True) if self.scenes_used() else None
+        except ValueError:
+            if not self.file_steps[direction]:
+                raise
+            editor = None  # the scenes are broken, and taking files back may repair them
+        steps = self.steps()
+        if not steps[direction]:
+            raise ValueError(f"{direction}: empty history")
+        last = steps[direction][-1]
+        if isinstance(last, dict):
+            return editor.step(direction)
+        if editor is not None and editor.dirty() and not editor.save()["saved"]:
+            raise ValueError("project: files changed on disk; reopen the project")
+        result, back, steps = self.file_change(*last)
+        steps[direction].pop()
+        steps["redo" if direction == "undo" else "undo"].append(back)
+        state = self.editor.state() if self.editor is not None else dict(
+            files={}, dirty=[], recovery=False, undo=len(steps["undo"]), redo=len(steps["redo"]))
+        done = dict(action=last[0], path=result["path"])
+        if last[0] == "move":
+            done["from"] = last[1]
+        return dict(state, file=done)
 
-    def restore_file(self, trash):
-        return self.change_file(files.restore, trash)
+    def files_listed(self):
+        steps = self.steps()
+        return dict(files.tree(self.project()), undo=len(steps["undo"]), redo=len(steps["redo"]))
 
     def search_files(self, text):
         return files.search(self.project(), text)
 
-    def write_file(self, path, text=None, data=None):
+    def write_file(self, path, text=None, data=None, was=None, create=False):
         root = self.project()
         self.settled()
-        return files.write(root, path, text, data)
+        return files.write(root, path, text, data, was, create)
 
     def assets(self, write=False):
         """The assets as saved: the game on disk, or the scene editor's open files."""
@@ -899,8 +951,8 @@ class Core:
             "core.info": self.info, "core.state": self.state, "environment.set": self.environment_set,
             "editor.open": lambda: self.current().state(),
             "editor.apply": lambda changes: self.editing(True).apply(changes),
-            "editor.undo": lambda: self.editing(True).step("undo"),
-            "editor.redo": lambda: self.editing(True).step("redo"),
+            "editor.undo": lambda: self.step("undo"),
+            "editor.redo": lambda: self.step("redo"),
             "editor.save": lambda: self.editing(True).save(),
             "editor.compare": lambda: self.editing().compare(),
             "editor.reload": self.editor_reload,
@@ -956,10 +1008,12 @@ class Core:
             "github.read": self.github,
             "git.clone": lambda url, path: self.start("git.clone", url=url, path=path),
             "project.create": self.create, "project.add": self.add_file,
-            "project.files": lambda: files.tree(self.project()),
+            "project.files": self.files_listed,
             "file.read": lambda path: files.read(self.project(), path), "file.write": self.write_file,
-            "file.move": self.move_file, "file.remove": self.remove_file,
-            "file.restore": self.restore_file, "project.search": self.search_files,
+            "file.move": lambda path, to: self.change_file("move", path, to),
+            "file.remove": lambda path: self.change_file("remove", path),
+            "file.restore": lambda trash: self.change_file("restore", trash),
+            "file.duplicate": lambda path: self.change_file("duplicate", path), "project.search": self.search_files,
             "sdk.docs": lambda name=None: files.docs(self.project(), name),
             "agents.guide": lambda: files.guide(self.project()),
             "agent.listen": self.agents.listen, "agent.answer": self.agents.answer, "agent.connect": self.agents.connect,

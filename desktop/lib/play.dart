@@ -43,13 +43,6 @@ class PlayBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            if (studio.features['scenes'] == true)
-              choice(prefs.oneScene, {
-                false: context.t('wholeGame'),
-                true: context.t('thisScene', [
-                  studio.editor.doc?['name'] ?? '',
-                ]),
-              }, (v) => prefs.oneScene = v),
             choice(prefs.gameLanguage, const {
               'en': 'English',
               'uk': 'Українська',
@@ -98,7 +91,6 @@ class PlayPanel extends StatefulWidget {
 }
 
 class _PlayPanelState extends State<PlayPanel> {
-  int? _open;
   Studio get studio => widget.studio;
 
   /// The name of a running object as the scene calls it.
@@ -138,12 +130,12 @@ class _PlayPanelState extends State<PlayPanel> {
   Widget _object(Json o) {
     final c = context.c;
     final int slot = o['slot'];
-    final open = _open == slot;
+    final open = studio.watched == slot;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
-          onTap: () => setState(() => _open = open ? null : slot),
+          onTap: () => setState(() => studio.watched = open ? null : slot),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
@@ -243,6 +235,9 @@ class _PlayPanelState extends State<PlayPanel> {
       valueListenable: studio.telemetry,
       builder: (context, _, _) {
         final objects = List<Json>.from(studio.play?['objects'] ?? const []);
+        // The open one is first, so a click in the game always shows it.
+        final open = objects.indexWhere((o) => o['slot'] == studio.watched);
+        if (open > 0) objects.insert(0, objects.removeAt(open));
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
           children: [
@@ -253,7 +248,10 @@ class _PlayPanelState extends State<PlayPanel> {
                 style: context.small,
               )
             else
-              Text('${studio.play!['scene']}', style: context.small),
+              Text(
+                '${studio.play!['scene']} · ${context.t('playPick')}',
+                style: context.small,
+              ),
             for (final e
                 in ((studio.play?['numbers'] ?? const {}) as Map).entries)
               _value(-1, e.key, e.value),

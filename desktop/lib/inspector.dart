@@ -337,7 +337,22 @@ class Inspector extends StatelessWidget {
           style: context.heading,
           commit: (name) => editor.set(id, 'name', name),
         ),
-        const SizedBox(height: 10),
+        if (prefab != null)
+          _instance(context, object, prefab)
+        else if (editor.isScene)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: () => editor.studio.makePrefab(object),
+              icon: const Icon(Icons.widgets_outlined, size: 16),
+              label: Text(context.t('makePrefab')),
+            ),
+          ),
+        const SizedBox(height: 8),
         Pair(
           context.t('visible'),
           Align(
@@ -380,7 +395,7 @@ class Inspector extends StatelessWidget {
         ),
         for (final component in List<Json>.from(object['components']))
           _component(context, object, component),
-        if (prefab != null) ..._instance(context, object, prefab),
+        if (prefab != null) ..._inside(context, object, prefab),
         const Divider(height: 25),
         Builder(
           builder: (at) => OutlinedButton.icon(
@@ -397,22 +412,13 @@ class Inspector extends StatelessWidget {
             label: Text(context.t('addComponent')),
           ),
         ),
-        if (prefab == null && editor.isScene) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => editor.studio.makePrefab(object),
-            icon: const Icon(Icons.widgets_outlined, size: 17),
-            label: Text(context.t('makePrefab')),
-          ),
-        ],
       ],
     );
   }
 
-  /// What the instance takes from its prefab, and what it has of its own.
-  List<Widget> _instance(BuildContext context, Json object, Json prefab) {
+  /// The prefab an instance is made of, and what to do with the two.
+  Widget _instance(BuildContext context, Json object, Json prefab) {
     final changes = object['overrides'] != null;
-    final inside = List<Json>.from(prefab['objects']);
     Widget action(String label, VoidCallback? press) => TextButton(
       style: TextButton.styleFrom(
         visualDensity: VisualDensity.compact,
@@ -421,37 +427,54 @@ class Inspector extends StatelessWidget {
       onPressed: press,
       child: Text(context.t(label)),
     );
-    return [
-      const Divider(height: 25),
-      Text(
-        '${context.t('prefab')}: ${prefab['name']}',
-        style: context.heading.copyWith(color: context.c.blue),
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 4, 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.c.blue.withValues(alpha: .5)),
       ),
-      Wrap(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          action('openPrefab', () => editor.show(prefab['id'])),
-          action(
-            'unpackPrefab',
-            () => editor.apply([
-              {'op': 'unpack', 'id': object['id']},
-            ]),
+          Text(
+            '${context.t('prefab')}: ${prefab['name']}',
+            style: context.heading.copyWith(color: context.c.blue),
           ),
-          if (changes) ...[
-            action(
-              'resetAll',
-              () => editor.apply([
-                {'op': 'reset', 'id': object['id']},
-              ]),
-            ),
-            action(
-              'applyPrefab',
-              () => editor.apply([
-                {'op': 'promote', 'id': object['id']},
-              ]),
-            ),
-          ],
+          Wrap(
+            children: [
+              action('openPrefab', () => editor.show(prefab['id'])),
+              action(
+                'unpackPrefab',
+                () => editor.apply([
+                  {'op': 'unpack', 'id': object['id']},
+                ]),
+              ),
+              if (changes) ...[
+                action(
+                  'resetAll',
+                  () => editor.apply([
+                    {'op': 'reset', 'id': object['id']},
+                  ]),
+                ),
+                action(
+                  'applyPrefab',
+                  () => editor.apply([
+                    {'op': 'promote', 'id': object['id']},
+                  ]),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  /// What the instance takes from its prefab, and what it has of its own.
+  List<Widget> _inside(BuildContext context, Json object, Json prefab) {
+    final inside = List<Json>.from(prefab['objects']);
+    return [
       for (final part in inside) ...[
         if (part != inside.first && (part['components'] as List).isNotEmpty)
           Padding(

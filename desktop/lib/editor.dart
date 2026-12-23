@@ -235,7 +235,8 @@ class SceneEditor extends ChangeNotifier {
         error = null;
         return true;
       } catch (e) {
-        error = errorText(e);
+        error = studio.say(e);
+        studio.refuse(error!);
         return false;
       } finally {
         if (!_closed) notifyListeners();
@@ -343,7 +344,7 @@ class SceneEditor extends ChangeNotifier {
           mono,
         );
       } catch (e) {
-        error = errorText(e); // The others still show.
+        error = studio.say(e); // The others still show.
       }
     }
     final previous = art.values.toList();
@@ -425,12 +426,16 @@ class SceneEditor extends ChangeNotifier {
     await _take(await _call('editor.open'));
   });
 
-  Future<bool> step(String method) => _run(() async {
-    await _call(method);
-    await _take(await _call('editor.open'));
-  });
-  Future<void> undo() async => undos > 0 ? await step('editor.undo') : null;
-  Future<void> redo() async => redos > 0 ? await step('editor.redo') : null;
+  /// Takes back the last change or makes it again. Returns the files it moved,
+  /// when it was a change of files.
+  Future<Json?> step(String way) async {
+    Json? file;
+    await _run(() async {
+      file = (await _call('editor.$way'))['file'];
+      await _take(await _call('editor.open'));
+    });
+    return file;
+  }
 
   /// Writes the edits to the game. False when its files changed meanwhile.
   Future<bool> save() => _run(() async {

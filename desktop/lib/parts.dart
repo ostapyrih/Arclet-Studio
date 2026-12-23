@@ -51,3 +51,19 @@ IconData partIcon(String type) => partGroups.values
       orElse: () => const MapEntry('', Icons.extension_outlined),
     )
     .value;
+
+/// What an object is, told by the most telling of its components.
+IconData objectIcon(Map<String, dynamic> object) {
+  if (object['prefab'] != null) return Icons.widgets_outlined;
+  final types = {
+    for (final c in object['components'] as List) c['type'] as String,
+  };
+  const telling = [
+    'Camera', 'Camera3D', 'Light3D', 'Button', 'Text', 'Tiles', 'Exit', //
+    'Entry', 'Spawner', 'Particles', 'Model', 'Animation', 'Sprite', 'Shape',
+    'Background', 'Fade', 'Script', 'Sound', 'Condition', 'Count',
+    'Transition', 'Path', 'Box', 'Box3D',
+  ];
+  final type = telling.where(types.contains).firstOrNull;
+  return type == null ? Icons.adjust_rounded : partIcon(type);
+}
