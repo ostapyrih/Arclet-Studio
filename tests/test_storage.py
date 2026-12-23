@@ -16,7 +16,7 @@ class Storage(TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         (self.root / "game.json").write_text(json.dumps({
-            "sdk": "0.2.8", "id": "test", "requires": {"features": ["cloud-database", "cloud-files"]}}))
+            "sdk": "0.2.9", "id": "test", "requires": {"features": ["cloud-database", "cloud-files"]}}))
         (self.root / "studio").mkdir()
         rules = {"version": 1, "read": "isOwner", "create": "isOwner", "update": "isOwner", "delete": "isOwner"}
         private = {"scope": "private", "rules": rules}

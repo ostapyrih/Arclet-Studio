@@ -48,7 +48,7 @@ jobs:
           python tools/build_release.py --check-version "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@e7a03e3794fe1ebda201f6554888d172cab35036
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@6367d408ceadb3967df1299f78238e72e544069d
       - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@78b4711bfe24b75e533e5c80a1a405a2c408eebf
       - run: python -m unittest discover -s tests -v
       - run: python tools/build_release.py --out dist

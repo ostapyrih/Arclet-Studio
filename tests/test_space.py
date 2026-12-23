@@ -60,7 +60,7 @@ class SpaceTest(unittest.TestCase):
             self.addCleanup(target.stop)
         self.root = self.home / "game"
         shutil.copytree(TEMPLATE, self.root)
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.8")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.9")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)

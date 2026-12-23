@@ -76,7 +76,7 @@ Python virtual environment, run
 
 ```sh
 python -m pip install ../../Arclet-SDK ../../Arclet-CLI ..
-arclet sdk install 0.2.8 --from ../../Arclet-SDK
+arclet sdk install 0.2.9 --from ../../Arclet-SDK
 flutter pub get
 flutter analyze
 flutter test

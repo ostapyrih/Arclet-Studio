@@ -121,7 +121,7 @@ void main() {
     final studio = fake()
       ..catalog = [
         {
-          'version': '0.2.8',
+          'version': '0.2.9',
           'installed': true,
           'published': true,
           'compatible': true,

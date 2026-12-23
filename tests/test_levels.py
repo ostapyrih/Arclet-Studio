@@ -22,7 +22,7 @@ class LevelTest(unittest.TestCase):
         self.root = Path(temp.name) / "game"
         shutil.copytree(Path(components.__file__).parent / "templates/platformer", self.root)
         self.script()
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.8")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.9")))
         self.core = Core(lambda *_: None)
         self.addCleanup(self.core.close)
         self.core.open(self.root)
@@ -231,7 +231,7 @@ class LevelTest(unittest.TestCase):
         found = self.rpc["scene.components"]()
         self.assertTrue(found["components"]["Exit"]["scene"] and found["components"]["Sound"]["several"])
         json.dumps(found)
-        self.assertEqual([supported(pin) for pin in ("0.2.10", "0.2.8", "0.2.5", "0.2", None)], [True, True, False, False, False])
+        self.assertEqual([supported(pin) for pin in ("0.2.10", "0.2.9", "0.2.5", "0.2", None)], [True, True, False, False, False])
 
 
 if __name__ == "__main__":
