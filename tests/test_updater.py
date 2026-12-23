@@ -89,7 +89,7 @@ class UpdatesTest(unittest.TestCase):
         self.data["desktop-v1.1.0/desktop-x86_64-pc-windows-msvc.json.sig"] = self.key.sign(signed)
         with patch.object(m, "probe"):
             staged = m.prepare({"desktop": "1.1.0"})
-        self.assertTrue(Path(staged["desktop"]).is_relative_to(self.root.resolve() / "mac"), staged)
+        self.assertTrue(Path(staged["desktop"]).resolve().is_relative_to(self.root.resolve() / "mac"), staged)
         self.assertTrue(staged["desktop"].replace("\\", "/").endswith(entry))
         self.assertTrue(Path(staged["desktop"]).is_file())
 
