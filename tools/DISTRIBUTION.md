@@ -61,15 +61,15 @@ independently of the download.
 ```sh
 python tools/distribution.py stage dist/windows studio
 python tools/distribution.py sign dist/windows/core-x86_64-pc-windows-msvc.json "$SIGNING_KEY_FILE"
-python tools/distribution.py verify dist/windows/core-x86_64-pc-windows-msvc.json studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.20
+python tools/distribution.py verify dist/windows/core-x86_64-pc-windows-msvc.json studio "$TRUSTED_PUBLIC_KEY_FILE" 0.2.21
 ```
 
 The verifier checks file sizes and digests and does not extract anything. Only use
 files listed in the verified manifest. These commands do not publish.
 
-## Core 0.2.20 service acceptance
+## Core 0.2.21 service acceptance
 
-Check the SDK 0.2.9 payload and manager, CLI 0.2.13 wheel and Core 0.2.20
+Check the SDK 0.2.9 payload and manager, CLI 0.2.13 wheel and Core 0.2.21
 wheel against the trusted candidate manifests. Install the three wheels
 in one clean environment. Extract the service check ZIP to another directory.
 Run the following outside all checkouts. Substitute the absolute paths and
