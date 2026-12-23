@@ -1,5 +1,5 @@
 import 'package:arclet_studio_ui/main.dart';
-import 'package:arclet_studio_ui/pages/git.dart';
+import 'package:arclet_studio_ui/workspace.dart';
 import 'package:arclet_studio_ui/pages/github.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,11 +51,12 @@ void main() {
     final studio = fake(folder: '/game')
       ..project = {'path': '/game', 'id': 'game'}
       ..features = {'scenes': true}
-      ..prefs.page = 'git'
+      ..prefs.leftPanel = 'git'
       ..core = core;
     await tester.pumpWidget(StudioApp(studio));
+    await studio.refreshGit();
     await tester.pumpAndSettle();
-    expect(find.byType(GitPage), findsOneWidget);
+    expect(find.byType(Workspace), findsOneWidget);
     return core;
   }
 
@@ -88,7 +89,9 @@ void main() {
       ),
       const Size(1100, 760),
     );
-    await tester.tap(find.textContaining('main.scene.json'));
+    await tester.ensureVisible(find.textContaining('main.scene.json').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('main.scene.json').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Hero › Position2D › x'), findsOneWidget);
     await tester.tap(find.text('By lines'));
@@ -96,7 +99,10 @@ void main() {
     expect(find.text('line'), findsOneWidget);
     expect(find.byTooltip('History of this file'), findsOneWidget);
     await tester.tap(find.byType(Checkbox).last);
-    await tester.enterText(find.byType(TextField), 'Hero moves');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'What changed'),
+      'Hero moves',
+    );
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Commit'));
     await tester.pumpAndSettle();
@@ -132,7 +138,9 @@ void main() {
       ),
       const Size(760, 560),
     );
-    await tester.tap(find.textContaining('main.scene.json'));
+    await tester.ensureVisible(find.textContaining('main.scene.json').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('main.scene.json').first);
     await tester.pumpAndSettle();
     // The low window showed no overflow; the rest needs the whole answer.
     tester.view.physicalSize = const Size(1100, 760);
@@ -157,6 +165,8 @@ void main() {
       GitCore({'installed': true, 'repository': false}),
       const Size(760, 560),
     );
+    await tester.ensureVisible(find.text('Start the history'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Start the history'));
     await tester.pumpAndSettle();
     expect(core.sent.map((c) => c.$1), contains('git.init'));
@@ -190,7 +200,7 @@ void main() {
       GitCore({'installed': true, 'repository': false}),
       const Size(1100, 760),
     );
-    final studio = t.widget<GitPage>(find.byType(GitPage)).studio;
+    final studio = t.widget<Workspace>(find.byType(Workspace)).studio;
     await t.tap(find.text('Put it on GitHub'));
     await t.pump(const Duration(milliseconds: 400));
     expect(core.sent.last.$2, {'signIn': false});
@@ -210,7 +220,7 @@ void main() {
 
   testWidgets('a game is linked to a repository found by its words', (t) async {
     final core = await show(t, GitCore(repository([])), const Size(1100, 760));
-    final studio = t.widget<GitPage>(find.byType(GitPage)).studio;
+    final studio = t.widget<Workspace>(find.byType(Workspace)).studio;
     await t.tap(find.text('Push'));
     await t.pump(const Duration(milliseconds: 400));
     studio.event({...hub});

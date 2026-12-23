@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,17 +8,8 @@ import 'benchmark.dart';
 import 'agent.dart';
 import 'pages/account.dart';
 import 'pages/devices.dart';
-import 'pages/files.dart';
-import 'pages/git.dart';
-import 'pages/project.dart';
 import 'pages/projects.dart';
-import 'pages/scene.dart';
-import 'pages/sdk.dart';
-import 'pages/services.dart';
 import 'pages/settings.dart';
-import 'pages/store.dart';
-import 'panels.dart';
-import 'play.dart';
 import 'prefs.dart';
 import 'smoke.dart';
 import 'strings.dart';
@@ -27,6 +17,7 @@ import 'studio.dart';
 import 'theme.dart';
 import 'updates.dart';
 import 'windows.dart';
+import 'workspace.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,19 +46,32 @@ Future<void> main(List<String> args) async {
   final benchmark = args.contains('--benchmark');
   final named = args.where((a) => !a.startsWith('--')).lastOrNull;
   final folder = named == null ? null : Windows.canonical(named);
+  final role = args.contains('--devices')
+      ? Role.devices
+      : args.contains('--settings')
+      ? Role.settings
+      : null;
+  final section = args.where((a) => a.startsWith('--section=')).firstOrNull;
   final file = Prefs.path();
   final prefs = Prefs(benchmark ? null : file);
   if (args.contains('--mono')) prefs.display = 'mono';
+  if (section != null) prefs.page = section.substring(10);
   Windows? windows;
   if (!benchmark) {
     windows = Windows(Directory('${file.parent.path}/windows'), install);
     try {
-      if (!await windows.claim(folder)) exit(0);
+      if (!await windows.claim(folder, role: role)) exit(0);
     } on FileSystemException {
       windows = null; // A read-only profile: this window works on its own.
     }
   }
-  final studio = Studio(prefs, install, windows: windows, folder: folder);
+  final studio = Studio(
+    prefs,
+    install,
+    windows: windows,
+    folder: folder,
+    role: role,
+  );
   if (benchmark) Benchmark(studio);
   runApp(StudioApp(studio));
   unawaited(
@@ -102,9 +106,12 @@ class StudioApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: studio.prefs,
     builder: (context, _) => MaterialApp(
-      title: studio.manager
-          ? 'Arclet Studio'
-          : '${projectName(studio.folder!)} — Arclet Studio',
+      title: [
+        if (studio.folder case final String folder) projectName(folder),
+        if (const {Role.devices, Role.settings}.contains(studio.role))
+          translate(studio.prefs.code, studio.role.name),
+        'Arclet Studio',
+      ].join(' — '),
       debugShowCheckedModeBanner: false,
       theme: studioTheme(Brightness.light),
       darkTheme: studioTheme(Brightness.dark),
@@ -114,24 +121,6 @@ class StudioApp extends StatelessWidget {
     ),
   );
 }
-
-const managerPages = {
-  'projects': Icons.folder_copy_outlined,
-  'sdk': Icons.inventory_2_outlined,
-  'devices': Icons.devices_other_outlined,
-  'account': Icons.account_circle_outlined,
-  'settings': Icons.settings_outlined,
-};
-const editorPages = {
-  'scene': Icons.dashboard_customize_outlined,
-  'files': Icons.folder_outlined,
-  'game': Icons.videogame_asset_outlined,
-  'devices': Icons.devices_other_outlined,
-  'services': Icons.cloud_queue_rounded,
-  'git': Icons.commit_rounded,
-  'store': Icons.storefront_outlined,
-  'project': Icons.tune_rounded,
-};
 
 class Shell extends StatefulWidget {
   final Studio studio;
@@ -143,23 +132,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Studio get studio => widget.studio;
   Prefs get prefs => studio.prefs;
-  Timer? _updates, _editors, _devices;
-  Map<String, IconData> get pages => studio.manager
-      ? managerPages
-      : {
-          // A game of its own code has no scenes to edit.
-          for (final e in editorPages.entries)
-            if (e.key != 'scene' || studio.features['scenes'] == true)
-              e.key: e.value,
-        };
-  String get page => pages.containsKey(prefs.page)
-      ? prefs.page
-      : studio.manager
-      ? pages.keys.first
-      : studio.features['scenes'] == true
-      ? 'scene'
-      : 'game';
-
+  Timer? _updates, _editors, _devices, _disk;
   @override
   void initState() {
     super.initState();
@@ -194,8 +167,17 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     };
     // A cable can come and go at any time.
     _devices = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (page == 'devices' || !studio.busy) studio.refreshDevices();
+      if (studio.role != Role.settings &&
+          (studio.role == Role.devices || !studio.busy)) {
+        studio.refreshDevices();
+      }
     });
+    if (studio.folder != null) {
+      _disk = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => studio.lookAtDisk(),
+      );
+    }
     studio.confirmAgent = (question) async {
       if (!mounted) return false;
       if (studio.windows != null) showWindow();
@@ -211,7 +193,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         (_) => studio.watchEditors(),
       );
     }
-    if (studio.manager && studio.updates.enabled) {
+    if (const {Role.manager, Role.settings}.contains(studio.role) &&
+        studio.updates.enabled) {
       studio.updates.check();
       _updates = Timer.periodic(
         const Duration(hours: 6),
@@ -227,6 +210,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _updates?.cancel();
     _editors?.cancel();
     _devices?.cancel();
+    _disk?.cancel();
     studio.shutdown();
     super.dispose();
   }
@@ -235,8 +219,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       prefs.reload();
-      studio.refreshFiles();
-      if (page == 'git' || page == 'files') studio.refreshGit();
+      studio.lookAtDisk();
+      if (studio.editing) studio.refreshGit();
+      if (studio.role == Role.settings) studio.refreshSdk();
       studio.noticeAccount();
     } else {
       studio.send(0);
@@ -249,25 +234,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return AppExitResponse.exit;
   }
 
-  void go(String page) {
-    if (page != 'game' && page != 'devices') studio.send(0);
-    setState(() => prefs.page = page);
-  }
-
-  void _file(String path) {
-    go('files');
-    studio.select(path);
-  }
-
-  void _place(String path, int row) {
-    go('files');
-    studio.openAt(path, row);
-  }
-
   /// Runs the game; a running one is built again and starts over.
   void run() {
-    if (studio.manager || studio.loading || studio.switching) return;
-    go('game');
+    if (!studio.editing || studio.loading || studio.switching) return;
+    studio.show('game');
     studio.operation != null ? studio.restart() : studio.start();
   }
 
@@ -303,13 +273,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           : studio.live && key == LogicalKeyboardKey.f7
           ? () => studio.control(studio.paused ? 'step' : 'pause')
           : key == LogicalKeyboardKey.f5
-          ? studio.manager
+          ? !studio.editing
                 ? null
                 : (keys.isShiftPressed ? studio.stop : run)
           : !command
           ? null
-          : digit >= 0 && digit < pages.length
-          ? () => go(pages.keys.elementAt(digit))
+          : studio.editing && digit >= 0 && digit < studio.tabs.length
+          ? () => studio.show(studio.tabs[digit])
           : studio.manager
           ? {
               LogicalKeyboardKey.keyO: () => openProject(studio),
@@ -317,14 +287,23 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 if (!studio.busy) newProject(context, studio);
               },
             }[key]
+          : !studio.editing
+          ? null
           : {
               LogicalKeyboardKey.keyR: run,
               LogicalKeyboardKey.keyS: studio.save,
               LogicalKeyboardKey.keyM: () => studio.showManager(),
+              LogicalKeyboardKey.keyB: () =>
+                  prefs.change(() => prefs.left = !prefs.left),
               LogicalKeyboardKey.keyJ: () =>
-                  prefs.change(() => prefs.console = !prefs.console),
-              LogicalKeyboardKey.keyT: () =>
-                  prefs.change(() => prefs.telemetry = !prefs.telemetry),
+                  prefs.change(() => prefs.bottom = !prefs.bottom),
+              LogicalKeyboardKey.keyI: () =>
+                  prefs.change(() => prefs.right = !prefs.right),
+              LogicalKeyboardKey.keyW: () {
+                if (!const {'scene', 'game', ''}.contains(studio.at)) {
+                  closeTab(studio, studio.at);
+                }
+              },
             }[key];
       if (action != null) {
         action();
@@ -335,8 +314,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         FocusManager.instance.primaryFocus?.context
             ?.findAncestorStateOfType<EditableTextState>() !=
         null;
-    final playing =
-        studio.live && (page == 'game' || studio.manager && page == 'devices');
+    final playing = studio.editing ? studio.playing : studio.live;
     if (command || typing || !playing) return false;
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.home &&
@@ -349,479 +327,121 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return true;
   }
 
-  Widget _telemetry() => ValueListenableBuilder(
-    valueListenable: studio.telemetry,
-    builder: (context, _, _) {
-      final screen = studio.screen;
-      return Telemetry(
-        performance: studio.performance,
-        intervals: screen?.intervals ?? const [],
-        seq: screen?.seq ?? 0,
-        lost: screen?.lost ?? 0,
-        fps: screen?.ages.length ?? 0,
-        buttons: screen?.buttons ?? 0,
-        left: prefs.telemetryLeft,
-        onSwap: () =>
-            prefs.change(() => prefs.telemetryLeft = !prefs.telemetryLeft),
-      );
-    },
-  );
-
-  Widget _game(double width) {
-    final left = prefs.telemetryLeft;
-    final side = SizedBox(
-      width: math.min(width * .38, prefs.panelWidth),
-      child: studio.features['scenes'] == true
-          ? PlayPanel(studio, telemetry: _telemetry())
-          : _telemetry(),
-    );
-    final split = DividerHandle(
-      (d) => setState(
-        () => prefs.panelWidth = (prefs.panelWidth + (left ? d : -d)).clamp(
-          260,
-          480,
-        ),
-      ),
-      done: prefs.save,
-    );
-    return Row(
-      children: [
-        if (prefs.telemetry && left) ...[side, split],
-        Expanded(
-          child: Column(
-            children: [
-              PlayBar(studio),
-              const Divider(),
-              Expanded(child: Stage(studio)),
-            ],
-          ),
-        ),
-        if (prefs.telemetry && !left) ...[split, side],
-      ],
-    );
-  }
-
+  /// The bar of the windows around the editor.
   Widget _bar(double width) {
     final c = context.c;
-    final gap = width > 900 ? 15.0 : 6.0;
-    final running = studio.operation != null;
-    Widget toggle(IconData icon, String tip, bool on, VoidCallback flip) =>
-        IconButton(
-          tooltip: context.t(tip),
-          onPressed: () => prefs.change(flip),
-          icon: Icon(icon, size: 20, color: on ? c.mint : c.muted),
-        );
     return Container(
-      height: 60,
+      height: 56,
       color: c.panel,
-      padding: EdgeInsets.symmetric(horizontal: width > 900 ? 18 : 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           const Logo(),
           const SizedBox(width: 12),
-          if (width > 900)
-            const Text(
+          const Expanded(
+            child: Text(
               'Arclet Studio',
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
-          SizedBox(width: gap),
-          Expanded(
-            child: studio.manager
+          ),
+          ListenableBuilder(
+            listenable: studio.updates,
+            builder: (context, _) => studio.updates.available.isEmpty
                 ? const SizedBox()
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        studio.project?['id'] ?? projectName(studio.folder!),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: c.muted, fontSize: 14),
-                      ),
-                      if (studio.features['scenes'] case final bool scenes)
-                        Text(
-                          context.t(scenes ? 'made_scenes' : 'made_code'),
-                          overflow: TextOverflow.ellipsis,
-                          style: context.small,
-                        ),
-                    ],
+                : TextButton.icon(
+                    onPressed: () => studio.showSettings('updates'),
+                    icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+                    label: Text(context.t('updateReady')),
                   ),
           ),
           AccountChip(
             studio,
             wide: width > 900,
-            open: () => go(studio.manager ? 'account' : 'store'),
+            open: () => studio.showSettings('account'),
           ),
-          if (!studio.manager) ...[
-            AgentChip(studio, wide: width > 900, setup: () => go('project')),
-            if (studio.partners.isNotEmpty)
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: studio.partners.containsKey(studio.pair)
-                      ? studio.pair
-                      : '',
-                  style: TextStyle(fontSize: 13, color: c.text),
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(context.t('oneConsole')),
-                    ),
-                    for (final d in studio.partners.entries)
-                      DropdownMenuItem(
-                        value: d.key,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: width > 1100 ? 170 : 110,
-                          ),
-                          child: Text(
-                            '+ ${d.value}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                  ],
-                  onChanged: studio.busy
-                      ? null
-                      : (value) => setState(() => studio.pair = value),
-                ),
-              )
-            else if (studio.features['pair'] == true)
-              DropdownButtonHideUnderline(
-                child: DropdownButton<bool>(
-                  value: studio.paired,
-                  style: TextStyle(fontSize: 13, color: c.text),
-                  items: [
-                    DropdownMenuItem(
-                      value: false,
-                      child: Text(context.t('onePlayer')),
-                    ),
-                    DropdownMenuItem(
-                      value: true,
-                      child: Text(context.t('twoPlayers')),
-                    ),
-                  ],
-                  onChanged: studio.busy
-                      ? null
-                      : (value) => setState(() => studio.paired = value!),
-                ),
-              ),
-            SizedBox(width: gap),
-            DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: studio.target.isEmpty ? prefs.display : studio.target,
-                style: TextStyle(fontSize: 13, color: c.text),
-                items: [
-                  for (final (value, icon, text) in [
-                    ('color', Icons.computer, '320 × 240'),
-                    ('mono', Icons.computer, 'Mono 128 × 64'),
-                    for (final d in studio.consoles)
-                      (
-                        'device:${d['id']}',
-                        Icons.videogame_asset_outlined,
-                        '${d['name']}',
-                      ),
-                    for (final p in studio.ports)
-                      if (p['name'] != null ||
-                          studio.target == 'usb:${p['port']}')
-                        (
-                          'usb:${p['port']}',
-                          Icons.usb_rounded,
-                          '${p['name'] ?? context.t('usbUnknown')} · ${p['port']}',
-                        ),
-                    ('', Icons.tune_rounded, context.t('manageDevices')),
-                  ])
-                    DropdownMenuItem(
-                      value: value,
-                      child: Row(
-                        children: [
-                          Icon(icon, size: 16, color: c.muted),
-                          const SizedBox(width: 8),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: width > 1100 ? 170 : 110,
-                            ),
-                            child: Text(text, overflow: TextOverflow.ellipsis),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-                onChanged: studio.busy
-                    ? null
-                    : (value) =>
-                          value == '' ? go('devices') : studio.aim(value!),
-              ),
-            ),
-            SizedBox(width: gap),
-            FilledButton.icon(
-              style: running
-                  ? FilledButton.styleFrom(
-                      backgroundColor: c.rose.withValues(alpha: .16),
-                      foregroundColor: c.rose,
-                    )
-                  : null,
-              onPressed: running
-                  ? studio.stop
-                  : studio.busy
-                  ? null
-                  : run,
-              icon: Icon(
-                running ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                size: 19,
-              ),
-              label: Text(context.t(running ? 'stop' : 'run')),
-            ),
-            SizedBox(width: gap),
-            toggle(
-              Icons.terminal,
-              'toggleConsole',
-              prefs.console,
-              () => prefs.console = !prefs.console,
-            ),
-            toggle(
-              Icons.graphic_eq,
-              'toggleTelemetry',
-              prefs.telemetry,
-              () => prefs.telemetry = !prefs.telemetry,
-            ),
-          ],
+          IconButton(
+            tooltip: context.t('devices'),
+            onPressed: studio.showDevices,
+            icon: const Icon(Icons.devices_other_outlined, size: 20),
+          ),
+          IconButton(
+            tooltip: context.t('settings'),
+            onPressed: () => studio.showSettings('sdk'),
+            icon: const Icon(Icons.settings_outlined, size: 20),
+          ),
         ],
       ),
     );
   }
 
-  bool _log = false;
-
-  /// The console; next to a scene also the assets to build it from.
-  Widget _bottom() {
-    final scene = page == 'scene', c = context.c;
-    final log = LogView(
-      studio.lines,
-      () => setState(studio.lines.clear),
-      open: _place,
-    );
-    if (!scene) return log;
-    Widget tab(String label, bool on, bool value) => InkWell(
-      onTap: () => setState(() => _log = value),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: 2,
-              color: on ? c.mint : Colors.transparent,
+  Widget _status() {
+    final c = context.c;
+    return Container(
+      height: 27,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      color: c.raised,
+      child: Row(
+        children: [
+          Icon(
+            Icons.circle,
+            size: 8,
+            color: studio.ran != null
+                ? c.mint
+                : const {'error', 'offline'}.contains(studio.status)
+                ? c.rose
+                : c.muted,
+          ),
+          const SizedBox(width: 9),
+          Text(context.t(studio.status), style: context.small),
+          const SizedBox(width: 14),
+          // Only the editor has a console, so a problem is named here.
+          Expanded(
+            child: Text(
+              !studio.editing && studio.status == 'error'
+                  ? studio.lastError ?? ''
+                  : '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.small.copyWith(color: c.rose),
             ),
           ),
-        ),
-        child: Text(
-          context.t(label),
-          style: TextStyle(fontSize: 13, color: on ? c.text : c.muted),
-        ),
-      ),
-    );
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [tab('assets', !_log, false), tab('console', _log, true)],
+          const SizedBox(width: 14),
+          Text(
+            [
+              if (studio.editing) studio.environment,
+              if (studio.project?['sdk'] != null)
+                'SDK ${studio.project!['sdk']}',
+              if (studio.coreVersion.isNotEmpty) 'Core ${studio.coreVersion}',
+            ].join('   ·   '),
+            style: context.small,
           ),
-          const Divider(),
-          Expanded(child: _log ? log : AssetStrip(studio, openFile: _file)),
         ],
       ),
     );
   }
-
-  Widget _rail() => ListenableBuilder(
-    listenable: studio.updates,
-    builder: (context, _) => Container(
-      width: 104,
-      color: context.c.panel,
-      child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        children: [
-          for (final entry in pages.entries)
-            _RailItem(
-              icon: entry.value,
-              label: context.t(entry.key),
-              selected: page == entry.key,
-              badge:
-                  entry.key == 'settings' &&
-                  studio.updates.available.isNotEmpty,
-              onTap: () => go(entry.key),
-            ),
-          if (!studio.manager) ...[
-            const Divider(height: 24, indent: 18, endIndent: 18),
-            _RailItem(
-              icon: Icons.grid_view_rounded,
-              label: context.t('manager'),
-              selected: false,
-              badge: false,
-              onTap: studio.showManager,
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: studio,
-    builder: (context, _) {
-      final size = MediaQuery.sizeOf(context), c = context.c;
-      final content = switch (page) {
-        'game' => _game(size.width - 104),
-        'scene' => ScenePage(studio, openFile: _file),
-        'files' => FilesPage(studio, editScene: () => go('scene')),
-        'devices' => DevicesPage(
-          studio,
-          shown: studio.manager ? null : () => go('game'),
-        ),
-        'services' => ServicesPage(studio),
-        'git' => GitPage(studio),
-        'project' => ProjectPage(studio),
-        'store' => StorePage(studio),
-        'account' => AccountPage(studio),
-        'sdk' => SdkPage(studio),
-        'settings' => SettingsPage(studio),
-        _ => ProjectsPage(studio),
-      };
-      return Scaffold(
-        body: Column(
-          children: [
-            _bar(size.width),
+    builder: (context, _) => Scaffold(
+      body: Column(
+        children: [
+          if (studio.manager) ...[
+            _bar(MediaQuery.sizeOf(context).width),
             const Divider(),
-            Expanded(
-              child: Row(
-                children: [
-                  _rail(),
-                  const VerticalDivider(),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(child: content),
-                        if (!studio.manager && prefs.console) ...[
-                          DividerHandle(
-                            (d) => setState(
-                              () => prefs.logHeight = (prefs.logHeight - d)
-                                  .clamp(90, 340),
-                            ),
-                            vertical: false,
-                            done: prefs.save,
-                          ),
-                          SizedBox(
-                            height: math.min(
-                              prefs.logHeight,
-                              size.height * .33,
-                            ),
-                            child: _bottom(),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              height: 29,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              color: c.raised,
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 8,
-                    color: studio.ran != null
-                        ? c.mint
-                        : const {'error', 'offline'}.contains(studio.status)
-                        ? c.rose
-                        : c.muted,
-                  ),
-                  const SizedBox(width: 9),
-                  Text(context.t(studio.status), style: context.small),
-                  const SizedBox(width: 14),
-                  // The manager has no console, so a problem is named here.
-                  Expanded(
-                    child: Text(
-                      studio.manager && studio.status == 'error'
-                          ? studio.lastError ?? ''
-                          : '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.small.copyWith(color: c.rose),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    [
-                      if (!studio.manager) studio.environment,
-                      if (studio.project?['sdk'] != null)
-                        'SDK ${studio.project!['sdk']}',
-                      if (studio.coreVersion.isNotEmpty)
-                        'Core ${studio.coreVersion}',
-                    ].join('   ·   '),
-                    style: context.small,
-                  ),
-                ],
-              ),
-            ),
           ],
-        ),
-      );
-    },
-  );
-}
-
-class _RailItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected, badge;
-  final VoidCallback onTap;
-  const _RailItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.badge,
-    required this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? context.c.mint : context.c.muted;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(
-                width: 3,
-                color: selected ? context.c.mint : Colors.transparent,
-              ),
-            ),
+          Expanded(
+            child: switch (studio.role) {
+              Role.manager => ProjectsPage(studio),
+              Role.editor => Workspace(studio, run: run),
+              Role.devices => DevicesPage(studio),
+              Role.settings => SettingsWindow(studio),
+            },
           ),
-          child: Column(
-            children: [
-              Badge(
-                isLabelVisible: badge,
-                child: Icon(icon, color: color),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color, fontSize: 11.5),
-              ),
-            ],
-          ),
-        ),
+          _status(),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

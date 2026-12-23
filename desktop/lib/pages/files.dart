@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../code.dart';
-import '../canvas.dart';
 import '../core.dart';
 import '../strings.dart';
 import '../studio.dart';
@@ -26,6 +25,18 @@ const _icons = {
   'file': Icons.insert_drive_file_outlined,
 };
 
+/// The icon of an open file.
+IconData kindIcon(String path) {
+  final low = path.toLowerCase();
+  return _icons[low.endsWith('.png')
+      ? 'image'
+      : low.endsWith('.wav')
+      ? 'sound'
+      : RegExp(r'\.(c|cc|cpp|h|hpp)$').hasMatch(low)
+      ? 'script'
+      : 'text']!;
+}
+
 /// Opens a file of the project with the program the computer has for it.
 Future<void> _external(String path) async {
   final (command, arguments) = Platform.isWindows
@@ -38,87 +49,32 @@ Future<void> _external(String path) async {
   }
 }
 
-/// The Project tree of the open game and what the selected entry holds.
-class FilesPage extends StatefulWidget {
+/// The files of the open game as a panel of the editor.
+class FilesPanel extends StatefulWidget {
   final Studio studio;
-  final VoidCallback? editScene;
-  const FilesPage(this.studio, {super.key, this.editScene});
+
+  /// One click opens a file, as in a list beside the code. Otherwise a click
+  /// only picks it, and a double one opens.
+  final bool single;
+  const FilesPanel(this.studio, {super.key, this.single = false});
   @override
-  State<FilesPage> createState() => _FilesPageState();
+  State<FilesPanel> createState() => _FilesPanelState();
 }
 
-class _FilesPageState extends State<FilesPage> {
+class _FilesPanelState extends State<FilesPanel> {
   Studio get studio => widget.studio;
   final _search = TextEditingController();
   final _keys = FocusNode();
   final _closed = <String>{};
   String _kind = 'all';
-  String? _object;
+  (String, DateTime)? _last;
   bool _dropping = false;
 
   List<Json> get _entries =>
       List<Json>.from(studio.files?['entries'] ?? const []);
 
   @override
-  void initState() {
-    super.initState();
-    if (studio.core != null && studio.project != null) {
-      studio.refreshFiles();
-      studio.refreshGit();
-      _poll = Timer.periodic(const Duration(seconds: 2), (_) => _look());
-    }
-  }
-
-  Timer? _poll;
-  int? _seen;
-  bool _looking = false;
-
-  /// Reads the tree again when another program or an agent changed the files.
-  Future<void> _look() async {
-    if (_looking || studio.busy || studio.files == null) return;
-    _looking = true;
-    try {
-      final rows = <Object>[];
-      Future<void> walk(Directory folder) async {
-        await for (final entry in folder.list(followLinks: false)) {
-          final name = entry.path.split(RegExp(r'[/\\]')).last;
-          if (name.startsWith('.') || _unseen.contains(name)) continue;
-          if (entry is Directory) {
-            rows.add(entry.path);
-            await walk(entry);
-          } else if (entry is File) {
-            final stat = await entry.stat();
-            rows.add('${entry.path} ${stat.size} ${stat.modified}');
-          }
-          if (rows.length > 5000) return;
-        }
-      }
-
-      await walk(Directory(studio.path!));
-      final now = Object.hashAllUnordered(rows), before = _seen;
-      _seen = now;
-      if (before != null && before != now && mounted) {
-        await studio.refreshFiles();
-        await studio.refreshGit();
-      }
-    } on FileSystemException {
-      // A file went away meanwhile; the next look sees the rest.
-    } finally {
-      _looking = false;
-    }
-  }
-
-  static const _unseen = {
-    'build',
-    'dist',
-    'studio',
-    'node_modules',
-    '__pycache__',
-  };
-
-  @override
   void dispose() {
-    _poll?.cancel();
     _wait?.cancel();
     _search.dispose();
     _keys.dispose();
@@ -196,6 +152,16 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   List<PopupMenuEntry<void>> _actions(Json entry) => [
+    if (entry['kind'] != 'folder') ...[
+      PopupMenuItem(
+        onTap: () => studio.openEntry(entry['path']),
+        child: Text(studio.t('openFile')),
+      ),
+      PopupMenuItem(
+        onTap: () => _external('${studio.path}/${entry['path']}'),
+        child: Text(studio.t('openOutside')),
+      ),
+    ],
     PopupMenuItem(
       onTap: () => _external(
         entry['kind'] == 'folder'
@@ -304,7 +270,7 @@ class _FilesPageState extends State<FilesPage> {
 
   Widget _results(List<Json> rows, List lines) => ListView(
     children: [
-      for (final row in rows) SizedBox(height: 30, child: _place(row, true)),
+      for (final row in rows) SizedBox(height: 26, child: _place(row, true)),
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
         child: Text(context.t('inFiles'), style: context.small),
@@ -325,37 +291,53 @@ class _FilesPageState extends State<FilesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.single)
+          Row(
+            children: [
+              Expanded(child: Text(context.t('files'), style: context.heading)),
+              ..._tools(),
+            ],
+          ),
         Row(
           children: [
             Expanded(
               child: TextField(
                 controller: _search,
+                style: const TextStyle(fontSize: 13),
                 onChanged: (_) => _find(),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: context.t('searchFiles'),
                   prefixIcon: const Icon(Icons.search, size: 18),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _kind,
-                style: TextStyle(fontSize: 13, color: c.text),
-                items: [
-                  for (final kind in ['all', ..._icons.keys])
-                    DropdownMenuItem(
-                      value: kind,
-                      child: Text(context.t('kind_$kind')),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _kind = value!),
+            PopupMenuButton<String>(
+              tooltip: context.t('kind_$_kind'),
+              initialValue: _kind,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              icon: Icon(
+                Icons.filter_list_rounded,
+                size: 18,
+                color: _kind == 'all' ? null : c.mint,
               ),
+              onSelected: (value) => setState(() => _kind = value),
+              itemBuilder: (_) => [
+                for (final kind in ['all', ..._icons.keys])
+                  PopupMenuItem(
+                    value: kind,
+                    child: Text(translate(studio.prefs.code, 'kind_$kind')),
+                  ),
+              ],
             ),
+            if (!widget.single) ..._tools(),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (studio.files?['problem'] case final String problem)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -375,7 +357,7 @@ class _FilesPageState extends State<FilesPage> {
                   ),
                 )
               : ListView.builder(
-                  itemExtent: 30,
+                  itemExtent: 26,
                   itemCount: rows.length,
                   itemBuilder: (context, i) => _place(rows[i], searching),
                 ),
@@ -453,8 +435,18 @@ class _FilesPageState extends State<FilesPage> {
                   : _closed.add(path),
             );
           }
-          _object = null;
-          studio.select(path);
+          final now = DateTime.now(), last = _last;
+          _last = (path, now);
+          final again =
+              last != null &&
+              last.$1 == path &&
+              now.difference(last.$2) < const Duration(milliseconds: 400);
+          studio.look(true);
+          if (again ? !widget.single : widget.single && !folder) {
+            studio.openEntry(path);
+          } else if (!again) {
+            studio.select(path);
+          }
         },
         child: Padding(
           padding: EdgeInsets.only(
@@ -520,200 +512,30 @@ class _FilesPageState extends State<FilesPage> {
     );
   }
 
-  Widget _scene(Json scene) {
-    final c = context.c;
-    final objects = List<Json>.from(scene['objects']);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 3,
-          child: ScenePicture(
-            studio.editor,
-            scene,
-            screen: studio.prefs.display == 'mono'
-                ? const Size(128, 64)
-                : const Size(160, 120),
-            language: studio.prefs.gameLanguage,
-            selected: _object,
-          ),
-        ),
-        const Divider(height: 17),
-        Text(context.t('objects', [objects.length]), style: context.small),
-        const SizedBox(height: 4),
-        Expanded(
-          flex: 2,
-          child: ListView.builder(
-            itemExtent: 28,
-            itemCount: objects.length,
-            itemBuilder: (context, i) {
-              final object = objects[i], on = object['id'] == _object;
-              final detail = [
-                ?object['prefab'],
-                ...object['scripts'],
-              ].join(' · ');
-              return InkWell(
-                onTap: () => setState(() => _object = on ? null : object['id']),
-                child: Container(
-                  color: on ? c.raised : null,
-                  padding: EdgeInsets.only(
-                    left: 8 + (object['depth'] as int) * 16,
-                    right: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          object['name'],
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: c.text),
-                        ),
-                      ),
-                      Flexible(
-                        child: Text(
-                          detail,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.small,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+  List<Widget> _tools() {
+    Widget icon(IconData icon, String tip, VoidCallback? press) => IconButton(
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      onPressed: press,
+      icon: Icon(icon, size: 18),
     );
-  }
-
-  Widget _preview(Json entry) {
-    final file = File('${studio.path}/${entry['path']}');
-    if (studio.scene case final Json scene) return _scene(scene);
-    if (studio.asset case final Json asset) {
-      return AssetView(
-        studio,
-        asset,
-        _source(entry, file),
-        key: ValueKey(asset['path']),
-      );
-    }
-    return _source(entry, file);
-  }
-
-  Widget _source(Json entry, File file) {
-    if (entry['kind'] == 'image') {
-      return Center(
-        child: Image.file(
-          file,
-          // A change on disk must not show the image Flutter remembers.
-          key: ValueKey(file.existsSync() ? file.lastModifiedSync() : 0),
-          fit: BoxFit.contain,
-          scale: .25,
-          filterQuality: FilterQuality.none,
-          errorBuilder: (context, _, _) =>
-              Text(context.t('noPreview'), style: context.small),
-        ),
-      );
-    }
-    if (studio.source != null && studio.selected == entry['path']) {
-      return CodeEditor(
-        studio,
-        entry['path'],
-        key: ValueKey('code ${entry['path']}'),
-      );
-    }
-    return const SizedBox();
-  }
-
-  Widget _details() {
-    final c = context.c, entry = studio.entry;
-    if (entry == null) {
-      return Center(child: Text(context.t('pickFile'), style: context.small));
-    }
-    final String path = entry['path'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                path,
-                overflow: TextOverflow.ellipsis,
-                style: context.heading,
-              ),
-            ),
-            if (studio.scene case final Json scene
-                when widget.editScene != null)
-              FilledButton.tonal(
-                onPressed: () {
-                  widget.editScene!();
-                  studio.editor.show(scene['id']);
-                },
-                child: Text(context.t('editScene')),
-              ),
-            if (studio.drafts.containsKey(path)) ...[
-              TextButton(
-                onPressed: () => studio.revert(path),
-                child: Text(context.t('revert')),
-              ),
-              FilledButton.tonal(
-                onPressed: studio.save,
-                child: Text(context.t('save')),
-              ),
-            ] else if (studio.outdated)
-              FilledButton.tonal(
-                onPressed: studio.restart,
-                child: Text(context.t('restart')),
-              ),
-            IconButton(
-              tooltip: context.t('openOutside'),
-              icon: Icon(Icons.open_in_new, size: 18, color: c.muted),
-              onPressed: () => _external('${studio.path}/$path'),
-            ),
-            PopupMenuButton<void>(
-              tooltip: context.t('actions'),
-              icon: Icon(Icons.more_vert, size: 18, color: c.muted),
-              itemBuilder: (_) => _actions(entry),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(child: _preview(entry)),
-        const SizedBox(height: 16),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => PageFrame(
-    title: context.t('files'),
-    actions: [
-      if (studio.lastError case final String error)
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(
-            error,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.small.copyWith(color: context.c.rose),
-          ),
-        ),
+    return [
       if (studio.removed.isNotEmpty)
-        IconButton(
-          tooltip: context.t('restoreEntry', [studio.removed.last.path]),
-          onPressed: studio.canAdd ? studio.restoreEntry : null,
-          icon: Icon(Icons.undo, size: 20, color: context.c.muted),
+        icon(
+          Icons.undo,
+          context.t('restoreEntry', [studio.removed.last.path]),
+          studio.canAdd ? studio.restoreEntry : null,
         ),
-      IconButton(
-        tooltip: context.t('refresh'),
-        onPressed: studio.busy ? null : studio.refreshFiles,
-        icon: Icon(Icons.refresh, size: 20, color: context.c.muted),
+      icon(
+        Icons.refresh,
+        context.t('refresh'),
+        studio.busy ? null : studio.refreshFiles,
       ),
       PopupMenuButton<String>(
         enabled: studio.canAdd && studio.files != null,
-        tooltip: '',
+        tooltip: context.t('add'),
+        icon: const Icon(Icons.add, size: 18),
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
         onSelected: _add,
         itemBuilder: (_) => [
           for (final kind in [
@@ -728,15 +550,13 @@ class _FilesPageState extends State<FilesPage> {
               child: Text(translate(studio.prefs.code, 'new_$kind')),
             ),
         ],
-        child: IgnorePointer(
-          child: FilledButton.icon(
-            onPressed: !studio.canAdd || studio.files == null ? null : () {},
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(context.t('add')),
-          ),
-        ),
       ),
-    ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.c.panel,
     child: DropTarget(
       onDragEntered: (_) => setState(() => _dropping = true),
       onDragExited: (_) => setState(() => _dropping = false),
@@ -749,28 +569,15 @@ class _FilesPageState extends State<FilesPage> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 4,
-                child: Focus(
-                  focusNode: _keys,
-                  onKeyEvent: _key,
-                  child: _tree(),
-                ),
-              ),
-              const VerticalDivider(width: 29),
-              Expanded(flex: 7, child: _details()),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 4, 0),
+            child: Focus(focusNode: _keys, onKeyEvent: _key, child: _tree()),
           ),
           if (_dropping)
             Container(
-              margin: const EdgeInsets.only(bottom: 16),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: context.c.panel.withValues(alpha: .92),
-                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: context.c.mint, width: 2),
               ),
               child: Text(
@@ -784,6 +591,98 @@ class _FilesPageState extends State<FilesPage> {
       ),
     ),
   );
+}
+
+/// The file of a tab: its text, or the asset it is.
+class FileTab extends StatelessWidget {
+  final Studio studio;
+  final String path;
+  const FileTab(this.studio, this.path, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final doc = studio.docs[path], c = context.c;
+    if (doc == null) return const SizedBox();
+    final image = path.toLowerCase().endsWith('.png');
+    final body = image
+        ? ProjectImage('${studio.path}/$path')
+        : doc.text.isEmpty && doc.readOnly
+        ? const SizedBox()
+        : CodeEditor(studio, path, key: ValueKey('code $path'));
+    // A game of scenes has the settings of an asset in the Inspector.
+    final asset = studio.features['scenes'] == true ? null : studio.asset;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 36,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  path,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.small,
+                ),
+              ),
+              if (studio.drafts.containsKey(path)) ...[
+                TextButton(
+                  onPressed: () => studio.revert(path),
+                  child: Text(context.t('revert')),
+                ),
+                TextButton(
+                  onPressed: studio.save,
+                  child: Text(context.t('save')),
+                ),
+              ] else if (studio.outdated)
+                TextButton(
+                  onPressed: studio.restart,
+                  child: Text(context.t('restart')),
+                ),
+              IconButton(
+                tooltip: context.t('openOutside'),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.open_in_new, size: 16, color: c.muted),
+                onPressed: () => _external('${studio.path}/$path'),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            child: asset?['path'] == path
+                ? AssetView(studio, asset!, body, key: ValueKey(path))
+                : body,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A picture of the project as it is on the disk.
+class ProjectImage extends StatelessWidget {
+  final String path;
+  const ProjectImage(this.path, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final file = File(path);
+    return Center(
+      child: Image.file(
+        file,
+        // A change on disk must not show the image Flutter remembers.
+        key: ValueKey(file.existsSync() ? file.lastModifiedSync() : 0),
+        fit: BoxFit.contain,
+        scale: .25,
+        filterQuality: FilterQuality.none,
+        errorBuilder: (context, _, _) =>
+            Text(context.t('noPreview'), style: context.small),
+      ),
+    );
+  }
 }
 
 /// Asks for a new path: the same field renames and moves.

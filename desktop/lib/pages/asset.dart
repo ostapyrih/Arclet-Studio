@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -653,13 +654,27 @@ class _AssetViewState extends State<AssetView> {
     children: [
       ?_original(),
       Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: _picture()),
-            const SizedBox(width: 18),
-            SizedBox(width: 250, child: _panel()),
-          ],
+        child: LayoutBuilder(
+          builder: (_, box) => box.maxWidth < 480
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: math.min(240, box.maxHeight * .4),
+                      child: _picture(),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(child: _panel()),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _picture()),
+                    const SizedBox(width: 18),
+                    SizedBox(width: 250, child: _panel()),
+                  ],
+                ),
         ),
       ),
     ],

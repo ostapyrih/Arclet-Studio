@@ -6,7 +6,7 @@ import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/editor.dart';
 import 'package:arclet_studio_ui/inspector.dart';
 import 'package:arclet_studio_ui/main.dart';
-import 'package:arclet_studio_ui/pages/scene.dart';
+import 'package:arclet_studio_ui/workspace.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/sheet.dart';
 import 'package:arclet_studio_ui/studio.dart';
@@ -116,7 +116,7 @@ void main() {
       expect(find.byType(SceneCanvas), findsOneWidget);
       expect(tester.takeException(), isNull);
       studio.features = {'scenes': false};
-      studio.prefs.change(() => studio.prefs.page = 'scene');
+      studio.prefs.change(() {});
       await tester.pump();
       expect(find.byType(SceneCanvas), findsNothing);
       expect(find.text('Scene'), findsNothing);
@@ -133,7 +133,7 @@ void main() {
     final studio = _Studio(), editor = studio.editor as _Editor;
     await tester.pumpWidget(StudioApp(studio));
     await tester.pump();
-    expect(find.byType(ScenePage), findsOneWidget);
+    expect(find.byType(Workspace), findsOneWidget);
     expect(find.text('The game starts here.'), findsOneWidget);
 
     // The canvas: a click picks, a drag moves by whole game pixels.
@@ -486,7 +486,8 @@ void main() {
     final studio = _Studio();
     studio
       ..selected = 'scripts/hero.cpp'
-      ..source = 'int a;\r\nint b;\r\n'
+      ..docs['scripts/hero.cpp'] = const Doc('int a;\r\nint b;\r\n', false)
+      ..tab = 'scripts/hero.cpp'
       ..files = {
         'scenes': true,
         'entries': [
@@ -501,7 +502,6 @@ void main() {
           'message': 'no b',
         },
       ];
-    studio.prefs.page = 'files';
     await tester.pumpWidget(StudioApp(studio));
     await tester.pump();
     expect(find.byTooltip('no b'), findsOneWidget);

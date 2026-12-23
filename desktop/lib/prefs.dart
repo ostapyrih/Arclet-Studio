@@ -29,8 +29,15 @@ class Prefs extends ChangeNotifier {
   /// How games run here: their language, and the open scene or all of the game.
   String gameLanguage = 'en';
   bool oneScene = false;
-  bool telemetryLeft = false, console = true, telemetry = true;
-  double panelWidth = 312, logHeight = 152;
+
+  /// The panels around the scene and the code: what each side shows, whether it
+  /// is there at all, and its size.
+  String leftPanel = 'hierarchy', bottomPanel = 'project';
+  bool left = true, right = true, bottom = true;
+  double leftWidth = 230, rightWidth = 290, bottomHeight = 220;
+
+  /// The game stands next to the scene or the code instead of in a tab.
+  bool beside = false;
 
   /// The scene view: its grid step in pixels, and whether objects stick to it.
   int grid = 8;
@@ -48,11 +55,18 @@ class Prefs extends ChangeNotifier {
     record = read('record', record);
     gameLanguage = read('gameLanguage', gameLanguage) == 'uk' ? 'uk' : 'en';
     oneScene = read('oneScene', oneScene);
-    telemetryLeft = read('telemetryLeft', telemetryLeft);
-    console = read('console', console);
-    telemetry = read('telemetry', telemetry);
-    panelWidth = read<num>('panelWidth', panelWidth).toDouble().clamp(260, 480);
-    logHeight = read<num>('logHeight', logHeight).toDouble().clamp(90, 340);
+    leftPanel = read('leftPanel', leftPanel);
+    bottomPanel = read('bottomPanel', bottomPanel);
+    left = read('left', left);
+    right = read('right', right);
+    bottom = read('bottom', bottom);
+    beside = read('beside', beside);
+    leftWidth = read<num>('leftWidth', leftWidth).toDouble().clamp(180, 600);
+    rightWidth = read<num>('rightWidth', rightWidth).toDouble().clamp(240, 600);
+    bottomHeight = read<num>(
+      'bottomHeight',
+      bottomHeight,
+    ).toDouble().clamp(110, 900);
     grid = read('grid', grid).clamp(1, 64);
     snap = read('snap', snap);
     showGrid = read('showGrid', showGrid);
@@ -122,11 +136,15 @@ class Prefs extends ChangeNotifier {
     'record': record,
     'gameLanguage': gameLanguage,
     'oneScene': oneScene,
-    'telemetryLeft': telemetryLeft,
-    'console': console,
-    'telemetry': telemetry,
-    'panelWidth': panelWidth,
-    'logHeight': logHeight,
+    'leftPanel': leftPanel,
+    'bottomPanel': bottomPanel,
+    'left': left,
+    'right': right,
+    'bottom': bottom,
+    'beside': beside,
+    'leftWidth': leftWidth,
+    'rightWidth': rightWidth,
+    'bottomHeight': bottomHeight,
     'grid': grid,
     'snap': snap,
     'showGrid': showGrid,

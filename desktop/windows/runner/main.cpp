@@ -28,10 +28,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // An editor is named after its project folder, the last plain argument.
   std::wstring title = L"Arclet Studio";
   for (const std::string& argument : command_line_arguments) {
+    if (argument == "--devices") title = L"Devices \u2014 Arclet Studio";
+    if (argument == "--settings") title = L"Settings \u2014 Arclet Studio";
     if (argument.rfind("--", 0) == 0) continue;
     auto folder = std::filesystem::u8path(argument);
     if (!folder.has_filename()) folder = folder.parent_path();
-    title = folder.filename().wstring() + L" \u2014 Arclet Studio";
+    title = folder.filename().wstring() + L" \u2014 " + title;
   }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));

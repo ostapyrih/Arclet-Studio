@@ -9,16 +9,23 @@ import '../theme.dart';
 import 'account.dart';
 import 'github.dart';
 
-/// The history of the game: what changed, commits, branches and the server.
-class GitPage extends StatefulWidget {
+/// The history of the game: what changed, commits, branches and the server. The
+/// lists are a side panel, and what is picked in them opens in a tab.
+class GitDesk extends ChangeNotifier {
+  final State owner;
   final Studio studio;
-  const GitPage(this.studio, {super.key});
-  @override
-  State<GitPage> createState() => _GitPageState();
-}
+  GitDesk(this.owner, this.studio) {
+    studio.addListener(_news);
+  }
+  BuildContext get context => owner.context;
+  bool _gone = false;
+  bool get mounted => owner.mounted && !_gone;
 
-class _GitPageState extends State<GitPage> {
-  Studio get studio => widget.studio;
+  void setState(VoidCallback change) {
+    change();
+    if (mounted) notifyListeners();
+  }
+
   Json get git => studio.git ?? const {};
   final message = TextEditingController();
 
@@ -47,17 +54,19 @@ class _GitPageState extends State<GitPage> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    studio.addListener(_news);
-    studio.refreshGit();
-  }
-
-  @override
   void dispose() {
+    _gone = true;
     studio.removeListener(_news);
     message.dispose();
     super.dispose();
+  }
+
+  /// The tab of the comparison is taken away.
+  void close() => setState(() => file = difference = parts = null);
+
+  void _show(Json row) {
+    _open(row);
+    studio.show('diff');
   }
 
   /// Another state of the repository: what is open may be different now.
@@ -111,7 +120,7 @@ class _GitPageState extends State<GitPage> {
       if (!mounted || commit != id) return;
       setState(() => changed = List<Json>.from(answer['files']));
       if (changed.isNotEmpty) {
-        await _open(
+        _show(
           changed.firstWhere(
             (f) => f['path'] == only,
             orElse: () => changed.first,
@@ -183,7 +192,7 @@ class _GitPageState extends State<GitPage> {
     final text = message.text.trim();
     if (text.isEmpty && !merging || !await _author() || !mounted) return;
     final done = await studio.gitChange('commit', {
-      'message': text.isEmpty ? context.t('gitMergeMessage') : text,
+      'message': text.isEmpty ? studio.t('gitMergeMessage') : text,
       if (!merging) 'paths': chosen,
     });
     if (done && mounted) {
@@ -209,14 +218,15 @@ class _GitPageState extends State<GitPage> {
     if (studio.lastCode == 'identity' && await _author()) {
       if (await studio.gitChange(action, params)) return;
     }
+    final at = owner.context;
     if (studio.lastCode == 'unrelated' &&
-        mounted &&
+        at.mounted &&
         await confirm(
-          context,
-          title: context.t('gitJoin'),
-          text: context.t('gitJoinText'),
-          action: context.t('gitJoin'),
-          cancel: context.t('cancel'),
+          at,
+          title: studio.t('gitJoin'),
+          text: studio.t('gitJoinText'),
+          action: studio.t('gitJoin'),
+          cancel: studio.t('cancel'),
         )) {
       await studio.gitChange(action, {...params, 'join': true});
     }
@@ -283,7 +293,7 @@ class _GitPageState extends State<GitPage> {
             Icon(Icons.call_split_rounded, size: 18, color: context.c.mint),
             const SizedBox(width: 6),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 220),
+              constraints: const BoxConstraints(maxWidth: 150),
               child: Text(
                 here ?? context.t('gitDetached'),
                 overflow: TextOverflow.ellipsis,
@@ -315,7 +325,7 @@ class _GitPageState extends State<GitPage> {
     final String path = f['path'];
     final slash = path.lastIndexOf('/');
     return InkWell(
-      onTap: () => _open(f),
+      onTap: () => _show(f),
       child: Container(
         color: file?['path'] == path
             ? context.c.mint.withValues(alpha: .1)
@@ -784,8 +794,8 @@ class _GitPageState extends State<GitPage> {
     VoidCallback? action, {
     bool server = false,
   }) => Center(
-    child: SizedBox(
-      width: 440,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -813,8 +823,20 @@ class _GitPageState extends State<GitPage> {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) {
+  Widget detail() => ListenableBuilder(
+    listenable: this,
+    builder: (_, _) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: _detail(),
+    ),
+  );
+
+  Widget panel() => ListenableBuilder(
+    listenable: this,
+    builder: (_, _) => Material(color: context.c.panel, child: _panel()),
+  );
+
+  Widget _panel() {
     if (studio.git == null) return const SizedBox();
     if (git['installed'] != true) {
       return _nothing(
@@ -833,130 +855,121 @@ class _GitPageState extends State<GitPage> {
     }
     final free = !studio.busy && git['busy'] == null;
     final int behind = git['behind'], ahead = git['ahead'];
-    return PageFrame(
-      title: context.t('git'),
-      actions: [
-        _branches(),
-        if (git['remote'] != null)
-          IconButton(
-            tooltip: '${context.t('gitFetch')}\n${git['remote']['url']}',
-            onPressed: free ? () => studio.gitChange('fetch') : null,
-            icon: const Icon(Icons.refresh_rounded, size: 19),
-          ),
-        if (git['remote']?['url'] case final String url
-            when webPage(url) != null)
-          IconButton(
-            tooltip: context.t('ghOpen'),
-            onPressed: () => browse(webPage(url)!),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          ),
-        IconButton(
-          tooltip: context.t('gitRemote'),
-          onPressed: free ? _server : null,
-          icon: const Icon(Icons.cloud_outlined, size: 19),
-        ),
-        if (git['upstream'] != null)
-          OutlinedButton.icon(
-            onPressed: free
-                ? () async {
-                    if (!await _author()) return;
-                    _side(false);
-                    await studio.gitChange('pull');
-                  }
-                : null,
-            icon: const Icon(Icons.arrow_downward_rounded, size: 17),
-            label: Text(
-              context.t('gitPull') + (behind > 0 ? ' ($behind)' : ''),
-            ),
-          ),
-        OutlinedButton.icon(
-          onPressed:
-              free &&
-                  git['branch'] != null &&
-                  git['commits'] == true &&
-                  (ahead > 0 || git['upstream'] == null)
-              ? _push
-              : null,
-          icon: const Icon(Icons.arrow_upward_rounded, size: 17),
-          label: Text(context.t('gitPush') + (ahead > 0 ? ' ($ahead)' : '')),
-        ),
-      ],
+    Widget icon(IconData icon, String tip, VoidCallback? press) => IconButton(
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      onPressed: press,
+      icon: Icon(icon, size: 18),
+    );
+    final small = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      visualDensity: VisualDensity.compact,
+    );
+    final whole = Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Align(alignment: Alignment.centerLeft, child: _branches()),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (git['upstream'] != null)
+                OutlinedButton.icon(
+                  style: small,
+                  onPressed: free
+                      ? () async {
+                          if (!await _author()) return;
+                          _side(false);
+                          await studio.gitChange('pull');
+                        }
+                      : null,
+                  icon: const Icon(Icons.arrow_downward_rounded, size: 16),
+                  label: Text(
+                    context.t('gitPull') + (behind > 0 ? ' ($behind)' : ''),
+                  ),
+                ),
+              OutlinedButton.icon(
+                style: small,
+                onPressed:
+                    free &&
+                        git['branch'] != null &&
+                        git['commits'] == true &&
+                        (ahead > 0 || git['upstream'] == null)
+                    ? _push
+                    : null,
+                icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                label: Text(
+                  context.t('gitPush') + (ahead > 0 ? ' ($ahead)' : ''),
+                ),
+              ),
+              if (git['remote'] != null)
+                icon(
+                  Icons.refresh_rounded,
+                  '${context.t('gitFetch')}\n${git['remote']['url']}',
+                  free ? () => studio.gitChange('fetch') : null,
+                ),
+              if (git['remote']?['url'] case final String url
+                  when webPage(url) != null)
+                icon(
+                  Icons.open_in_new_rounded,
+                  context.t('ghOpen'),
+                  () => browse(webPage(url)!),
+                ),
+              icon(
+                Icons.cloud_outlined,
+                context.t('gitRemote'),
+                free ? _server : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           if (git['busy'] != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 merging
                     ? context.t('gitMerging')
                     : context.t('gitTerminal', [git['busy']]),
-                style: TextStyle(color: context.c.blue),
+                style: TextStyle(color: context.c.blue, fontSize: 13),
               ),
             ),
           if (studio.lastError case final String error)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: SelectableText(
                 error,
+                maxLines: 5,
                 style: TextStyle(color: context.c.rose, fontSize: 13),
               ),
             ),
-          Expanded(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 330,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(
-                            value: false,
-                            label: Text(
-                              '${context.t('gitChanges')} (${files.length})',
-                            ),
-                          ),
-                          ButtonSegment(
-                            value: true,
-                            label: Text(context.t('gitHistory')),
-                          ),
-                        ],
-                        selected: {history},
-                        onSelectionChanged: (s) => _side(s.first),
-                      ),
-                      const SizedBox(height: 10),
-                      Expanded(
-                        child: LayoutBuilder(
-                          // In a low window the list keeps some height.
-                          builder: (_, box) => SingleChildScrollView(
-                            child: SizedBox(
-                              height: math.max(box.maxHeight, 240),
-                              child: history ? _history() : _changes(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                for (final (label, value) in [
+                  ('${context.t('gitChanges')} (${files.length})', false),
+                  (context.t('gitHistory'), true),
+                ])
+                  PanelTab(
+                    label,
+                    on: history == value,
+                    press: () => _side(value),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18),
-                  child: VerticalDivider(),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: _detail(),
-                  ),
-                ),
               ],
             ),
           ),
+          const Divider(),
+          Expanded(child: history ? _history() : _changes()),
         ],
+      ),
+    );
+    return LayoutBuilder(
+      // In a low window the panel scrolls, so that the list keeps some height.
+      builder: (_, box) => SingleChildScrollView(
+        child: SizedBox(height: math.max(box.maxHeight, 540), child: whole),
       ),
     );
   }

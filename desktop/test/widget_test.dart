@@ -6,8 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Telemetry reports samples and offers docking', (tester) async {
-    bool swapped = false;
+  testWidgets('Telemetry reports samples', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -19,8 +18,6 @@ void main() {
               lost: 1,
               fps: 30,
               buttons: 16,
-              left: false,
-              onSwap: () => swapped = true,
             ),
           ),
         ),
@@ -28,8 +25,6 @@ void main() {
     );
     expect(find.text('33.0 ms'), findsOneWidget);
     expect(find.text('100'), findsOneWidget);
-    await tester.tap(find.byTooltip('Dock left'));
-    expect(swapped, isTrue);
   });
 
   testWidgets('Telemetry of a console tells what it cannot measure', (
@@ -58,8 +53,6 @@ void main() {
                   },
                 ],
               },
-              left: false,
-              onSwap: () {},
             ),
           ),
         ),

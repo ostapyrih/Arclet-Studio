@@ -14,7 +14,10 @@ import 'account.dart';
 /// project on the server, the Store page, builds for each console and reviews.
 class StorePage extends StatefulWidget {
   final Studio studio;
-  const StorePage(this.studio, {super.key});
+
+  /// Versions, builds and the review instead of the page players see.
+  final bool versions;
+  const StorePage(this.studio, {super.key, this.versions = false});
   @override
   State<StorePage> createState() => _StorePageState();
 }
@@ -429,7 +432,7 @@ class _StorePageState extends State<StorePage> {
             Tooltip(
               message: context.t('takeShotHint'),
               child: OutlinedButton(
-                onPressed: studio.live ? studio.capture : null,
+                onPressed: studio.capture,
                 child: Text(context.t('takeShot')),
               ),
             ),
@@ -739,7 +742,7 @@ class _StorePageState extends State<StorePage> {
   Widget build(BuildContext context) {
     final page = studio.listing;
     return PageFrame(
-      title: context.t('store'),
+      title: context.t(widget.versions ? 'versions' : 'store'),
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -752,8 +755,9 @@ class _StorePageState extends State<StorePage> {
                 children: [
                   _section('project', _project()),
                   if (page != null) ...[
-                    _section('storePage', _page(page)),
-                    if (_mine) ...[
+                    if (!widget.versions)
+                      _section('storePage', _page(page))
+                    else if (_mine) ...[
                       _section('version', _version(page)),
                       _section('review', _review(page)),
                     ],

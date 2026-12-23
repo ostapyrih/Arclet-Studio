@@ -87,45 +87,53 @@ class Stage extends StatelessWidget {
                           ],
                         ],
                       )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (studio.remote) ...[
-                            Icon(
-                              Icons.usb_rounded,
-                              size: 40,
-                              color: context.c.mint,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(context.t('remoteHint'), style: context.small),
-                            const SizedBox(height: 14),
-                            OutlinedButton(
-                              onPressed: studio.home,
-                              child: Text(context.t('homeButton')),
-                            ),
-                          ] else if (studio.installing != null)
-                            SizedBox(
-                              width: 220,
-                              child: LinearProgressIndicator(
-                                value:
-                                    studio.progress > 0 && studio.progress < 1
-                                    ? studio.progress
-                                    : null,
+                    : SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (studio.remote) ...[
+                              Icon(
+                                Icons.usb_rounded,
+                                size: 40,
+                                color: context.c.mint,
                               ),
-                            )
-                          else if (studio.busy)
-                            const CircularProgressIndicator(strokeWidth: 2)
-                          else if (studio.project != null)
-                            FilledButton.icon(
-                              onPressed: studio.start,
-                              icon: const Icon(Icons.play_arrow_rounded),
-                              label: Text(context.t('run')),
-                            )
-                          else
-                            Text(context.t('openHint'), style: context.small),
-                          const SizedBox(height: 14),
-                          Text(context.t(studio.status), style: context.small),
-                        ],
+                              const SizedBox(height: 14),
+                              Text(
+                                context.t('remoteHint'),
+                                style: context.small,
+                              ),
+                              const SizedBox(height: 14),
+                              OutlinedButton(
+                                onPressed: studio.home,
+                                child: Text(context.t('homeButton')),
+                              ),
+                            ] else if (studio.installing != null)
+                              SizedBox(
+                                width: 220,
+                                child: LinearProgressIndicator(
+                                  value:
+                                      studio.progress > 0 && studio.progress < 1
+                                      ? studio.progress
+                                      : null,
+                                ),
+                              )
+                            else if (studio.busy)
+                              const CircularProgressIndicator(strokeWidth: 2)
+                            else if (studio.project != null)
+                              FilledButton.icon(
+                                onPressed: studio.start,
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: Text(context.t('run')),
+                              )
+                            else
+                              Text(context.t('openHint'), style: context.small),
+                            const SizedBox(height: 14),
+                            Text(
+                              context.t(studio.status),
+                              style: context.small,
+                            ),
+                          ],
+                        ),
                       ),
               ),
             ),
@@ -166,8 +174,6 @@ class Telemetry extends StatelessWidget {
   final Map<String, dynamic> performance;
   final List<int> intervals;
   final int seq, lost, fps, buttons;
-  final bool left;
-  final VoidCallback onSwap;
   const Telemetry({
     super.key,
     this.performance = const {},
@@ -176,8 +182,6 @@ class Telemetry extends StatelessWidget {
     this.lost = 0,
     this.fps = 0,
     this.buttons = 0,
-    required this.left,
-    required this.onSwap,
   });
 
   @override
@@ -246,182 +250,182 @@ class Telemetry extends StatelessWidget {
       );
     }
 
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        children: [
-          SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                const SizedBox(width: 17),
-                Icon(Icons.insights, size: 19, color: c.mint),
-                const SizedBox(width: 10),
-                Text(context.t('telemetry'), style: context.heading),
-                const Spacer(),
-                IconButton(
-                  onPressed: onSwap,
-                  tooltip: context.t(left ? 'dockRight' : 'dockLeft'),
-                  icon: Icon(
-                    left ? Icons.vertical_split : Icons.view_sidebar_outlined,
-                    size: 19,
-                    color: c.muted,
-                  ),
-                ),
-              ],
+    final parts = <List<Widget>>[
+      [
+        Text(context.t('frameRate'), style: context.small),
+        const SizedBox(height: 5),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              '$rate',
+              style: TextStyle(
+                fontSize: 37,
+                color: c.mint,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+            Text('  FPS', style: context.mono),
+            const Spacer(),
+            Text(
+              '${frame.toStringAsFixed(1)} ms',
+              style: context.mono.copyWith(color: c.text),
+            ),
+          ],
+        ),
+        if (samples.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            context.t(switch (performance['source']) {
+              'host' => 'measuredHere',
+              'qemu' => 'measuredEmulator',
+              _ => 'measuredConsole',
+            }),
+            style: context.small,
           ),
-          const Divider(),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(20),
+          const Divider(height: 32),
+          Row(
+            children: [
+              Expanded(
+                child: Text(context.t('gameWork'), style: context.heading),
+              ),
+              if (busy != null)
+                Text(
+                  '${busy.toStringAsFixed(busy < 10 ? 1 : 0)}%',
+                  style: context.mono.copyWith(
+                    color: busy >= 90 ? c.rose : c.text,
+                  ),
+                ),
+            ],
+          ),
+          if (busy != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 44,
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: Load([
+                  for (final s in samples) (s['busy'] ?? 0) as num,
+                ], c),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(context.t('frameRate'), style: context.small),
-                const SizedBox(height: 5),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      '$rate',
-                      style: TextStyle(
-                        fontSize: 37,
-                        color: c.mint,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text('  FPS', style: context.mono),
-                    const Spacer(),
-                    Text(
-                      '${frame.toStringAsFixed(1)} ms',
-                      style: context.mono.copyWith(color: c.text),
-                    ),
-                  ],
-                ),
-                if (samples.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    context.t(switch (performance['source']) {
-                      'host' => 'measuredHere',
-                      'qemu' => 'measuredEmulator',
-                      _ => 'measuredConsole',
-                    }),
-                    style: context.small,
-                  ),
-                  const Divider(height: 32),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.t('gameWork'),
-                          style: context.heading,
-                        ),
-                      ),
-                      if (busy != null)
-                        Text(
-                          '${busy.toStringAsFixed(busy < 10 ? 1 : 0)}%',
-                          style: context.mono.copyWith(
-                            color: busy >= 90 ? c.rose : c.text,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (busy != null) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 44,
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: Load([
-                          for (final s in samples) (s['busy'] ?? 0) as num,
-                        ], c),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(context.t('lastMinute'), style: context.small),
-                        Text(context.t('now'), style: context.small),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  value('workFrame', 'workUs', ms),
-                  value('longestWork', 'longestUs', ms),
-                  value('drawTime', 'drawUs', ms),
-                  for (final core
-                      in (last['cores'] as Map? ?? const {}).entries)
-                    row(context.t('coreLoad', [core.key]), '${core.value}%'),
-                  const Divider(height: 32),
-                  Text(context.t('memory'), style: context.heading),
-                  const SizedBox(height: 6),
-                  value('heapNow', 'heapUsed', size),
-                  value('heapPeak', 'heapPeak', size),
-                  value('heapLimit', 'heapLimit', size),
-                  value('ramFree', 'ramFree', size),
-                  value('ramBlock', 'ramBlock', size),
-                  value('stackFree', 'stackFree', size, low: (n) => n < 512),
-                  const Divider(height: 32),
-                ] else
-                  const SizedBox(height: 20),
-                if (samples.isEmpty || intervals.isNotEmpty) ...[
-                  Text(context.t('frameInterval'), style: context.heading),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 126,
-                    child: CustomPaint(painter: Plot(List.of(intervals), c)),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(context.t('hundredFrames'), style: context.small),
-                      Text(context.t('now'), style: context.small),
-                    ],
-                  ),
-                  const Divider(height: 36),
-                  Text(context.t('frameDelivery'), style: context.heading),
-                  const SizedBox(height: 10),
-                  row(context.t('latestFrame'), '$seq'),
-                  row(context.t('skipped'), '$lost'),
-                  const Divider(height: 36),
-                ],
-                Text(context.t('input'), style: context.heading),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (final pair in const {
-                      1: '↑',
-                      2: '↓',
-                      4: '←',
-                      8: '→',
-                      16: 'A',
-                      32: 'B',
-                    }.entries)
-                      Container(
-                        width: 31,
-                        height: 30,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: buttons & pair.key == 0 ? c.base : c.mint,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          pair.value,
-                          style: context.mono.copyWith(
-                            fontSize: 15,
-                            color: buttons & pair.key == 0 ? c.muted : c.panel,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                Text(context.t('lastMinute'), style: context.small),
+                Text(context.t('now'), style: context.small),
               ],
             ),
+          ],
+          const SizedBox(height: 6),
+          value('workFrame', 'workUs', ms),
+          value('longestWork', 'longestUs', ms),
+          value('drawTime', 'drawUs', ms),
+          for (final core in (last['cores'] as Map? ?? const {}).entries)
+            row(context.t('coreLoad', [core.key]), '${core.value}%'),
+        ],
+      ],
+      if (samples.isNotEmpty)
+        [
+          Text(context.t('memory'), style: context.heading),
+          const SizedBox(height: 6),
+          value('heapNow', 'heapUsed', size),
+          value('heapPeak', 'heapPeak', size),
+          value('heapLimit', 'heapLimit', size),
+          value('ramFree', 'ramFree', size),
+          value('ramBlock', 'ramBlock', size),
+          value('stackFree', 'stackFree', size, low: (n) => n < 512),
+        ],
+      if (samples.isEmpty || intervals.isNotEmpty)
+        [
+          Text(context.t('frameInterval'), style: context.heading),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 126,
+            child: CustomPaint(painter: Plot(List.of(intervals), c)),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(context.t('hundredFrames'), style: context.small),
+              Text(context.t('now'), style: context.small),
+            ],
           ),
         ],
+      [
+        if (samples.isEmpty || intervals.isNotEmpty) ...[
+          Text(context.t('frameDelivery'), style: context.heading),
+          const SizedBox(height: 10),
+          row(context.t('latestFrame'), '$seq'),
+          row(context.t('skipped'), '$lost'),
+
+          const SizedBox(height: 16),
+        ],
+        Text(context.t('input'), style: context.heading),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final pair in const {
+              1: '↑',
+              2: '↓',
+              4: '←',
+              8: '→',
+              16: 'A',
+              32: 'B',
+            }.entries)
+              Container(
+                width: 31,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: buttons & pair.key == 0 ? c.base : c.mint,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Text(
+                  pair.value,
+                  style: context.mono.copyWith(
+                    fontSize: 15,
+                    color: buttons & pair.key == 0 ? c.muted : c.panel,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ];
+    Widget part(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    return ColoredBox(
+      color: c.panel,
+      child: LayoutBuilder(
+        builder: (_, box) => SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: box.maxWidth < 620
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, children) in parts.indexed) ...[
+                      if (i > 0) const Divider(height: 32),
+                      part(children),
+                    ],
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, children) in parts.indexed) ...[
+                      if (i > 0) const SizedBox(width: 28),
+                      Expanded(child: part(children)),
+                    ],
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -520,10 +524,6 @@ class LogView extends StatelessWidget {
           Row(
             children: [
               const SizedBox(width: 16),
-              Icon(Icons.terminal, size: 18, color: c.mint),
-              const SizedBox(width: 10),
-              Text(context.t('console'), style: context.heading),
-              const SizedBox(width: 12),
               Text('${lines.length}', style: context.mono),
               const Spacer(),
               IconButton(

@@ -35,7 +35,15 @@ void main() {
     expect(await b.show(game), isTrue);
     expect(shown, 1);
     expect(await b.claim(null, show: () {}), isTrue);
-    expect(await a.editors(), hasLength(1)); // the manager is not an editor
+    // The manager is a window, but not an editor.
+    expect(await a.others(), [(Role.manager, null)]);
+    expect(await a.editors(), isEmpty);
+    // Settings of a project are a window of their own; both answer requests.
+    expect(await a.show(game, role: Role.settings), isFalse);
+    expect(await b.request(game, 'save'), isFalse);
+    a.answer = (word, argument) async => word == 'save';
+    expect(await b.request(game, 'save'), isTrue);
+    expect(await b.request('${dir.path}/other', 'save'), isNull);
     a.release();
     expect(await b.editors(), isEmpty);
   });

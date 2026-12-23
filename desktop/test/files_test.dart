@@ -16,6 +16,11 @@ Studio fake({String? folder}) => Studio(
   folder: folder,
 );
 
+final _search = find.descendant(
+  of: find.byType(FilesPanel),
+  matching: find.byType(TextField),
+);
+
 void main() {
   testWidgets('sprites decode both depths and transparency', (tester) async {
     Future<List<int>> pixels(Map<String, dynamic> variant, List? palette) =>
@@ -78,33 +83,16 @@ void main() {
           {'path': 'scripts/hero.cpp', 'kind': 'script'},
         ],
       }
-      ..prefs.page = 'files'
-      ..selected = 'scenes/main.scene.json'
-      ..scene = {
-        'id': 'main',
-        'objects': [
-          {
-            'id': 'hero',
-            'name': 'Hero',
-            'depth': 0,
-            'x': 0,
-            'y': 0,
-            'prefab': null,
-            'scripts': ['scripts/hero.cpp'],
-            'sprites': [],
-          },
-        ],
-      };
+      ..selected = 'scenes/main.scene.json';
     await tester.pumpWidget(StudioApp(studio));
-    expect(find.byType(FilesPage), findsOneWidget);
-    expect(find.text('Objects: 1'), findsOneWidget);
+    expect(find.byType(FilesPanel), findsOneWidget);
     expect(find.text('start'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'HERO');
+    await tester.enterText(_search, 'HERO');
     await tester.pump();
     expect(find.text('hero.cpp'), findsOneWidget);
     expect(find.text('main.scene.json'), findsNothing);
-    await tester.enterText(find.byType(TextField), '');
-    await tester.tap(find.text('All types'));
+    await tester.enterText(_search, '');
+    await tester.tap(find.byTooltip('All types'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Scenes').last);
     await tester.pumpAndSettle();
@@ -179,7 +167,6 @@ void main() {
     final studio = _Fake()
       ..project = {'path': '/game', 'id': 'game'}
       ..features = {'scenes': true}
-      ..prefs.page = 'files'
       ..files = {
         'scenes': true,
         'entries': [
@@ -187,6 +174,8 @@ void main() {
         ],
       }
       ..selected = 'hero.png'
+      ..aside = true
+      ..prefs.bottom = false
       ..asset = {
         'path': 'hero.png',
         'types': ['sprite', 'image', 'palette'],

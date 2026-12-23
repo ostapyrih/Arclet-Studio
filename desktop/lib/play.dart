@@ -32,17 +32,10 @@ class PlayBar extends StatelessWidget {
             ),
           ),
         );
-    Widget press(IconData icon, String tip, String action, bool on) =>
-        IconButton(
-          tooltip: context.t(tip),
-          visualDensity: VisualDensity.compact,
-          onPressed: on ? () => studio.control(action) : null,
-          icon: Icon(icon, size: 19),
-        );
-    final live = studio.live && studio.simulated, paused = studio.paused;
+    final paused = studio.paused;
     return Container(
       color: c.panel,
-      height: 40,
+      height: 36,
       width: double.infinity,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -61,10 +54,6 @@ class PlayBar extends StatelessWidget {
               'en': 'English',
               'uk': 'Українська',
             }, (v) => prefs.gameLanguage = v),
-            paused
-                ? press(Icons.play_arrow_rounded, 'resume', 'resume', live)
-                : press(Icons.pause_rounded, 'pause', 'pause', live),
-            press(Icons.skip_next_rounded, 'stepFrame', 'step', live && paused),
             IconButton(
               tooltip: context.t(prefs.sound ? 'soundOn' : 'soundOff'),
               visualDensity: VisualDensity.compact,
@@ -78,6 +67,16 @@ class PlayBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             if (paused) Text(context.t('paused'), style: context.small),
+            if (studio.live)
+              TextButton.icon(
+                onPressed: () async {
+                  if (await studio.capture()) {
+                    studio.note(studio.t('storeShotDone'));
+                  }
+                },
+                icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                label: Text(context.t('storeShot')),
+              ),
             if (studio.outdated)
               TextButton(
                 onPressed: studio.restart,
@@ -90,17 +89,15 @@ class PlayBar extends StatelessWidget {
   }
 }
 
-/// The values of the running scene, next to the telemetry.
+/// The values of the running scene.
 class PlayPanel extends StatefulWidget {
   final Studio studio;
-  final Widget telemetry;
-  const PlayPanel(this.studio, {super.key, required this.telemetry});
+  const PlayPanel(this.studio, {super.key});
   @override
   State<PlayPanel> createState() => _PlayPanelState();
 }
 
 class _PlayPanelState extends State<PlayPanel> {
-  bool _values = true;
   int? _open;
   Studio get studio => widget.studio;
 
@@ -234,67 +231,30 @@ class _PlayPanelState extends State<PlayPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    Widget tab(String label, bool values) => InkWell(
-      onTap: () => setState(() => _values = values),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: 2,
-              color: _values == values ? c.mint : Colors.transparent,
-            ),
-          ),
-        ),
-        child: Text(context.t(label), style: const TextStyle(fontSize: 13)),
-      ),
-    );
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [tab('playValues', true), tab('telemetry', false)]),
-          const Divider(),
-          Expanded(
-            child: !_values
-                ? widget.telemetry
-                : ValueListenableBuilder(
-                    valueListenable: studio.telemetry,
-                    builder: (context, _, _) {
-                      final objects = List<Json>.from(
-                        studio.play?['objects'] ?? const [],
-                      );
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
-                        children: [
-                          if (studio.changes.isNotEmpty) _changes(),
-                          if (objects.isEmpty)
-                            Text(
-                              context.t(
-                                studio.simulated ? 'playEmpty' : 'playConsole',
-                              ),
-                              style: context.small,
-                            )
-                          else
-                            Text(
-                              '${studio.play!['scene']}',
-                              style: context.small,
-                            ),
-                          for (final e
-                              in ((studio.play?['numbers'] ?? const {}) as Map)
-                                  .entries)
-                            _value(-1, e.key, e.value),
-                          for (final o in objects) _object(o),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.c.panel,
+    child: ValueListenableBuilder(
+      valueListenable: studio.telemetry,
+      builder: (context, _, _) {
+        final objects = List<Json>.from(studio.play?['objects'] ?? const []);
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+          children: [
+            if (studio.changes.isNotEmpty) _changes(),
+            if (objects.isEmpty)
+              Text(
+                context.t(studio.simulated ? 'playEmpty' : 'playConsole'),
+                style: context.small,
+              )
+            else
+              Text('${studio.play!['scene']}', style: context.small),
+            for (final e
+                in ((studio.play?['numbers'] ?? const {}) as Map).entries)
+              _value(-1, e.key, e.value),
+            for (final o in objects) _object(o),
+          ],
+        );
+      },
+    ),
+  );
 }

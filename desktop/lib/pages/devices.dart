@@ -16,9 +16,7 @@ String consoleAbout(BuildContext context, Json d) => [
 class DevicesPage extends StatelessWidget {
   final Studio studio;
 
-  /// Shows the console that has just been turned on; the manager shows it here.
-  final VoidCallback? shown;
-  const DevicesPage(this.studio, {super.key, this.shown});
+  const DevicesPage(this.studio, {super.key});
 
   Future<void> _reset(BuildContext context, Json d) async {
     if (await confirm(
@@ -44,21 +42,6 @@ class DevicesPage extends StatelessWidget {
     }
   }
 
-  /// The mark of the console the Run button uses, or the button that sets it.
-  Widget _choice(BuildContext context, String target) {
-    if (studio.manager) return const SizedBox();
-    if (studio.target == target) {
-      return Text(
-        context.t('chosen'),
-        style: TextStyle(color: context.c.mint, fontSize: 13),
-      );
-    }
-    return TextButton(
-      onPressed: studio.busy ? null : () => studio.aim(target),
-      child: Text(context.t('runHere')),
-    );
-  }
-
   Widget _console(BuildContext context, Json d) {
     final on = d['running'] == true, own = studio.ran?['device'] == d['id'];
     return ListTile(
@@ -82,8 +65,6 @@ class DevicesPage extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _choice(context, 'device:${d['id']}'),
-          const SizedBox(width: 6),
           if (own)
             OutlinedButton(
               onPressed: studio.stop,
@@ -95,7 +76,6 @@ class DevicesPage extends StatelessWidget {
                   ? null
                   : () {
                       studio.boot(d['id']);
-                      shown?.call();
                     },
               child: Text(context.t('turnOn')),
             ),
@@ -178,10 +158,6 @@ class DevicesPage extends StatelessWidget {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (p['name'] != null) ...[
-                      _choice(context, 'usb:${p['port']}'),
-                      const SizedBox(width: 6),
-                    ],
                     OutlinedButton(
                       onPressed: studio.busy
                           ? null
@@ -245,8 +221,7 @@ class DevicesPage extends StatelessWidget {
           label: Text(context.t('newDevice')),
         ),
       ],
-      // The manager has no page for a game, so the console is on this one.
-      child: studio.manager && studio.live
+      child: studio.live
           ? Column(
               children: [
                 Expanded(flex: 3, child: Stage(studio)),
@@ -360,7 +335,7 @@ class _BoardDialogState extends State<BoardDialog> {
             onPressed: () => Navigator.pop(context),
             child: Text(context.t('done')),
           ),
-          if (!studio.manager)
+          if (studio.editing)
             FilledButton(
               onPressed: _busy ? null : () => _do('install'),
               child: Text(context.t('boardInstall')),

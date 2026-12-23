@@ -13,30 +13,37 @@ import '../studio.dart';
 import '../theme.dart';
 import 'files.dart';
 
-/// The scene, the tree of its objects and the properties of the selected one.
-class ScenePage extends StatefulWidget {
+/// The scene and the tree of its objects: two panels of the editor with one
+/// focus, so that the shortcuts work in both.
+class SceneDesk extends ChangeNotifier {
+  final State owner;
   final Studio studio;
-  final ValueChanged<String> openFile;
-  const ScenePage(this.studio, {super.key, required this.openFile});
-  @override
-  State<ScenePage> createState() => _ScenePageState();
-}
-
-class _ScenePageState extends State<ScenePage> {
-  Studio get studio => widget.studio;
+  SceneDesk(this.owner, this.studio);
   SceneEditor get editor => studio.editor;
-  final _focus = FocusNode(debugLabel: 'scene');
+  BuildContext get context => owner.context;
+  final focus = FocusNode(debugLabel: 'scene');
   final _canvas = GlobalKey<SceneCanvasState>();
   final _folded = <String>{};
 
+  void setState(VoidCallback change) {
+    change();
+    notifyListeners();
+  }
+
   @override
   void dispose() {
-    _focus.dispose();
+    focus.dispose();
     super.dispose();
   }
 
+  /// The Inspector goes back from an asset to the objects.
+  void _touch() {
+    focus.requestFocus();
+    studio.look(false);
+  }
+
   /// Shortcuts of the scene. A text field keeps its own.
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
+  KeyEventResult key(FocusNode node, KeyEvent event) {
     final inside = FocusManager.instance.primaryFocus?.context;
     if (event is KeyUpEvent ||
         inside?.findAncestorWidgetOfExactType<EditableText>() != null) {
@@ -58,7 +65,7 @@ class _ScenePageState extends State<ScenePage> {
             },
             if (editor.taken != null) LogicalKeyboardKey.keyV: editor.paste,
           }[key]
-        : object == null || !_focus.hasPrimaryFocus
+        : object == null || !focus.hasPrimaryFocus
         ? null
         : {
             LogicalKeyboardKey.delete: editor.removeChosen,
@@ -92,6 +99,7 @@ class _ScenePageState extends State<ScenePage> {
     final entry = studio.entry;
     if (entry?['kind'] == 'scene' && entry?['id'] != editor.id) {
       await editor.show(entry!['id']);
+      studio.show('scene');
     }
   }
 
@@ -257,7 +265,7 @@ class _ScenePageState extends State<ScenePage> {
         const Divider(),
         Expanded(
           child: Listener(
-            onPointerDown: (_) => _focus.requestFocus(),
+            onPointerDown: (_) => _touch(),
             child: rows.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(16),
@@ -421,74 +429,53 @@ class _ScenePageState extends State<ScenePage> {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: editor,
-    builder: (context, _) {
-      final prefs = studio.prefs;
-      if (studio.files?['problem'] case final String text
-          when editor.doc == null) {
-        return _broken(text);
-      }
-      return Focus(
-        focusNode: _focus,
-        autofocus: true,
-        onKeyEvent: _key,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 220,
-              child: Material(color: context.c.panel, child: _hierarchy()),
-            ),
-            const VerticalDivider(),
-            Expanded(
-              child: Column(
-                children: [
-                  LayoutBuilder(
-                    // In a small window the tools scroll sideways.
-                    builder: (context, size) => SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minWidth: size.maxWidth),
-                        child: IntrinsicWidth(child: _tools()),
-                      ),
-                    ),
-                  ),
-                  const Divider(),
-                  Expanded(
-                    child: Listener(
-                      onPointerDown: (_) => _focus.requestFocus(),
-                      child: SceneCanvas(
-                        editor,
-                        key: _canvas,
-                        screen: prefs.display == 'mono'
-                            ? const Size(128, 64)
-                            : const Size(160, 120),
-                        grid: prefs.showGrid,
-                        snap: prefs.snap,
-                        step: prefs.grid,
-                        language: prefs.gameLanguage,
-                        drop: _dropped,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const VerticalDivider(),
-            SizedBox(
-              width: 290,
-              child: Material(
-                color: context.c.panel,
-                child: Inspector(studio, openFile: widget.openFile),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+  Widget _live(Widget Function() build) => ListenableBuilder(
+    listenable: Listenable.merge([editor, this]),
+    builder: (_, _) => build(),
   );
+
+  Widget hierarchy() =>
+      _live(() => Material(color: context.c.panel, child: _hierarchy()));
+
+  Widget view() => _live(() {
+    final prefs = studio.prefs;
+    if (studio.files?['problem'] case final String text
+        when editor.doc == null) {
+      return _broken(text);
+    }
+    return Column(
+      children: [
+        LayoutBuilder(
+          // In a small window the tools scroll sideways.
+          builder: (_, size) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: size.maxWidth),
+              child: IntrinsicWidth(child: _tools()),
+            ),
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: Listener(
+            onPointerDown: (_) => _touch(),
+            child: SceneCanvas(
+              editor,
+              key: _canvas,
+              screen: prefs.display == 'mono'
+                  ? const Size(128, 64)
+                  : const Size(160, 120),
+              grid: prefs.showGrid,
+              snap: prefs.snap,
+              step: prefs.grid,
+              language: prefs.gameLanguage,
+              drop: _dropped,
+            ),
+          ),
+        ),
+      ],
+    );
+  });
 }
 
 enum _Edge { above, inside, below }

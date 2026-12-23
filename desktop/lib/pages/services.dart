@@ -25,14 +25,14 @@ const _icons = {
 
 /// The services of the game in the chosen environment: what each one holds and
 /// what the game asked it. Core never sends bodies or credentials of requests.
-class ServicesPage extends StatefulWidget {
+class ServicesPanel extends StatefulWidget {
   final Studio studio;
-  const ServicesPage(this.studio, {super.key});
+  const ServicesPanel(this.studio, {super.key});
   @override
-  State<ServicesPage> createState() => _ServicesPageState();
+  State<ServicesPanel> createState() => _ServicesPanelState();
 }
 
-class _ServicesPageState extends State<ServicesPage> {
+class _ServicesPanelState extends State<ServicesPanel> {
   String? player;
   bool? ok;
   int? selected;
@@ -66,20 +66,6 @@ class _ServicesPageState extends State<ServicesPage> {
   List<Widget> _actions() {
     final free = !studio.busy && studio.project != null;
     return [
-      Tooltip(
-        message: context.t('environmentTip'),
-        child: SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 'Local', label: Text('Local')),
-            ButtonSegment(value: 'Development', label: Text('Development')),
-          ],
-          selected: {studio.environment},
-          onSelectionChanged: free
-              ? (names) => studio.setEnvironment(names.single)
-              : null,
-        ),
-      ),
       if (studio.local) ...[
         if (studio.project != null)
           DropdownButtonHideUnderline(
@@ -552,18 +538,17 @@ class _ServicesPageState extends State<ServicesPage> {
         studio.profiling &&
         open?['service'] == 'runtime' &&
         open?['declared'] == true;
-    return PageFrame(
-      title: context.t('services'),
-      actions: _actions(),
+    return ColoredBox(
+      color: context.c.panel,
       child: studio.project == null
-          ? Center(child: Text(context.t('noProject'), style: context.small))
+          ? Center(child: Text(context.t('loading'), style: context.small))
           : Padding(
-              padding: const EdgeInsets.only(bottom: 20),
+              padding: const EdgeInsets.all(8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    width: 190,
+                    width: 170,
                     child: Card(
                       clipBehavior: Clip.antiAlias,
                       child: ListView(
@@ -581,6 +566,11 @@ class _ServicesPageState extends State<ServicesPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(spacing: 8, children: _actions()),
+                        ),
+                        const SizedBox(height: 8),
                         if (!studio.local && open == null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -625,13 +615,19 @@ class _ServicesPageState extends State<ServicesPage> {
                               }),
                             ),
                           )
-                        else if (open != null) ...[
-                          Expanded(child: Card(child: _holds(open))),
-                          const SizedBox(height: 14),
-                        ],
-                        if (!profile &&
-                            (open == null || open['declared'] == true))
-                          Expanded(child: _requests()),
+                        else
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 10,
+                              children: [
+                                if (open != null)
+                                  Expanded(child: Card(child: _holds(open))),
+                                if (open == null || open['declared'] == true)
+                                  Expanded(child: _requests()),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),

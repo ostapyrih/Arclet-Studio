@@ -502,7 +502,7 @@ class CodeEditorState extends State<CodeEditor> {
                             1,
                             ((box.maxHeight - 2 * _pad) / _line).floor(),
                           ),
-                          readOnly: studio.readOnly,
+                          readOnly: studio.docs[widget.path]?.readOnly ?? false,
                           autocorrect: false,
                           enableSuggestions: false,
                           smartDashesType: SmartDashesType.disabled,

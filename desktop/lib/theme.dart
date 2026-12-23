@@ -169,6 +169,81 @@ class DividerHandle extends StatelessWidget {
   );
 }
 
+/// A tab of a panel or of the middle of the editor.
+class PanelTab extends StatelessWidget {
+  final String label;
+  final bool on, dot;
+  final IconData? icon;
+  final VoidCallback press;
+  final VoidCallback? close;
+  const PanelTab(
+    this.label, {
+    super.key,
+    required this.on,
+    required this.press,
+    this.icon,
+    this.dot = false,
+    this.close,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: InkWell(
+        onTap: press,
+        child: Container(
+          height: 34,
+          padding: EdgeInsets.only(left: 12, right: close == null ? 12 : 4),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                width: 2,
+                color: on ? c.mint : Colors.transparent,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: on ? c.mint : c.muted),
+                const SizedBox(width: 7),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: on ? c.text : c.muted),
+                ),
+              ),
+              if (dot)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(Icons.circle, size: 7, color: c.mint),
+                ),
+              if (close != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: InkResponse(
+                    radius: 12,
+                    onTap: close,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(Icons.close, size: 14, color: c.muted),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Title, explanation and actions shared by the full-width pages.
 class PageFrame extends StatelessWidget {
   final String title;

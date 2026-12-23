@@ -90,13 +90,24 @@ class Draft {
   Draft(this.base, this.text);
 }
 
-/// One window and its Core: the manager when [folder] is null, otherwise the
-/// editor of that project, with its session and everything Core reported.
+/// A file open in a tab: its text on the disk.
+class Doc {
+  final String text;
+
+  /// Not UTF-8, so writing it back would spoil it, or a file the editors of
+  /// scenes and assets change.
+  final bool readOnly;
+  const Doc(this.text, this.readOnly);
+}
+
+/// One window and its Core: what the window is for, its project if it has one,
+/// the session and everything Core reported.
 class Studio extends ChangeNotifier {
   final Prefs prefs;
   final Installation install;
   final Windows? windows;
   final String? folder;
+  final Role role;
   late final Updates updates = Updates(install, t);
   final time = Stopwatch()..start();
   final telemetry = ValueNotifier<int>(0);
@@ -148,14 +159,16 @@ class Studio extends ChangeNotifier {
   final requests = <int, Json>{};
 
   /// The Project tree, the path selected in it and what that file holds.
-  Json? files, scene;
+  Json? files;
 
   /// The selected file as an asset of the game, when it is or can be one.
   Json? asset;
-  String? selected, source;
+  String? selected;
 
-  /// The open file is not UTF-8, so writing it back would spoil it.
-  bool readOnly = false;
+  /// The files open in tabs, and the tab on the screen: `scene`, `game`, `diff`
+  /// or the path of a file.
+  final docs = <String, Doc>{};
+  String tab = '';
 
   /// Unsaved code by path, with the line ends the editor uses.
   final drafts = <String, Draft>{};
@@ -164,7 +177,7 @@ class Studio extends ChangeNotifier {
   List<Json> problems = const [];
   Json hints = const {};
 
-  /// Counts requests to show [jumpLine] of the selected file.
+  /// Counts requests to show [jumpLine] of the file on the screen.
   int jump = 0;
   int? jumpLine;
 
@@ -237,9 +250,12 @@ class Studio extends ChangeNotifier {
 
   /// Projects open in editors, as the manager last saw them.
   List<String> editors = const [];
-  bool get manager => folder == null;
+  bool get manager => role == Role.manager;
+  bool get editing => role == Role.editor;
 
-  Studio(this.prefs, this.install, {this.windows, this.folder}) {
+  Studio(this.prefs, this.install, {this.windows, this.folder, Role? role})
+    : role = role ?? (folder == null ? Role.manager : Role.editor) {
+    windows?.answer = _asked;
     prefs.addListener(notifyListeners);
     _pulse = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (live) {
@@ -396,7 +412,7 @@ class Studio extends ChangeNotifier {
     if (features['pair'] != true) paired = false;
     _state(await core!.call('core.state'));
     prefs.remember(result['path']);
-    if (!manager) _agents(await _listen());
+    if (editing) _agents(await _listen());
     await _files();
   }
 
@@ -482,6 +498,10 @@ class Studio extends ChangeNotifier {
 
   Future<void> open(String folder) => _guard(() async {
     await _open(folder);
+    if (editing) {
+      await _lastTabs();
+      unawaited(refreshGit());
+    }
     note(t('logOpened', [project!['id'], project!['sdk'] ?? '—']), 'ready');
   });
 
@@ -526,20 +546,239 @@ class Studio extends ChangeNotifier {
     final Json tree = await core!.call('project.files');
     files = tree;
     artRevision++;
-    if (tree['scenes'] == true && tree['problem'] == null) await editor.load();
+    if (editing && tree['scenes'] == true && tree['problem'] == null) {
+      await editor.load();
+    }
     if (tree['problem'] case final String text when text != _problem) {
       note(t('sceneProblem', [text]), 'failed');
     }
     _problem = tree['problem'];
-    if (entry == null) {
-      selected = null;
-      for (final Json row in tree['entries']) {
-        if (row['kind'] == 'scene' && row['id'] == tree['start']) {
-          selected = row['path'];
-        }
+    if (entry == null) selected = null;
+    for (final name in [...docs.keys]) {
+      final doc = await _read(name);
+      if (doc != null) {
+        docs[name] = doc;
+      } else if (!drafts.containsKey(name)) {
+        close(name);
       }
     }
     await _look();
+  }
+
+  // Tabs
+
+  /// The comparison picked in the git panel has a tab.
+  bool diff = false;
+
+  /// The game is beside the scene, and has the keys: it was clicked last.
+  bool hands = false;
+
+  /// The side shows the values of the running game, not the Inspector.
+  bool watching = false;
+
+  /// The Inspector shows the asset picked in the project, not the scene.
+  bool aside = false;
+
+  List<String> get tabs => [
+    if (features['scenes'] == true) 'scene',
+    if (!prefs.beside) 'game',
+    ...docs.keys,
+    if (diff) 'diff',
+  ];
+
+  /// The tab on the screen.
+  String get at => tabs.contains(tab) ? tab : tabs.firstOrNull ?? '';
+  bool get playing => live && (prefs.beside ? hands : at == 'game');
+
+  void look(bool asset) {
+    if (aside == asset) return;
+    aside = asset;
+    notifyListeners();
+  }
+
+  void take(bool keys) {
+    if (hands == keys) return;
+    hands = keys;
+    if (!keys) send(0);
+    notifyListeners();
+  }
+
+  void show(String next) {
+    hands = next == 'game';
+    if (!hands) send(0);
+    if (next == 'diff') diff = true;
+    if (!hands || !prefs.beside) tab = next;
+    watching = hands;
+    _keepTabs();
+    notifyListeners();
+    if (docs.containsKey(next) && selected != next) unawaited(select(next));
+  }
+
+  /// The tabs come back when the project is opened again.
+  /// They are the person's own, so they stay out of the project and of git.
+  File? get _places => windows == null || path == null
+      ? null
+      : File(
+          '${windows!.folder.parent.path}/workspaces/${Windows.key(path)}.json',
+        );
+
+  void _keepTabs() {
+    final file = _places;
+    if (core == null || file == null) return;
+    try {
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(
+        jsonEncode({
+          'tabs': [...docs.keys],
+          'tab': tab,
+        }),
+      );
+    } on FileSystemException {
+      // A read-only folder: the tabs are just not remembered.
+    }
+  }
+
+  Future<void> _lastTabs() async {
+    try {
+      final Json saved = jsonDecode(await _places!.readAsString());
+      final known = {
+        for (final Json row in files?['entries'] ?? const []) row['path'],
+      };
+      for (final name in (saved['tabs'] as List).whereType<String>()) {
+        if (!known.contains(name)) continue;
+        if (await _read(name) case final Doc doc) docs[name] = doc;
+      }
+      if (saved['tab'] case final String last) tab = last;
+      if (docs.containsKey(tab)) await select(tab);
+      notifyListeners();
+    } catch (_) {
+      // Opened for the first time, or the file is not ours any more.
+    }
+  }
+
+  /// The text of a file, or null when it is not there or too long to edit.
+  Future<Doc?> _read(String name) async {
+    try {
+      final file = File('$path/$name');
+      final low = name.toLowerCase();
+      if (low.endsWith('.png') || low.endsWith('.wav')) {
+        return await file.exists() ? const Doc('', true) : null;
+      }
+      if (await file.length() > 256 << 10) return null;
+      final data = await file.readAsBytes();
+      final fixed =
+          name.endsWith('.scene.json') ||
+          name.endsWith('.prefab.json') ||
+          const {'studio.json', 'assets.json'}.contains(name);
+      try {
+        return Doc(utf8.decode(data), fixed);
+      } on FormatException {
+        return Doc(utf8.decode(data, allowMalformed: true), true);
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Opens an entry of the project where it is edited: a scene on the canvas,
+  /// an asset beside it, and a text in a tab.
+  Future<void> openEntry(String name) async {
+    await select(name);
+    final row = entry;
+    switch (row?['kind']) {
+      case 'scene' || 'prefab' when row!['id'] != null:
+        await editor.show(row['id']);
+        show('scene');
+      case 'script' || 'text':
+        await openText(name);
+      case 'image' || 'sound':
+        // A game of scenes has the asset at the side already.
+        if (features['scenes'] != true ||
+            row!['kind'] == 'sound' && !name.toLowerCase().endsWith('.wav')) {
+          await openText(name);
+        } else {
+          aside = true;
+          prefs.change(() => prefs.right = true);
+        }
+      default:
+    }
+  }
+
+  Future<void> openText(String name) async {
+    final doc = await _read(name);
+    if (doc == null || closed) return;
+    docs[name] = doc;
+    show(name);
+  }
+
+  /// Takes a tab away. The one next to it comes on the screen.
+  void close(String name) {
+    if (name == 'diff') diff = false;
+    final at = docs.keys.toList().indexOf(name);
+    docs.remove(name);
+    if (tab == name) {
+      final left = docs.keys.toList();
+      tab = left.isEmpty ? '' : left[at.clamp(0, left.length - 1)];
+    }
+    _keepTabs();
+    notifyListeners();
+  }
+
+  // Changes on the disk
+
+  bool _walking = false;
+  Map<String, Object>? _seen;
+  static const _unseen = {
+    'build',
+    'dist',
+    'studio',
+    'node_modules',
+    '__pycache__',
+  };
+
+  /// Reads the project again when another window, a program or an agent changed
+  /// its files.
+  Future<void> lookAtDisk() async {
+    if (_walking || busy || files == null || closed) return;
+    _walking = true;
+    try {
+      final now = <String, Object>{};
+      Future<void> walk(Directory folder) async {
+        await for (final entry in folder.list(followLinks: false)) {
+          final name = projectName(entry.path);
+          if (name.startsWith('.') || _unseen.contains(name)) continue;
+          if (entry is Directory) {
+            now[entry.path] = 0;
+            await walk(entry);
+          } else if (entry is File) {
+            final stat = await entry.stat();
+            now[entry.path] = (stat.size, stat.modified);
+          }
+          if (now.length > 5000) return;
+        }
+      }
+
+      await walk(Directory(path!));
+      final before = _seen;
+      _seen = now;
+      if (before == null || mapEquals(before, now) || busy || closed) return;
+      final meta = now.keys.where((p) => projectName(p) == 'game.json');
+      if (meta.any((p) => before[p] != now[p])) {
+        final Json next = await core!.call('project.open', {'path': path});
+        project = next;
+        features = next['features'];
+        await refreshSdk();
+        if (role == Role.settings) await readListing();
+      }
+      await refreshFiles();
+      if (editing) await refreshGit();
+    } on FileSystemException {
+      // A file went away meanwhile; the next look sees the rest.
+    } catch (e) {
+      if (core != null) failure(e);
+    } finally {
+      _walking = false;
+    }
   }
 
   Future<void> refreshFiles() async {
@@ -565,36 +804,8 @@ class Studio extends ChangeNotifier {
   Future<void> _look() async {
     final request = ++_looking;
     final row = entry;
-    Json? layout, found;
-    String? text;
-    var bytes = false;
+    Json? found;
     try {
-      if (row?['kind'] == 'scene' || row?['kind'] == 'prefab') {
-        if (row!['id'] case final String id) {
-          final Json scene = await core!.call('scene.layout', {'id': id});
-          layout = scene;
-        }
-      }
-      if (layout == null &&
-          const {
-            'scene',
-            'prefab',
-            'script',
-            'text',
-            'sound',
-          }.contains(row?['kind']) &&
-          !(row!['path'] as String).toLowerCase().endsWith('.wav')) {
-        final file = File('$path/${row['path']}');
-        if (await file.length() <= 256 << 10) {
-          final data = await file.readAsBytes();
-          try {
-            text = utf8.decode(data);
-          } on FormatException {
-            text = utf8.decode(data, allowMalformed: true);
-            bytes = true;
-          }
-        }
-      }
       if (const {'image', 'sound', 'text'}.contains(row?['kind'])) {
         found = await core!.call('asset.inspect', {'path': row!['path']});
         if (found!['assets'].isEmpty && found['types'].isEmpty) found = null;
@@ -602,13 +813,6 @@ class Studio extends ChangeNotifier {
     } finally {
       if (request == _looking && !closed) {
         asset = found;
-        scene = layout;
-        source = text;
-        // The editors change these; Core refuses their text.
-        readOnly =
-            bytes ||
-            const {'scene', 'prefab'}.contains(row?['kind']) ||
-            const {'studio.json', 'assets.json'}.contains(row?['path']);
         notifyListeners();
       }
     }
@@ -616,6 +820,7 @@ class Studio extends ChangeNotifier {
 
   /// Core works on the saved game, so the scene edits go there first.
   Future<void> _saveScenes() async {
+    await _editorSaves();
     if (editor.dirty.isNotEmpty && !await editor.save()) {
       throw StateError(editor.error ?? t('sceneConflict'));
     }
@@ -624,12 +829,12 @@ class Studio extends ChangeNotifier {
 
   // Code
 
-  /// The text of the open file as its editor shows it.
+  /// The text of an open file as its editor shows it.
   String codeOf(String path) =>
-      drafts[path]?.text ?? (source ?? '').replaceAll('\r\n', '\n');
+      drafts[path]?.text ?? (docs[path]?.text ?? '').replaceAll('\r\n', '\n');
 
   void edited(String path, String text) {
-    final draft = drafts[path] ??= Draft(source ?? '', '');
+    final draft = drafts[path] ??= Draft(docs[path]?.text ?? '', '');
     draft.text = text;
     if (text == draft.base.replaceAll('\r\n', '\n')) drafts.remove(path);
     notifyListeners();
@@ -648,7 +853,7 @@ class Studio extends ChangeNotifier {
           : text;
       await core!.call('file.write', {'path': name, 'text': body});
       outdated = live;
-      if (selected == name) source = body;
+      if (docs.containsKey(name)) docs[name] = Doc(body, false);
       // What was typed meanwhile is still unsaved.
       drafts.remove(name);
       if (draft.text != text) drafts[name] = Draft(body, draft.text);
@@ -672,7 +877,8 @@ class Studio extends ChangeNotifier {
   Future<void> revert(String path) async {
     drafts.remove(path);
     lastError = null;
-    await select(path);
+    if (await _read(path) case final Doc doc) docs[path] = doc;
+    notifyListeners();
   }
 
   Future<void> loadHints() async {
@@ -687,8 +893,9 @@ class Studio extends ChangeNotifier {
   /// Shows a line of a file, as an error in the console names it.
   Future<void> openAt(String path, int line) async {
     jumpLine = line;
-    await select(path);
     jump++;
+    await select(path);
+    await openText(path);
     notifyListeners();
   }
 
@@ -721,9 +928,15 @@ class Studio extends ChangeNotifier {
   /// Renames or moves an entry of the tree; Core changes the scenes with it.
   Future<bool> moveEntry(String from, String to) =>
       _entryChange(() => core!.call('file.move', {'path': from, 'to': to}), () {
-        if (selected case final String path
-            when path == from || path.startsWith('$from/')) {
-          selected = to + path.substring(from.length);
+        String? moved(String path) => path == from || path.startsWith('$from/')
+            ? to + path.substring(from.length)
+            : null;
+        if (selected case final String path) selected = moved(path) ?? path;
+        tab = moved(tab) ?? tab;
+        final open = {...docs};
+        docs.clear();
+        for (final e in open.entries) {
+          docs[moved(e.key) ?? e.key] = e.value;
         }
       });
 
@@ -982,12 +1195,41 @@ class Studio extends ChangeNotifier {
     await windows!.open(path);
     prefs.remember(path);
     if (!await windows!.visible(path)) return;
-    if (closed || busy || live || updates.applying) return;
+    if (!manager || closed || busy || live || updates.applying) return;
     await shutdown();
     leave();
   });
 
   Future<void> showManager() => _window(() => windows!.open(null));
+
+  Future<void> showDevices() =>
+      _window(() => windows!.open(null, role: Role.devices));
+
+  /// Opens a section of the settings, with the Store page of this project.
+  Future<void> showSettings(String section) => _window(
+    () => windows!.open(folder, role: Role.settings, section: section),
+  );
+
+  /// What another window asks this one for.
+  Future<bool> _asked(String word, String argument) async {
+    if (closed) return false;
+    if (word == 'open') {
+      prefs.change(() => prefs.page = argument);
+      return true;
+    }
+    if (!editing) return false;
+    if (word == 'capture') return live && await capture();
+    await save();
+    return editor.dirty.isEmpty && drafts.isEmpty;
+  }
+
+  /// The files are what this window works on: the editor puts its changes there.
+  Future<void> _editorSaves() async {
+    if (role != Role.settings || folder == null) return;
+    if (await windows?.request(folder!, 'save') == false) {
+      throw StateError(t('editorUnsaved'));
+    }
+  }
 
   Future<void> _window(Future<void> Function() work) async {
     if (switching || closed || windows == null) return;
@@ -1008,7 +1250,7 @@ class Studio extends ChangeNotifier {
 
   Future<void> refreshSdk() async {
     final rows = await core!.call('sdk.catalog', {
-      if (manager) 'projects': prefs.recent,
+      if (role == Role.settings) 'projects': prefs.recent,
     });
     catalog = List<Json>.from(rows);
     tools = await core!.call('tools.check');
@@ -1150,7 +1392,7 @@ class Studio extends ChangeNotifier {
 
   /// Asks for what a console run needs and is not on this computer yet.
   Future<void> _need(String name) async {
-    tools ??= await core!.call('tools.check');
+    tools = await core!.call('tools.check'); // another window may have it now
     if (hasTool(name)) return;
     if (await confirmTool?.call(name) != true) {
       throw StateError(t('toolRequired', [t('tool.$name')]));
@@ -1518,10 +1760,8 @@ class Studio extends ChangeNotifier {
       if (state['signedIn'] != true) {
         nick = release = cloud = null;
         cloudConsoles = const [];
-      } else if (manager) {
-        await core!.call('account.projects');
-      } else if (project != null) {
-        await core!.call('release.status');
+      } else {
+        if (project != null) await core!.call('release.status');
         await core!.call('account.projects');
       }
       notifyListeners();
@@ -1649,7 +1889,17 @@ class Studio extends ChangeNotifier {
       _page('listing.write', {'values': values});
   Future<bool> addPicture(String slot, String source) =>
       _page('listing.image', {'slot': slot, 'source': source});
-  Future<bool> capture() => _page('listing.capture', _target);
+
+  /// Makes a screenshot of the running game. The game runs in the editor.
+  Future<bool> capture() async {
+    if (editing) return _page('listing.capture', _target);
+    if (await windows?.request(folder!, 'capture') != true) {
+      failure(StateError(t('takeShotHint')));
+      return false;
+    }
+    await readListing();
+    return true;
+  }
 
   // Services
 
@@ -2002,13 +2252,16 @@ class Studio extends ChangeNotifier {
     updates.report('updDownloading');
     try {
       final staged = await install.invoke('prepare', {'choices': choices});
-      // An editor may hold a running game or unsaved work, so it closes itself.
+      // A window may hold a running game or unsaved work, so it closes itself.
       String? shown;
       while (true) {
-        await watchEditors();
+        final open = await windows?.others() ?? const [];
         if (closed) return;
-        if (editors.isEmpty && !busy) break;
-        final names = editors.map(projectName).join(', ');
+        if (open.isEmpty && !busy) break;
+        final names = {
+          for (final (role, project) in open)
+            project == null ? t(role.name) : projectName(project),
+        }.join(', ');
         if (names != shown) {
           updates.report(names.isEmpty ? 'updBusy' : 'updWaiting', names);
         }
@@ -2029,7 +2282,7 @@ class Studio extends ChangeNotifier {
         }
         await attach(staged['python'], staged['token']);
       } catch (_) {
-        await windows?.claim(null);
+        await windows?.claim(folder, role: role);
         await attach(previous);
         rethrow;
       }

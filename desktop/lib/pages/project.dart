@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../agent.dart';
 import '../core.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
 
-/// What belongs to the open project itself: its folder, the SDK it pins and the
-/// agents that may work in it.
+/// What belongs to the open project itself: its folder and the SDK it pins.
 class ProjectPage extends StatefulWidget {
   final Studio studio;
   const ProjectPage(this.studio, {super.key});
@@ -81,10 +79,6 @@ class _ProjectPageState extends State<ProjectPage> {
                             ),
                     ),
                   Text(context.t('sdkMore'), style: context.small),
-                  const SizedBox(height: 26),
-                  Text(context.t('agents'), style: context.heading),
-                  const SizedBox(height: 8),
-                  AgentSection(studio),
                 ],
               ),
             ),

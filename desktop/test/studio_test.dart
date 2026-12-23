@@ -2,9 +2,11 @@ import 'dart:io';
 import 'package:arclet_studio_ui/core.dart';
 import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/prefs.dart';
+import 'package:arclet_studio_ui/pages/settings.dart';
 import 'package:arclet_studio_ui/strings.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
+import 'package:arclet_studio_ui/windows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,8 +92,8 @@ void main() {
     expect(Prefs(file).recent, isEmpty);
     File(
       '${file.parent.path}/editor.json',
-    ).writeAsStringSync('{"console": 5, "panelWidth": 9999}');
-    expect(Prefs(file).panelWidth, 480);
+    ).writeAsStringSync('{"bottom": 5, "leftWidth": 9999}');
+    expect(Prefs(file).leftWidth, 600);
   });
 
   test('windows share preferences without undoing each other', () {
@@ -101,42 +103,98 @@ void main() {
     final manager = Prefs(file), editor = Prefs(file);
     manager.change(() => manager.theme = ThemeMode.dark);
     editor.remember('/a');
-    editor.change(() => editor.console = false);
+    editor.change(() => editor.bottom = false);
     manager.remember('/b');
     editor.reload();
     expect(editor.recent, ['/b', '/a']);
     expect(editor.theme, ThemeMode.dark);
-    expect(Prefs(file).console, isFalse);
+    expect(Prefs(file).bottom, isFalse);
   });
 
-  testWidgets('manager switches pages, language and theme', (tester) async {
+  Studio window(Role role, {String? folder}) => Studio(
+    Prefs(null)..language = 'en',
+    Installation('/does-not-exist', false)..version = '0.1.0',
+    folder: folder,
+    role: role,
+  );
+
+  testWidgets('settings switch sections, language and theme', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake();
-    await tester.pumpWidget(StudioApp(studio));
+    final manager = fake();
+    await tester.pumpWidget(StudioApp(manager));
     expect(find.text('New game'), findsOneWidget);
     expect(find.text('Run'), findsNothing);
     expect(find.text('Services'), findsNothing);
-    for (final page in ['SDK', 'Settings']) {
+    await tester.pumpWidget(const SizedBox());
+    final studio = window(Role.settings);
+    await tester.pumpWidget(StudioApp(studio));
+    // Without a game there is nothing to set in it.
+    expect(find.text('Store page'), findsNothing);
+    for (final page in ['SDK', 'Software updates', 'Look and language']) {
       await tester.tap(find.text(page).first);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
     await tester.tap(find.text('Українська'));
     await tester.pumpAndSettle();
-    expect(find.text('Налаштування'), findsWidgets);
+    expect(find.text('Вигляд і мова'), findsWidgets);
     await tester.tap(find.text('Світла'));
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.text('Світла'))).brightness,
       Brightness.light,
     );
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
-    expect(studio.prefs.page, 'sdk');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('tabs, panels and the game beside the scene', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.8'}
+      ..features = {'scenes': true}
+      ..docs['a.cpp'] = const Doc('int a;', false)
+      ..docs['b.cpp'] = const Doc('int b;', false);
+    await tester.pumpWidget(StudioApp(studio));
+    expect(studio.tabs, ['scene', 'game', 'a.cpp', 'b.cpp']);
+    expect(studio.at, 'scene');
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    await press(LogicalKeyboardKey.digit3);
+    expect(studio.at, 'a.cpp');
+    await press(LogicalKeyboardKey.keyW);
+    expect(studio.tabs, ['scene', 'game', 'b.cpp']);
+    expect(studio.at, 'b.cpp');
+    await press(LogicalKeyboardKey.keyJ);
+    expect(find.text('Console'), findsNothing);
+    await press(LogicalKeyboardKey.keyJ);
+    await tester.tap(find.text('Console'));
+    await tester.pump();
+    expect(studio.prefs.bottomPanel, 'console');
+
+    // Beside the scene the game has the keys only after a click on it.
+    studio
+      ..core = NoCore()
+      ..screens = [Screen(1, NoVideo())];
+    studio.prefs.change(() => studio.prefs.beside = true);
+    await tester.pump();
+    expect(studio.tabs, ['scene', 'b.cpp']);
+    expect(studio.playing, isFalse);
+    await tester.tap(find.text('Game'));
+    await tester.pump();
+    expect(studio.playing, isTrue);
+    await tester.tap(find.text('Scene'));
+    await tester.pump();
+    expect(studio.playing, isFalse);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -149,7 +207,7 @@ void main() {
     final studio = fake(folder: '/game')
       ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.8'};
     await tester.pumpWidget(StudioApp(studio));
-    studio.prefs.change(() => studio.prefs.page = 'game');
+    studio.show('game');
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
@@ -169,7 +227,7 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pump();
       expect(FocusManager.instance.primaryFocus, focused, reason: '$key');
-      expect(studio.prefs.page, 'game');
+      expect(studio.at, 'game');
     }
     expect(core.sent.where((c) => c.$1 == 'session.input').length, 8);
     await tester.pumpWidget(const SizedBox());
@@ -179,13 +237,21 @@ void main() {
     tester.view.physicalSize = const Size(760, 520);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final folder in [null, '/game']) {
-      final studio = fake(folder: folder)
+    for (final (role, folder, scenes) in [
+      (Role.manager, null, false),
+      (Role.devices, null, false),
+      (Role.settings, null, false),
+      (Role.settings, '/game', false),
+      (Role.editor, '/game', false),
+      (Role.editor, '/game', true),
+    ]) {
+      final studio = window(role, folder: folder)
         ..project = folder == null
             ? null
             : {'path': '/game', 'id': 'game', 'sdk': '0.2.0'}
         ..features = {
           'pair': true,
+          'scenes': scenes,
           'services': ['database'],
         }
         ..tools = {'compiler': false, 'compilerName': 'g++'}
@@ -201,10 +267,36 @@ void main() {
       for (final language in ['en', 'uk']) {
         studio.prefs.language = language;
         await tester.pumpWidget(StudioApp(studio));
-        for (final page in (folder == null ? managerPages : editorPages).keys) {
-          studio.prefs.change(() => studio.prefs.page = page);
+        Future<void> look(String what) async {
           await tester.pump();
-          expect(tester.takeException(), isNull, reason: '$language $page');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$language $role $what',
+          );
+        }
+
+        await look('start');
+        if (role == Role.settings) {
+          for (final page in sections.keys) {
+            studio.prefs.change(() => studio.prefs.page = page);
+            await look(page);
+          }
+        }
+        if (role == Role.editor) {
+          for (final side in ['hierarchy', 'git']) {
+            studio.prefs.change(() => studio.prefs.leftPanel = side);
+            await look(side);
+          }
+          for (final low in ['project', 'console', 'services', 'profiler']) {
+            studio.prefs.change(() => studio.prefs.bottomPanel = low);
+            await look(low);
+          }
+          for (final beside in [true, false]) {
+            studio.prefs.change(() => studio.prefs.beside = beside);
+            studio.show('game');
+            await look('game $beside');
+          }
         }
       }
       await tester.pumpWidget(const SizedBox());
@@ -228,7 +320,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake()
+    final studio = window(Role.settings)
       ..catalog = [
         version('0.2.2'),
         version('0.2.1', projects: ['/games/jumper']),
@@ -273,7 +365,9 @@ void main() {
     addTearDown(tester.view.reset);
     final studio = fake(folder: '/game')
       ..project = {'path': '/game', 'id': 'game'};
-    studio.prefs.page = 'services';
+    studio.prefs
+      ..bottomPanel = 'services'
+      ..bottomHeight = 420;
     studio
       ..event(request(1, 'database', 200))
       ..event(request(2, 'storage', 404));
@@ -310,7 +404,9 @@ void main() {
             'environments': ['Local', if (name != 'runtime') 'Development'],
           },
       ];
-    studio.prefs.page = 'services';
+    studio.prefs
+      ..bottomPanel = 'services'
+      ..bottomHeight = 420;
     studio.event(request(1, 'storage', 200));
     await tester.pumpWidget(StudioApp(studio));
     await tester.tap(find.text('Cloud Database'));
@@ -360,8 +456,13 @@ void main() {
     tester.view.physicalSize = const Size(1200, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake(folder: '/game')
+    final studio = window(Role.settings, folder: '/game')
       ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.4'};
+    Future<void> open(String section) async {
+      studio.prefs.change(() => studio.prefs.page = section);
+      await tester.pump();
+    }
+
     studio.listing = {
       'game': 'game',
       'version': '1.2.0',
@@ -377,7 +478,7 @@ void main() {
     };
     studio.prefs.page = 'store';
     await tester.pumpWidget(StudioApp(studio));
-    expect(find.text('Sign in to Arclet ID'), findsNWidgets(2));
+    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
     expect(find.text('Garden'), findsOneWidget);
     expect(find.text('Before a review: a category, an icon'), findsOneWidget);
     expect(find.text('Upload version 1.2.0'), findsNothing);
@@ -409,7 +510,7 @@ void main() {
     };
     studio.event(state({'project': null}));
     await tester.pump();
-    expect(find.text('Dev'), findsOneWidget);
+    expect(studio.nick, 'Dev');
     expect(find.text('Create the project'), findsOneWidget);
     final project = {
       'title': 'Garden',
@@ -422,6 +523,7 @@ void main() {
     await tester.pump();
     expect(studio.sending, isNull);
     expect(studio.lines.last.text, contains('Project created'));
+    await open('versions');
     expect(find.text('Upload version 1.2.0'), findsOneWidget);
     bool enabled(String label) => tester
         .widget<FilledButton>(
@@ -492,7 +594,7 @@ void main() {
         'reason': 'conflict on text.name.en; compare',
       }),
     );
-    await tester.pump();
+    await open('store');
     expect(find.textContaining('choose what stays'), findsOneWidget);
     studio.event(
       state({
@@ -538,21 +640,21 @@ void main() {
         },
       }),
     );
-    await tester.pump();
+    await open('versions');
     expect(find.text('Add a cover'), findsOneWidget);
     expect(find.text('Changes requested'), findsOneWidget);
     studio.event({'event': 'release', 'path': '/game', 'signedOut': true});
     await tester.pump();
-    expect(find.text('Sign in to Arclet ID'), findsNWidgets(2));
+    expect(find.text('Sign in to Arclet ID'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('manager shows the account and its projects', (tester) async {
+  testWidgets('settings show the account and its projects', (tester) async {
     tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final studio = fake()..account = {'signedIn': true};
+    final studio = window(Role.settings)..account = {'signedIn': true};
     studio.prefs.page = 'account';
     await tester.pumpWidget(StudioApp(studio));
     studio.event({
@@ -573,11 +675,14 @@ void main() {
       ],
     });
     await tester.pump();
-    expect(find.text('Dev'), findsNWidgets(2));
+    expect(find.text('Dev'), findsOneWidget);
     expect(find.text('In review'), findsOneWidget);
     expect(find.text('Tester'), findsOneWidget);
-    studio.prefs.page = 'devices';
-    await tester.pumpWidget(StudioApp(studio, key: UniqueKey()));
+    await tester.pumpWidget(const SizedBox());
+    final devices = window(Role.devices)
+      ..account = studio.account
+      ..cloudConsoles = studio.cloudConsoles;
+    await tester.pumpWidget(StudioApp(devices));
     await tester.pump();
     expect(find.text('Mono  #7'), findsOneWidget);
     expect(find.text('online  ·  Development access revoked'), findsOneWidget);

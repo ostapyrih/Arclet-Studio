@@ -182,43 +182,18 @@ class AgentSection extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final here = studio.agents, allowed = studio.agentsAllowed;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(context.t('agentsText'), style: context.small),
-        if (!allowed || here.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              allowed
-                  ? context.t('agentsNow', [here.join(', ')])
-                  : context.t('agentsOff'),
-            ),
-          ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            OutlinedButton.icon(
-              onPressed: studio.project == null ? null : () => _setup(context),
-              icon: const Icon(Icons.smart_toy_outlined, size: 18),
-              label: Text(context.t('agentSetup')),
-            ),
-            if (!allowed || here.isNotEmpty)
-              TextButton(
-                onPressed: () => studio.allowAgents(!allowed),
-                child: Text(
-                  context.t(allowed ? 'agentDisconnect' : 'agentAllow'),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(context.t('agentsText'), style: context.small),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: studio.project == null ? null : () => _setup(context),
+        icon: const Icon(Icons.smart_toy_outlined, size: 18),
+        label: Text(context.t('agentSetup')),
+      ),
+    ],
+  );
 }
 
 /// Puts AGENTS.md and CLAUDE.md into the game, never over the person's own.

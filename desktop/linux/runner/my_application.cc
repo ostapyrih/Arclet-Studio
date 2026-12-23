@@ -17,12 +17,16 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // An editor is named after its project folder, the last plain argument.
 static gchar* window_title(char** arguments) {
   const gchar* folder = nullptr;
-  for (char** a = arguments; a && *a; ++a)
+  const gchar* own = "Arclet Studio";
+  for (char** a = arguments; a && *a; ++a) {
+    if (g_str_equal(*a, "--devices")) own = "Devices — Arclet Studio";
+    if (g_str_equal(*a, "--settings")) own = "Settings — Arclet Studio";
     if (!g_str_has_prefix(*a, "--")) folder = *a;
-  if (!folder) return g_strdup("Arclet Studio");
+  }
+  if (!folder) return g_strdup(own);
   g_autofree gchar* name = g_path_get_basename(folder);
   g_autofree gchar* text = g_utf8_make_valid(name, -1);
-  return g_strdup_printf("%s — Arclet Studio", text);
+  return g_strdup_printf("%s — %s", text, own);
 }
 
 // Implements GApplication::activate.
