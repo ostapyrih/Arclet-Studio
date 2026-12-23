@@ -1,13 +1,17 @@
 from contextlib import nullcontext
 import hashlib
 import io
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch, Mock
 from urllib.error import HTTPError
 
 from arclet_studio import players
+from arclet_studio.account import server_key
 from arclet_studio.core import Core
 from arclet_studio.run import deploy, DevelopmentError, development_header
 from arclet_studio.worker import native
@@ -31,6 +35,12 @@ class Development(TestCase):
             for args in ((blob, "other", "0.1.0"), (blob, "game", "0.2.0"), (blob[:-1], "game", "0.1.0")):
                 with self.assertRaises(DevelopmentError):
                     development_header(*args)
+
+    def test_server_key(self):
+        # studio-check-match 0.1.2 as Arclet Network built it on 23 December 2026.
+        digest = ("1d057eedb7e00db48b39c50d381a839c6f61a682150d0f07b15fa4cfccc64ccb"
+                  "61806e153e106297a3e7451bdc68e6c588f09063ffe8904a8055466327aa1db0")
+        self.assertEqual(server_key(digest)[:8], "6ecd1c25")
 
     def test_requires_the_protocol_before_upload(self):
         for greeting in ([b"[studio] ready breadboard-mono"], [b"[studio] ready studio-s3"]):
@@ -90,6 +100,18 @@ class Development(TestCase):
             players.reset()
             self.assertEqual([c.args[1:4] for c in module.send.call_args_list[-2:]],
                              [(f"/api/v1/developer/test-players/{n}", "DELETE", None) for n in (1, 2)])
+
+    def test_a_virtual_console_says_why_it_did_not_start(self):
+        code = ("import sys; from arclet_studio import worker\n"
+                "def perform(params, emit): raise ValueError('Development needs a newer Arclet OS on Kodeck')\n"
+                "worker.perform = perform; worker.main()")
+        for target, reason in (("qemu", "Development needs a newer Arclet OS on Kodeck"),
+                               ("usb", "Development connection or verification failed")):
+            request = json.dumps(dict(method="session.start", target=target, development="game")) + "\n"
+            out = subprocess.run([sys.executable, "-c", code], input=request, capture_output=True, text=True, timeout=60).stdout
+            event = json.loads(out)
+            self.assertEqual(event["event"], "failed")
+            self.assertIn(reason, event["reason"])
 
     def test_no_fallback_after_upload(self):
         for reply in (b"denied 403", b"launch game", b"verified wrong 0", b"verified game 4"):

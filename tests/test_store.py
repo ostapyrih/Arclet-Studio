@@ -11,11 +11,16 @@ from unittest.mock import patch
 
 from arclet_cli import developer_cli
 from arclet_studio import agent, listing, mcp
+from arclet_studio.account import server_key
 from arclet_studio.core import Core
 from arclet_studio.picture import png
 
 TOKEN = "a" * 64
-BUILD = b"\xffserver build"
+
+
+def signed(source):
+    """A build as the server leaves it: signed with a key made from the digest of the sources."""
+    return b"\xffserver build" + b"ARSG" + bytes.fromhex(server_key(source)[:8]) + bytes(64)
 
 
 def shot(level):
@@ -38,8 +43,9 @@ class API(BaseHTTPRequestHandler):
             submissions=[dict(listing_only=False, status="changes", sha512=s.source, comment="Add a cover")] if s.submitted else []))
 
     def release(self):
+        build = signed(self.server.source)
         return dict(game="demo", version=0x10203, source_digest=self.server.source, targets=[
-            dict(target="esp32", status="built", attempt=1, bytes=len(BUILD), sha512=hashlib.sha512(BUILD).hexdigest(), compiler="gcc"),
+            dict(target="esp32", status="built", attempt=1, bytes=len(build), sha512=hashlib.sha512(build).hexdigest(), compiler="gcc"),
             dict(target="esp32s3", status="failed", attempt=1, error="main.cpp:1: no")])
 
     def handle_request(self, body):
@@ -67,7 +73,7 @@ class API(BaseHTTPRequestHandler):
         if path.startswith("assets/demo/"):
             return self.reply(200, developer_image(body))
         if path.startswith("builds/demo/"):
-            return self.reply(200, s.build)
+            return self.reply(200, s.build or signed(s.source))
         if self.command == "GET" and not s.source:
             return self.reply(404, "404 page not found")
         if path == "releases/demo":
@@ -99,7 +105,7 @@ class StoreTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), API)
         self.server.calls, self.server.created, self.server.source = [], None, None
-        self.server.submitted, self.server.manifest, self.server.build = False, {}, BUILD
+        self.server.submitted, self.server.manifest, self.server.build = False, {}, None
         self.server.page = dict(name={}, description={}, assets={}, genre=None)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -160,8 +166,9 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.server.page["description"], {"uk": "Сад"})
 
         state = self.ask("release.upload")
-        self.assertEqual(state["targets"], [dict(target="esp32", status="built", bytes=len(BUILD),
-                                                 sha512=hashlib.sha512(BUILD).hexdigest()),
+        build = signed(self.server.source)
+        self.assertEqual(state["targets"], [dict(target="esp32", status="built", bytes=len(build),
+                                                 sha512=hashlib.sha512(build).hexdigest()),
                                             dict(target="esp32s3", status="failed", error="main.cpp:1: no")])
         self.assertFalse(state["changed"])
         (self.root / "main.cpp").write_text("int y;\n")
@@ -247,16 +254,20 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((self.root / "store/icon.png").read_bytes(), shot(2))
 
     def test_development_runs_the_exact_build_of_the_server(self):
+        from arclet_studio import run
         package = self.root / "build/demo.development.arc"
         self.ask("release.create")
         self.assertIn("Upload version 1.2.3", self.ask("release.fetch")["reason"])
         self.ask("release.upload")
-        self.server.build = BUILD[:-1] + b"?"
+        self.server.build = signed(self.server.source)[:-1] + b"?"
         self.assertIn("damaged", self.ask("release.fetch")["reason"])
         self.assertFalse(package.exists())
-        self.server.build = BUILD
+        self.server.build = None
         self.assertTrue(self.ask("release.fetch")["done"])
-        self.assertEqual(package.read_bytes(), BUILD)
+        self.assertEqual(package.read_bytes(), signed(self.server.source))
+        # The console gets the key of the server's build, not the one of this developer.
+        key = server_key(self.server.source)
+        self.assertEqual(run.signer(package.read_bytes(), package), b" " + key.encode())
         self.core.environment_set("Development")
         with patch("arclet_studio.core.projects.devices", return_value=dict(ports=[dict(port="mono", name="Mono")])), \
                 patch("arclet_studio.core.sdk.Project.open") as project, patch.object(self.core, "start") as start, \

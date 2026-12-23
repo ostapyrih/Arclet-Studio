@@ -411,7 +411,8 @@ def main():
     except DevelopmentError as exc:
         emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:
-        if params.get("development"):
+        virtual = params.get("target") == "qemu"
+        if params.get("development") and not (virtual and isinstance(exc, ValueError)):
             emit("failed", reason="Development connection or verification failed. Check USB, Wi-Fi and Arclet ID.")
             return
         # Never pass HTTP bodies, arbitrary serial lines or credentials to clients.
@@ -419,7 +420,7 @@ def main():
             emit("failed", reason="C++ compiler not found. Install one with zlib and add it to PATH.")
             return
         # What a tool or a virtual console says about itself has nothing private in it.
-        local = params.get("method") == "tools.install" or params.get("target") == "qemu"
+        local = params.get("method") == "tools.install" or virtual
         message = str(exc) if isinstance(exc, ValueError) and (local or str(exc).startswith(
             ("conflict on ", "Invalid game.json:", "SDK ", "Server code ", *scenes.FILES, "run arclet login", "This Studio runs"))) else type(exc).__name__
         emit("failed", reason=message[:300])

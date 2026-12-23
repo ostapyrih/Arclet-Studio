@@ -179,7 +179,7 @@ def session(params, emit):
     package = Path(params["package"]).read_bytes() if params.get("package") else None
     development = None
     if params.get("development") and params["service"]:
-        development = development_header(package, params["development"], params["version"], params["service"], "esp32s3")
+        development = development_header(package, params["development"], params["version"], params["service"], "esp32s3", params["package"])
 
     said = set()
 
@@ -227,7 +227,7 @@ def session(params, emit):
         info, prefix = None, b""
         if params.get("development"):
             if players.CAPABILITY not in said:
-                raise ValueError("Development needs a newer Arclet OS on this console. Update it, or reset it in the Device Manager")
+                raise ValueError(f"Development needs a newer Arclet OS on {data['name']}. Update it in its Settings, or reset it in the Device Manager")
             if data.get("account") == "own":
                 players.sign_out(line, proc)
             else:
@@ -240,7 +240,7 @@ def session(params, emit):
             if driver.needed(info):
                 driver.provide(line, profile.env, log)
             prefix = deploy(line, proc, package, None, profile.env, on_log=log, ready=ready, development=development, said=said,
-                            local=bool(params.get("local")))
+                            local=bool(params.get("local")), path=params["package"])
         player = None
         if development:
             prefix, player = prefix

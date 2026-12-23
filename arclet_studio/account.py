@@ -35,6 +35,15 @@ def reason(exc):
     return str(exc) or type(exc).__name__
 
 
+def server_key(digest):
+    """The public key inside a build of the server. The server derives the key from the digest of
+    the sources, so equal sources give equal bytes, and no console trusts it by itself: a console
+    takes it from Studio for one run, as it takes the key of a local build."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    seed = hashlib.sha256(b"arclet source build\0" + bytes.fromhex(digest)).digest()
+    return Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes_raw().hex()
+
+
 class Account:
     def __init__(self, notify):
         self.notify = notify
@@ -262,21 +271,25 @@ class Account:
         auth = dict(Authorization="Bearer " + token)
         try:
             with module.get(base, f"/api/v1/developer/releases/{game}/{version}", **auth) as response:
-                targets = json.loads(response.read(1 << 20))["targets"]
+                release = json.loads(response.read(1 << 20))
         except HTTPError as exc:
             if exc.code != 404:
                 raise
             exc.close()
             raise ValueError(f"Upload version {version} to the server first") from None
-        build = next(t for t in targets if t["target"] == chip)
+        build = next(t for t in release["targets"] if t["target"] == chip)
         if build["status"] != "built":
             raise ValueError(f"The server has not built version {version} for {chip}: {build['status']}")
         with module.get(base, f"/api/v1/developer/builds/{game}/{build['sha512']}", **auth) as response:
             blob = response.read(build["bytes"] + 1)
         if len(blob) != build["bytes"] or hashlib.sha512(blob).hexdigest() != build["sha512"]:
             raise ValueError("The build from the server is damaged. Try again")
+        key = server_key(release["source_digest"])
+        if blob[-72:-64] != b"ARSG" + bytes.fromhex(key[:8]):
+            raise ValueError("The build from the server has an unknown signature. Update Arclet Studio")
         folder = root / "build"
         folder.mkdir(exist_ok=True)
+        (folder / f"{game}.development.pub").write_text(key + "\n", "ascii")
         (folder / f"{game}.development.arc").write_bytes(blob)
 
     @staticmethod

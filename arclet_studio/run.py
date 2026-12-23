@@ -300,17 +300,25 @@ class DevelopmentError(ValueError):
     """Fixed diagnostics safe to forward to Studio."""
 
 
-def development_header(package, project, version, service="database", chip="esp32"):
+def build_key(path=None):
+    """Whose key signed a build: the server's lies beside its build, a local one has the key of this developer."""
+    beside = Path(path).with_suffix(".pub") if path else None
+    if beside is None or not beside.is_file():
+        from arclet_sdk import home
+        beside = home() / "keys/dev.pub"
+    return beside.read_text("ascii").strip()
+
+
+def development_header(package, project, version, service="database", chip="esp32", path=None):
     if service not in ("database", "storage"):
         raise DevelopmentError("Unsupported Development service")
     storage = service == "storage"
     permission = "cloud-files" if storage else "cloud-database"
     from arclet_compat import parse
-    from arclet_sdk import home
     try:
         parsed = parse(package, signed=True)
         info = parsed.info()
-        key = (home() / "keys/dev.pub").read_text("ascii").strip()
+        key = build_key(path)
     except (ValueError, OSError) as exc:
         raise DevelopmentError("Build a signed Development package with this SDK first") from exc
     tail = package[parsed.body_end:]
@@ -326,11 +334,10 @@ def development_header(package, project, version, service="database", chip="esp3
     return header, proof
 
 
-def signer(package):
-    """The developer key of a local build: a release console runs it once when it comes with its key."""
-    from arclet_sdk import home
+def signer(package, path=None):
+    """The key of a build: a release console runs it once when it comes with its key."""
     try:
-        key = (home() / "keys/dev.pub").read_text("ascii").strip()
+        key = build_key(path)
     except OSError:
         return b""
     tail = package[-72:]
@@ -355,8 +362,9 @@ def send(conn, proc, package, on_log=None, progress=None):
             progress(offset, len(package))
 
 
-def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None, said=(), local=False):
-    """`said` is what the console wrote before `ready`, when the caller has read that already."""
+def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=None, development=None, ready=None, said=(), local=False, path=None):
+    """`said` is what the console wrote before `ready`, when the caller has read that already.
+    `path` is where the package lies: the key of a server's build is beside it."""
     capability = "[dev] files-v1" if development and development[0].startswith(b"Z") else "[dev] database-v1"
     said = set(said)
 
@@ -382,7 +390,7 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
     elif installed:
         conn.write(prefix + b"I" + installed.encode("ascii") + b"\n")
     else:
-        conn.write(prefix + b"%s%d%s\n" % (b"K" if local else b"T", len(package), signer(package)))
+        conn.write(prefix + b"%s%d%s\n" % (b"K" if local else b"T", len(package), signer(package, path)))
     send(conn, proc, package, on_log)
     if development:
         try:
@@ -550,7 +558,7 @@ def native_session(request, *, on_log=None, audio=None):
     package = path.read_bytes() if path else b""
     if path and not package:
         raise ValueError("Empty game package")
-    development = development_header(package, *request.development) if request.development else None
+    development = development_header(package, *request.development, path=path) if request.development else None
     info = None
     if package:
         from arclet_compat import parse, summary
@@ -579,7 +587,7 @@ def native_session(request, *, on_log=None, audio=None):
             prefix, player = deploy(conn, proc, package, development=development)
         else:
             prefix = deploy(conn, proc, package, request.installed, profile.env if proc else None, on_log=on_log,
-                            local=request.local)
+                            local=request.local, path=path)
         session = Session(conn, proc, prefix, name if proc else None, compatibility=info)
         session.player, session.prefix = player, prefix
         try:
