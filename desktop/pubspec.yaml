@@ -10,6 +10,7 @@ dependencies:
   ffi: ^2.1.4
   file_selector: ^1.0.4
   desktop_drop: 0.8.4
+  clock: ^1.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

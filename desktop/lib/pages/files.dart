@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1006,7 +1007,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _keys.requestFocus();
     if (_more(row)) return;
     final String path = row['path'];
-    final now = DateTime.now(), last = _last;
+    final now = clock.now(), last = _last;
     _last = (path, now);
     if (last != null &&
         last.$1 == path &&
