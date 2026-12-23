@@ -175,8 +175,11 @@ def describe(root, entry, manifest, converted):
     # Only the part of this asset: what it needs from others is counted there.
     own = re.split(r"^// (?=\w+ \w+(?: <- |$))", text, flags=re.M)
     own = next(part for part in own if part.startswith(f"{kind} {name}") and part[len(kind) + 1 + len(name)] in " \n")
+    # A game for Color alone does not keep the copies for Mono.
+    mono = "mono" in json.loads((root / "game.json").read_text(encoding="utf-8")).get("display", ["mono"])
     size = sum(WIDTH[t] * (body.count(",") + 1 if body else 0)
-               for t, body in re.findall(r"const (u?int\d+_t) \w+\[\] = \{([^}]*)\}", own))
+               for t, symbol, body in re.findall(r"const (u?int\d+_t) (\w+)\[\] = \{([^}]*)\}", own)
+               if mono or symbol != name + "_mono_data")
     result = dict(warnings=converted["warnings"], palette=palette(text, manifest))
     if kind in DRAWN:
         found = variants(own)

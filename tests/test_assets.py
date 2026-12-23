@@ -91,10 +91,14 @@ class AssetsTest(unittest.TestCase):
         self.assertEqual(entry, dict(type="sprite", file=path, name="hero", bpp=4, transparent=1))
         self.assertEqual(json.loads((self.root / "studio.json").read_text())["assets"], {"hero_art": "hero"})
         row, = self.rpc["asset.inspect"](path)["assets"]
-        self.assertEqual((row["id"], row["result"]["bytes"], row["result"]["warnings"]), ("hero_art", 64, []))
+        self.assertEqual((row["id"], row["result"]["bytes"], row["result"]["warnings"]), ("hero_art", 128, []))
         cut = dict(entry, frame=[8, 8])
         result = self.rpc["asset.preview"](cut, "hero")
-        self.assertEqual((result["variants"]["color"]["frames"], result["bytes"]), (2, 64))
+        self.assertEqual((result["variants"]["color"]["frames"], result["bytes"]), (2, 128))
+        self.assertEqual(result["variants"]["mono"]["frames"], 2)
+        game = json.loads((self.root / "game.json").read_text())
+        (self.root / "game.json").write_text(json.dumps(dict(game, display=["color"])))
+        self.assertEqual(self.rpc["asset.preview"](cut, "hero")["bytes"], 64)
         self.assertNotIn("frame", self.manifest()["hero"])
         self.assertTrue(any("transparent index" in w for w in
                             self.rpc["asset.preview"](dict(cut, transparent=0), "hero")["warnings"]))
