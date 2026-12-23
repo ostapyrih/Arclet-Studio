@@ -53,7 +53,7 @@ Open [Releases](https://github.com/ostapyrih/Arclet-Studio/releases) and take th
   Microsoft certificate yet, so SmartScreen may ask: **More info → Run anyway**.
 - **Ubuntu 22.04+ and Debian 12+, x64:** `sudo apt install ./arclet-studio_X.Y.Z_amd64.deb`.
   This also installs g++ and zlib.
-- **macOS 11+:** open `ArcletStudio-X.Y.Z-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) and
+- **macOS 13+:** open `ArcletStudio-X.Y.Z-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) and
   drag the app to Applications. It has no Apple signature, so macOS stops the first start: allow it once in
   System Settings → Privacy & Security → Open Anyway. The compiler and git come from Apple's Command
   Line Tools; Studio offers to install them.
