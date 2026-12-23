@@ -34,7 +34,7 @@ def sign_in(line, proc, number):
     line.write(b"j?\n")
     found = re.fullmatch(rb"player ([0-3]) ([0-9a-f]{64})", studio_reply(line, proc))
     if not found:
-        raise ValueError("Every player of this console has an own Arclet ID. Choose the own profile for it on the Devices page, or reset the console")
+        raise ValueError("Every player of this console has an own Arclet ID. Choose the own profile for it in the Devices window, or reset the console")
     slot = int(found[1])
     reply = request(number, dict(device=hashlib.sha256(found[2]).hexdigest(), slot=slot))
     token = reply.get("token")

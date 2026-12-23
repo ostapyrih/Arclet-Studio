@@ -183,7 +183,13 @@ class _WorkspaceState extends State<Workspace> {
                 Row(
                   spacing: wide ? 12 : 8,
                   children: [
-                    InkWell(onTap: studio.showManager, child: const Logo()),
+                    Tooltip(
+                      message: context.t('manager'),
+                      child: InkWell(
+                        onTap: studio.showManager,
+                        child: const Logo(),
+                      ),
+                    ),
                     Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,

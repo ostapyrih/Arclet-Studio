@@ -1072,7 +1072,7 @@ def server_release(s, action=None, game=None, prefer=None):
     """The game on Arclet Network: its project, builds of this version for each console and reviews, when the person is signed in."""
     state = s.call("account.state")
     if not state["signedIn"]:
-        raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in on the Store page of Arclet Studio")
+        raise Failure(state.get("unavailable") or "The person is not signed in to Arclet ID. They can sign in in the Settings and Store window of Arclet Studio")
     if action in ("upload", "sync", "compare", "link"):
         s.save()
     options = {}

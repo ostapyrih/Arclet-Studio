@@ -67,7 +67,7 @@ class SceneTest(unittest.TestCase):
             scenes.index(self.root)
 
     def test_missing_file_or_incompatible_sdk(self):
-        with self.assertRaisesRegex(ValueError, "Project page"):
+        with self.assertRaisesRegex(ValueError, "in Settings, Game"):
             scenes.Index(self.root, "0.2.3")
         (self.root / "assets/badge.png").unlink()
         with self.assertRaisesRegex(ValueError, "missing or external"):

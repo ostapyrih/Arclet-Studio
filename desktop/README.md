@@ -7,28 +7,31 @@ play audio yet.
 
 ![A new game running in Studio](docs/studio-linux.png)
 
-Studio opens as two kinds of window. The **manager** starts first and holds what
-is common to this computer. Each project opens in an **editor** window of its own.
+Studio starts with the **manager**: recent games, open a folder, create a game,
+download one from GitHub. Each project opens in an **editor** window of its own,
+and two more windows open when they are needed.
 
-| Manager | What it does |
+| Editor | What it holds |
 | --- | --- |
-| Projects | recent games, open a folder, create a game: empty 2D, platformer or own code |
-| SDK | installed and available versions, build tools on PATH |
-| Settings | English or Ukrainian, dark or light theme, updates, keyboard shortcuts |
+| Top bar | Local or Development, the console to run on and a second one, run, pause, one frame, stop; buttons of the panels, Devices, Store and Settings |
+| Left | the hierarchy of the scene, or Git: changes, commit, branches, history, Pull and Push |
+| Centre | tabs: Scene, Game, opened files, a Git comparison. The game can stand beside the scene |
+| Right | the Inspector of the chosen object or asset, and the values of the running game |
+| Bottom | Project (files and assets), Console, Services, Profiler |
 
-| Editor | What it does |
+A game with its own code has the same window without the scene, the hierarchy and
+the Inspector; its files stand on the left. Panels change size and hide
+(Ctrl+B, Ctrl+J, Ctrl+I), Ctrl+1 to Ctrl+9 choose a tab, Ctrl+W closes it.
+
+| Window | What it holds |
 | --- | --- |
-| Scene | the scene with its hierarchy and Inspector: drag pictures from Assets, pick and move objects, change parents, drawing order, components and script values; paint tile layers, make prefabs and change their instances, compose animation clips, text, buttons, exits; grid and snap, undo, save |
-| Files | the game's scenes, scripts and assets with search, a view of each scene, new folders, scenes and scripts; files dropped from disk become assets with their settings, Color and Mono look, size and warnings; a code tab with highlighting, SDK hints and compile errors by line |
-| Game | run on a Color or Mono display, one or two players, input and frame telemetry |
-| Services | requests of the Local environment with filters and details, test players, reset |
-| Store | Arclet ID and this game on the server: its project, Store page, builds for each console and reviews |
-| Project | the folder and SDK version of this game, and the agents that may work in it |
+| Devices | virtual consoles and boards on USB, their games and players, the tools they need; a console that is on, with its screen and buttons |
+| Settings and Store | the game, its Store page, versions and review, Arclet ID, SDK versions, AI agents, updates, look and language |
 
 Every window is a process with its own Core, so a failure in one project leaves
 the others running. A project that is already open comes forward instead of
 opening twice (`lib/windows.dart`). The sign-in is the one of `arclet login`, kept
-by the system. Only the manager installs updates, and it waits until the editors are
+by the system. Updates install from Settings, which waits until the other windows are
 closed.
 
 Games with `sessions` for two or more players offer **2 players**: click a screen

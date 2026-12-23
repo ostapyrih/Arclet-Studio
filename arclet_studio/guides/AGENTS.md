@@ -3,7 +3,7 @@
 An Arclet game is C++ on the Arclet SDK, for small consoles. `game.json` is its manifest and
 names the SDK version. Arclet Studio gives agents an MCP server named `arclet`: prefer its tools
 to your own file and shell tools here. If it is missing, the person can add it in Studio:
-Project page, "Connect an agent".
+Settings, AI agents.
 
 1. Call `project_info` first. It tells how this game is made and what is wrong with it now.
 2. Read `sdk_docs` with `studio-files` for the project files, then `scenes` or `2d` and `api`.

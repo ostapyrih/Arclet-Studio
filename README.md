@@ -64,7 +64,7 @@ cd jumper
 claude mcp add arclet -- arclet mcp "$PWD"
 ```
 
-Studio Desktop shows the exact command on the Project page. When the game is open there,
+Studio Desktop shows the exact command in **Settings → AI agents**. When the game is open there,
 the agent works in that window: you see its changes, can undo them, and confirm deletions.
 See [the protocol](PROTOCOL.md#agents-mcp).
 
@@ -102,7 +102,7 @@ installed SDK. The host simulator is not a physical performance benchmark.
 
 ## Emulator and USB
 
-Studio Desktop installs the emulator and the compiler for consoles from its Devices page,
+Studio Desktop installs the emulator and the compiler for consoles from its Devices window,
 where virtual consoles are created, reset and deleted. For the command line set
 `ARCLET_QEMU` to Espressif's qemu-system-xtensa. To boot the Arclet OS
 launcher, run `arclet-studio run --profile h1` (or `kodeck-v05` or

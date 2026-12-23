@@ -41,7 +41,7 @@ def supported(pin):
 def check_sdk(pin):
     if not supported(pin):
         raise ValueError(f"game.json/sdk: this Studio needs SDK {OLDEST_SDK} or newer; this game has {pin}. "
-                         "Switch it on the Project page")
+                         "Switch it in Settings, Game")
 
 
 def game_abi(sdk):
