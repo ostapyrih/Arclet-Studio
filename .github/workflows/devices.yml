@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, main-dburuw]
     paths: [arclet_studio/console.py, arclet_studio/run.py, arclet_studio/tools.py, arclet_studio/platform_io.py,
-            arclet_studio/link.py, tests/device_smoke.py, tests/link_smoke.py, tests/menu_smoke.py, .github/workflows/devices.yml]
+            arclet_studio/link.py, tests/device_smoke.py, tests/link_smoke.py, .github/workflows/devices.yml]
   workflow_dispatch:
 
 permissions:
@@ -64,13 +64,6 @@ jobs:
           code=0; timeout -k 5 420 python -u tests/device_smoke.py > devices.log 2>&1 < /dev/null || code=$?
           if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
           cat devices.log; exit $code
-      - name: The menu answers while the console is on the network
-        if: always()
-        shell: bash
-        run: |
-          code=0; timeout -k 5 240 python -u tests/menu_smoke.py > menu.log 2>&1 < /dev/null || code=$?
-          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
-          cat menu.log; exit $code
       - name: Install the compiler for consoles
         if: always()
         run: python -c "from arclet_studio import platform_io, tools; platform_io.trust_the_web(); tools.install('device')"

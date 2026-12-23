@@ -1,6 +1,7 @@
 """How long the menu of a virtual console stands still while the console is on the network.
 
-ARCLET_FACTORY is an OS image to measure instead of the released one."""
+The checks of Arclet OS run it on every new image: ARCLET_FACTORY is that image. Without it
+the released one is measured."""
 import os
 from pathlib import Path
 import sys
