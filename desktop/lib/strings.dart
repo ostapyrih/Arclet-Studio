@@ -433,8 +433,8 @@ const strings = <String, (String, String)>{
   ),
   'localBuild': ('Local build', 'Локальна збірка'),
   'localBuildHint': (
-    'A .arc package for your own consoles over USB. The Store takes only versions uploaded on the Versions page.',
-    'Пакет .arc для твоїх консолей по USB. У Store йдуть лише версії, завантажені на сторінці «Версії».',
+    'A .arc package for your own consoles over USB. The Store takes only versions uploaded on the Versions and review page.',
+    'Пакет .arc для твоїх консолей по USB. У Store йдуть лише версії, завантажені на сторінці «Версії та ревʼю».',
   ),
   'buildLocally': ('Build locally', 'Зібрати локально'),
   'showInFolder': ('Show in folder', 'Показати в папці'),
