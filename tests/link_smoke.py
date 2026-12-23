@@ -84,7 +84,8 @@ def exercise(name, folder):
             got = [r["code"] for r in run.rows(service)]
             assert got == codes, (got, run.events[-20:])
         elif name == "runtime-demo":
-            assert run.end(op, 40, "run")["exitCode"] == 0
+            ended = run.end(op, 40, "run")
+            assert ended["exitCode"] == 0, (ended, run.rows("runtime"), run.events[-30:])
             rows = run.rows("runtime")
             assert [r["replay"] for r in rows if r["action"] == "rpc"] == [False, True], rows
             assert [r["code"] for r in rows if r["action"] == "transfer"] == [403, 200], rows
