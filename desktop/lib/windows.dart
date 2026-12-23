@@ -212,7 +212,9 @@ class Windows {
     if (!folder.existsSync()) return const [];
     final found = await Future.wait([
       for (final file in folder.listSync().whereType<File>())
-        if (file.path.endsWith('.json') && file.path != _record?.path)
+        if (file.path.endsWith('.json') &&
+            // By name: Windows lists a folder with other slashes.
+            file.uri.pathSegments.last != _record?.uri.pathSegments.last)
           () async {
             try {
               final Json data = jsonDecode(file.readAsStringSync());
