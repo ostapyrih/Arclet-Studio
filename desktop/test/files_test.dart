@@ -87,11 +87,24 @@ void main() {
       ..selected = 'scenes/main.scene.json';
     await tester.pumpWidget(StudioApp(studio));
     expect(find.byType(FilesPanel), findsOneWidget);
-    expect(find.text('start'), findsOneWidget);
+    expect(find.text('main · start'), findsOneWidget);
+    // A double click goes into a folder, and the path leads back out.
+    await tester.tap(find.text('Project').last);
+    await tester.pump();
+    expect(find.text('main · start'), findsNothing);
+    final folder = find.descendant(
+      of: find.byType(GridView),
+      matching: find.text('scripts'),
+    );
+    await tester.tap(folder);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(folder);
+    await tester.pumpAndSettle();
+    expect(find.text('hero.cpp'), findsOneWidget);
     await tester.enterText(_search, 'HERO');
     await tester.pump();
     expect(find.text('hero.cpp'), findsOneWidget);
-    expect(find.text('main.scene.json'), findsNothing);
+    expect(find.text('main · start'), findsNothing);
     await tester.enterText(_search, '');
     await tester.tap(find.byTooltip('All types'));
     await tester.pumpAndSettle();

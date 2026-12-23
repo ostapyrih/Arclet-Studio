@@ -1,4 +1,3 @@
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +6,8 @@ import '../canvas.dart';
 import '../core.dart';
 import '../editor.dart';
 import '../inspector.dart';
-import '../sheet.dart';
+import '../parts.dart';
+import '../picker.dart';
 import '../space.dart';
 import '../space_view.dart';
 import '../strings.dart';
@@ -214,6 +214,37 @@ class SceneDesk extends ChangeNotifier {
     'newLight': ['Light3D'],
   };
 
+  List<Option<String>> _objects() {
+    Option<String> option(MapEntry<String, List<String>> kind) {
+      final own = 'a_${kind.key}', type = kind.value.firstOrNull;
+      final about = strings.containsKey(own) ? own : 'a_$type';
+      return Option(
+        kind.key,
+        group: context.t(
+          _spacePresets.containsKey(kind.key) ? 'g_space' : 'g_basic',
+        ),
+        title: context.t(kind.key),
+        about: context.t(about),
+        icon: type == null
+            ? Icons.adjust_rounded
+            : partIcon(kind.key == 'newPlatform' ? 'Path' : type),
+        blocked: _parts(kind.key) != null
+            ? null
+            : context.t(Inspector.lacks(editor, type!)),
+      );
+    }
+
+    return [
+      for (final kind in {
+        if (deep) ..._spacePresets,
+        ..._presets,
+        if (!deep && studio.features['space'] == true) ..._spacePresets,
+      }.entries)
+        if (editor.isScene || !kind.value.any(_sceneOnly.contains))
+          option(kind),
+    ];
+  }
+
   /// The components of a new object, or null when the game lacks something.
   List<Json>? _parts(String kind) {
     final parts = <Json>[];
@@ -319,27 +350,18 @@ class SceneDesk extends ChangeNotifier {
                 style: context.heading,
               ),
             ),
-            PopupMenuButton<String>(
-              tooltip: context.t('addObject'),
-              enabled: editor.doc != null && editor.catalog.isNotEmpty,
-              icon: const Icon(Icons.add, size: 18),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onSelected: _create,
-              itemBuilder: (_) => [
-                for (final kind in {
-                  if (deep) ..._spacePresets,
-                  ..._presets,
-                  if (!deep && studio.features['space'] == true)
-                    ..._spacePresets,
-                }.entries)
-                  if (editor.isScene || !kind.value.any(_sceneOnly.contains))
-                    PopupMenuItem(
-                      value: kind.key,
-                      height: 38,
-                      enabled: _parts(kind.key) != null,
-                      child: Text(translate(studio.prefs.code, kind.key)),
-                    ),
-              ],
+            Builder(
+              builder: (at) => IconButton(
+                tooltip: context.t('addObject'),
+                visualDensity: VisualDensity.compact,
+                onPressed: editor.doc == null || editor.catalog.isEmpty
+                    ? null
+                    : () async {
+                        final kind = await pick(at, _objects());
+                        if (kind != null) await _create(kind);
+                      },
+                icon: const Icon(Icons.add, size: 18),
+              ),
             ),
             _icon(
               Icons.copy_outlined,
@@ -800,169 +822,4 @@ class _RowState extends State<_Row> {
       ),
     );
   }
-}
-
-/// The pictures, sounds and prefabs of the game, ready to be dragged onto the
-/// scene or into a field of the Inspector.
-class AssetStrip extends StatefulWidget {
-  final Studio studio;
-  final ValueChanged<String> openFile;
-  const AssetStrip(this.studio, {super.key, required this.openFile});
-  @override
-  State<AssetStrip> createState() => _AssetStripState();
-}
-
-class _AssetStripState extends State<AssetStrip> {
-  bool _over = false;
-  SceneEditor get editor => widget.studio.editor;
-
-  Widget _tile(
-    Carried what,
-    Sheet? sheet,
-    IconData icon,
-    VoidCallback? open, [
-    VoidCallback? press,
-  ]) {
-    final c = context.c;
-    final picture = Container(
-      width: 56,
-      height: 56,
-      padding: const EdgeInsets.all(5),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: what.kind == 'prefab' ? c.blue : c.line),
-      ),
-      child: sheet == null
-          ? Icon(icon, size: 20, color: Palette.dark.muted)
-          : SizedBox.expand(child: FittedBox(child: CellView(sheet, 0))),
-    );
-    return Draggable<Carried>(
-      data: what,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: FractionalTranslation(
-        translation: const Offset(-.5, -.5),
-        child: Opacity(opacity: .8, child: picture),
-      ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: press,
-        onDoubleTap: open,
-        child: SizedBox(
-          width: 72,
-          child: Column(
-            children: [
-              picture,
-              const SizedBox(height: 4),
-              Text(
-                what.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.small,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _hear(String id, String name) async {
-    final error = await widget.studio.hear('tile $id', {'name': name});
-    if (error != null) widget.studio.note(error);
-  }
-
-  /// The first picture a prefab shows.
-  Sheet? _face(Json prefab) {
-    for (final Json object in prefab['objects']) {
-      for (final Json c in object['components']) {
-        final asset = c['type'] == 'Animation'
-            ? (c['clips'] as List).first['asset']
-            : c['asset'];
-        if (editor.art[asset] case final Sheet sheet) return sheet;
-      }
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: editor,
-    builder: (context, _) {
-      final entries = {
-        for (final Json e in editor.files['assets.json'] ?? const [])
-          e['name']: e,
-      };
-      return DropTarget(
-        onDragEntered: (_) => setState(() => _over = true),
-        onDragExited: (_) => setState(() => _over = false),
-        onDragDone: (drop) {
-          setState(() => _over = false);
-          widget.studio.importFiles([
-            for (final file in drop.files) file.path,
-          ], 'assets');
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(
-              width: 2,
-              color: _over ? context.c.mint : Colors.transparent,
-            ),
-          ),
-          alignment: Alignment.topLeft,
-          child: editor.bindings.isEmpty && editor.prefabs.isEmpty
-              ? Center(child: Text(context.t('noAssets'), style: context.small))
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 8,
-                    children: [
-                      for (final prefab in editor.prefabs)
-                        _tile(
-                          Carried('prefab', prefab['id'], prefab['name']),
-                          _face(prefab),
-                          Icons.widgets_outlined,
-                          () => editor.show(prefab['id']),
-                        ),
-                      for (final e in editor.bindings.entries)
-                        _tile(
-                          Carried(
-                            switch (entries[e.value]?['type']) {
-                              'sprite' || 'image' => 'art',
-                              'model' => 'model',
-                              _ => 'asset',
-                            },
-                            e.key,
-                            e.value,
-                          ),
-                          editor.art[e.key],
-                          switch (entries[e.value]?['type']) {
-                            _ when widget.studio.hearing == 'tile ${e.key}' =>
-                              Icons.stop_rounded,
-                            'sample' || 'song' => Icons.volume_up_outlined,
-                            'strings' => Icons.translate,
-                            'texture' => Icons.texture,
-                            'model' => Icons.view_in_ar_outlined,
-                            _ => Icons.broken_image_outlined,
-                          },
-                          entries[e.value]?['file'] == null
-                              ? null
-                              : () =>
-                                    widget.openFile(entries[e.value]!['file']),
-                          const {
-                                'sample',
-                                'song',
-                              }.contains(entries[e.value]?['type'])
-                              ? () => _hear(e.key, e.value)
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
-        ),
-      );
-    },
-  );
 }

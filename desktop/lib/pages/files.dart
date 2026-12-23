@@ -7,8 +7,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../canvas.dart' show Carried;
 import '../code.dart';
 import '../core.dart';
+import '../editor.dart';
+import '../inspector.dart' show CellView;
+import '../sheet.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -56,8 +60,9 @@ Future<void> openOutside(String path) async {
 class FilesPanel extends StatefulWidget {
   final Studio studio;
 
-  /// One click opens a file, as in a list beside the code. Otherwise a click
-  /// only picks it, and a double one opens.
+  /// A narrow tree beside the code, where one click opens a file. Otherwise the
+  /// folders are on the left and the chosen one is open on the right; a click
+  /// picks a file there and a double one opens it.
   final bool single;
   const FilesPanel(this.studio, {super.key, this.single = false});
   @override
@@ -70,6 +75,10 @@ class _FilesPanelState extends State<FilesPanel> {
   final _keys = FocusNode();
   final _closed = <String>{};
   String _kind = 'all';
+
+  /// The folder on the right, and the selection it was last moved to.
+  String _here = 'assets';
+  String? _seen;
   (String, DateTime)? _last;
   bool _dropping = false;
 
@@ -88,7 +97,9 @@ class _FilesPanelState extends State<FilesPanel> {
   String _folder(String kind) {
     final entry = studio.entry;
     final String path = entry?['path'] ?? '';
-    final folder = entry?['kind'] == 'folder'
+    final folder = !widget.single
+        ? _here
+        : entry?['kind'] == 'folder'
         ? path
         : path.contains('/')
         ? path.substring(0, path.lastIndexOf('/'))
@@ -96,6 +107,32 @@ class _FilesPanelState extends State<FilesPanel> {
     if (studio.files?['scenes'] != true || kind == 'folder') return folder;
     final home = {'scene': 'scenes', 'script': 'scripts', 'asset': 'assets'};
     return folder.split('/').first == home[kind] ? folder : home[kind]!;
+  }
+
+  static String _parent(String path) =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+
+  void _enter(String folder) => setState(() {
+    _here = folder;
+    _search.clear();
+    _found = null;
+    _kind = 'all';
+  });
+
+  /// Follows a file that was picked elsewhere, and leaves a folder that is gone.
+  void _follow() {
+    final entry = studio.entry;
+    if (studio.selected != _seen) {
+      _seen = studio.selected;
+      if (entry != null && entry['kind'] != 'folder') {
+        _here = _parent(entry['path']);
+      }
+    }
+    if (studio.files != null &&
+        _here.isNotEmpty &&
+        !_entries.any((e) => e['kind'] == 'folder' && e['path'] == _here)) {
+      _here = '';
+    }
   }
 
   Future<void> _add(String kind) async {
@@ -154,40 +191,89 @@ class _FilesPanelState extends State<FilesPanel> {
     if (sure == true) await studio.removeEntry(path);
   }
 
+  PopupMenuItem<T> _item<T>(
+    IconData icon,
+    String name, {
+    T? value,
+    VoidCallback? press,
+  }) => PopupMenuItem(
+    value: value,
+    onTap: press,
+    height: 36,
+    child: Row(
+      children: [
+        Icon(icon, size: 17, color: context.c.muted),
+        const SizedBox(width: 10),
+        Text(studio.t(name)),
+      ],
+    ),
+  );
+
   List<PopupMenuEntry<void>> _actions(Json entry) => [
     if (entry['kind'] != 'folder') ...[
-      PopupMenuItem(
-        onTap: () => studio.openEntry(entry['path']),
-        child: Text(studio.t('openFile')),
+      _item(
+        Icons.open_in_full_rounded,
+        'openFile',
+        press: () => studio.openEntry(entry['path']),
       ),
-      PopupMenuItem(
-        onTap: () => openOutside('${studio.path}/${entry['path']}'),
-        child: Text(studio.t('openOutside')),
+      _item(
+        Icons.open_in_new_rounded,
+        'openOutside',
+        press: () => openOutside('${studio.path}/${entry['path']}'),
       ),
     ],
-    PopupMenuItem(
-      onTap: () => openOutside(
+    _item(
+      Icons.folder_open_outlined,
+      'showInFolder',
+      press: () => openOutside(
         entry['kind'] == 'folder'
             ? '${studio.path}/${entry['path']}'
             : File('${studio.path}/${entry['path']}').parent.path,
       ),
-      child: Text(studio.t('showInFolder')),
     ),
-    PopupMenuItem(
-      onTap: () => Clipboard.setData(ClipboardData(text: entry['path'])),
-      child: Text(studio.t('copyPath')),
+    _item(
+      Icons.copy_rounded,
+      'copyPath',
+      press: () => Clipboard.setData(ClipboardData(text: entry['path'])),
     ),
     if (_movable(entry)) ...[
-      PopupMenuItem(
-        onTap: () => _rename(entry),
-        child: Text(studio.t('renameEntry')),
+      const PopupMenuDivider(),
+      _item(
+        Icons.drive_file_rename_outline_rounded,
+        'renameEntry',
+        press: () => _rename(entry),
       ),
-      PopupMenuItem(
-        onTap: () => _delete(entry),
-        child: Text(studio.t('deleteEntry')),
+      _item(
+        Icons.delete_outline_rounded,
+        'deleteEntry',
+        press: () => _delete(entry),
       ),
     ],
   ];
+
+  static const _new = {
+    'folder': Icons.create_new_folder_outlined,
+    'scene': Icons.landscape_outlined,
+    'script': Icons.code_rounded,
+    'header': Icons.data_object_rounded,
+    'asset': Icons.file_download_outlined,
+  };
+
+  List<PopupMenuEntry<String>> _additions() => [
+    for (final e in _new.entries)
+      if (e.key != 'scene' || studio.files?['scenes'] == true)
+        _item(e.value, 'new_${e.key}', value: e.key),
+  ];
+
+  Future<void> _newHere(Offset at) async {
+    if (!studio.canAdd || studio.files == null) return;
+    final kind = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: _additions(),
+    );
+    if (kind != null) await _add(kind);
+  }
 
   Future<void> _menu(Json entry, Offset at) async {
     studio.select(entry['path']);
@@ -200,7 +286,27 @@ class _FilesPanelState extends State<FilesPanel> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     final entry = studio.entry;
-    if (event is! KeyDownEvent || entry == null || !_movable(entry)) {
+    if (event is KeyUpEvent || !_keys.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    if (!widget.single && step != 0) {
+      final rows = _visible;
+      if (rows.isEmpty) return KeyEventResult.handled;
+      final at = rows.indexWhere((r) => r['path'] == studio.selected);
+      _pick(rows[(at + step).clamp(0, rows.length - 1)]['path']);
+      return KeyEventResult.handled;
+    }
+    if (entry == null) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      _open(entry);
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent || !_movable(entry)) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.f2) {
@@ -227,7 +333,9 @@ class _FilesPanelState extends State<FilesPanel> {
                       .last
                       .toLowerCase()
                       .contains(text)
-            : !_closed.any((f) => (row['path'] as String).startsWith('$f/')))
+            : widget.single
+            ? !_closed.any((f) => (row['path'] as String).startsWith('$f/'))
+            : _parent(row['path']) == _here)
           row,
     ];
   }
@@ -289,70 +397,79 @@ class _FilesPanelState extends State<FilesPanel> {
     ],
   );
 
+  bool get _searching => _search.text.trim().isNotEmpty || _kind != 'all';
+
+  Widget _field() => TextField(
+    controller: _search,
+    style: const TextStyle(fontSize: 13),
+    onChanged: (_) => _find(),
+    decoration: InputDecoration(
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 9),
+      hintText: context.t('searchFiles'),
+      hintMaxLines: 1,
+      prefixIcon: const Icon(Icons.search, size: 18),
+      prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+    ),
+  );
+
+  Widget _filter() => PopupMenuButton<String>(
+    tooltip: context.t('kind_$_kind'),
+    initialValue: _kind,
+    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+    icon: Icon(
+      Icons.filter_list_rounded,
+      size: 18,
+      color: _kind == 'all' ? null : context.c.mint,
+    ),
+    onSelected: (value) => setState(() => _kind = value),
+    itemBuilder: (_) => [
+      _item(Icons.apps_rounded, 'kind_all', value: 'all'),
+      for (final e in _icons.entries)
+        _item(e.value, 'kind_${e.key}', value: e.key),
+    ],
+  );
+
+  Widget? _problem() => switch (studio.files?['problem']) {
+    final String problem => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SelectableText(
+        problem,
+        style: context.small.copyWith(color: context.c.rose),
+      ),
+    ),
+    _ => null,
+  };
+
+  bool get _inText => _kind == 'all' && (_found?['lines'].isNotEmpty ?? false);
+
+  Widget _list(List<Json> rows, bool flat) => ListView.builder(
+    itemExtent: 26,
+    itemCount: rows.length,
+    itemBuilder: (context, i) => _place(rows[i], flat),
+  );
+
   Widget _tree() {
-    final c = context.c;
-    final searching = _search.text.trim().isNotEmpty || _kind != 'all';
     final rows = _visible;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.single)
-          Row(
-            children: [
-              Expanded(child: Text(context.t('files'), style: context.heading)),
-              ..._tools(),
-            ],
-          ),
         Row(
           children: [
-            Expanded(
-              child: TextField(
-                controller: _search,
-                style: const TextStyle(fontSize: 13),
-                onChanged: (_) => _find(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: context.t('searchFiles'),
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                ),
-              ),
-            ),
-            PopupMenuButton<String>(
-              tooltip: context.t('kind_$_kind'),
-              initialValue: _kind,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              icon: Icon(
-                Icons.filter_list_rounded,
-                size: 18,
-                color: _kind == 'all' ? null : c.mint,
-              ),
-              onSelected: (value) => setState(() => _kind = value),
-              itemBuilder: (_) => [
-                for (final kind in ['all', ..._icons.keys])
-                  PopupMenuItem(
-                    value: kind,
-                    child: Text(translate(studio.prefs.code, 'kind_$kind')),
-                  ),
-              ],
-            ),
-            if (!widget.single) ..._tools(),
+            Expanded(child: Text(context.t('files'), style: context.heading)),
+            ..._tools(),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(child: _field()),
+            _filter(),
           ],
         ),
         const SizedBox(height: 6),
-        if (studio.files?['problem'] case final String problem)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SelectableText(
-              problem,
-              style: context.small.copyWith(color: c.rose),
-            ),
-          ),
+        ?_problem(),
         Expanded(
-          child: _kind == 'all' && (_found?['lines'].isNotEmpty ?? false)
+          child: _inText
               ? _results(rows, _found!['lines'])
               : rows.isEmpty
               ? Center(
@@ -361,14 +478,487 @@ class _FilesPanelState extends State<FilesPanel> {
                     style: context.small,
                   ),
                 )
-              : ListView.builder(
-                  itemExtent: 26,
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => _place(rows[i], searching),
-                ),
+              : _list(rows, _searching),
         ),
       ],
     );
+  }
+
+  // The folders on the left, the open one on the right
+
+  Widget _browser() {
+    final c = context.c;
+    _follow();
+    final rows = _visible, prefs = studio.prefs;
+    Widget contents() => _inText
+        ? _results(rows, _found!['lines'])
+        : rows.isEmpty
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _searching ? Icons.search_off : Icons.file_download_outlined,
+                  size: 26,
+                  color: c.muted,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  context.t(
+                    studio.files == null
+                        ? 'loading'
+                        : _searching
+                        ? 'noFiles'
+                        : 'emptyFolder',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: context.small,
+                ),
+              ],
+            ),
+          )
+        : !prefs.tiles
+        ? _list(rows, true)
+        : ListenableBuilder(
+            listenable: studio.editor,
+            builder: (context, _) {
+              final known = _assets();
+              return GridView.builder(
+                padding: const EdgeInsets.only(top: 2, bottom: 8),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 96,
+                  mainAxisExtent: 94,
+                  mainAxisSpacing: 2,
+                  crossAxisSpacing: 2,
+                ),
+                itemCount: rows.length,
+                itemBuilder: (context, i) => _tile(rows[i], known),
+              );
+            },
+          );
+    return LayoutBuilder(
+      builder: (context, box) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (box.maxWidth > 460) ...[
+            SizedBox(
+              width: math.min(190, box.maxWidth * .28),
+              child: _folders(),
+            ),
+            const VerticalDivider(width: 13),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _crumbs(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: math.min(240, box.maxWidth * .28),
+                      child: _field(),
+                    ),
+                    _filter(),
+                    IconButton(
+                      tooltip: context.t(prefs.tiles ? 'asList' : 'asTiles'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          prefs.change(() => prefs.tiles = !prefs.tiles),
+                      icon: Icon(
+                        prefs.tiles
+                            ? Icons.view_list_rounded
+                            : Icons.grid_view_rounded,
+                        size: 18,
+                      ),
+                    ),
+                    ..._tools(),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ?_problem(),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: (d) => _newHere(d.globalPosition),
+                    child: contents(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The way to the open folder. Each part leads back to it.
+  Widget _crumbs() {
+    final parts = _here.isEmpty ? const <String>[] : _here.split('/');
+    Widget part(String name, String folder, bool last) => _landing(
+      folder,
+      InkWell(
+        borderRadius: BorderRadius.circular(5),
+        onTap: () => _enter(folder),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 13,
+              color: last ? context.c.text : context.c.muted,
+              fontWeight: last ? FontWeight.w600 : null,
+            ),
+          ),
+        ),
+      ),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      reverse: true,
+      child: Row(
+        children: [
+          part(context.t('projectRoot'), '', parts.isEmpty),
+          for (final (i, name) in parts.indexed) ...[
+            Icon(Icons.chevron_right, size: 15, color: context.c.muted),
+            part(
+              name,
+              parts.sublist(0, i + 1).join('/'),
+              i == parts.length - 1,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _folders() {
+    final c = context.c;
+    final rows = [
+      for (final row in _entries)
+        if (row['kind'] == 'folder' &&
+            !_closed.any((f) => (row['path'] as String).startsWith('$f/')))
+          row,
+    ];
+    Widget line(Json? row) {
+      final String path = row?['path'] ?? '';
+      final on = path == _here && !_searching;
+      final parent =
+          row != null &&
+          _entries.any(
+            (e) => e['kind'] == 'folder' && _parent(e['path']) == path,
+          );
+      return _landing(
+        path,
+        Material(
+          color: on ? c.raised : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              _keys.requestFocus();
+              _enter(path);
+            },
+            onSecondaryTapUp: row == null
+                ? null
+                : (d) => _menu(row, d.globalPosition),
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: row == null ? 6 : 4 + path.split('/').length * 14,
+                right: 6,
+              ),
+              child: Row(
+                children: [
+                  if (row != null)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: parent
+                          ? () => setState(
+                              () => _closed.contains(path)
+                                  ? _closed.remove(path)
+                                  : _closed.add(path),
+                            )
+                          : null,
+                      child: SizedBox(
+                        width: 16,
+                        height: 26,
+                        child: parent
+                            ? Icon(
+                                _closed.contains(path)
+                                    ? Icons.chevron_right
+                                    : Icons.expand_more,
+                                size: 15,
+                                color: c.muted,
+                              )
+                            : null,
+                      ),
+                    ),
+                  Icon(
+                    row == null
+                        ? Icons.inventory_2_outlined
+                        : on
+                        ? Icons.folder_open_rounded
+                        : Icons.folder_outlined,
+                    size: 16,
+                    color: on ? c.mint : c.muted,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      row == null
+                          ? context.t('projectRoot')
+                          : path.split('/').last,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      itemExtent: 26,
+      itemCount: rows.length + 1,
+      itemBuilder: (_, i) => line(i == 0 ? null : rows[i - 1]),
+    );
+  }
+
+  /// The asset of the game each file is: its ID in scenes and its entry.
+  Map<String, (String, Json)> _assets() {
+    final editor = studio.editor;
+    final ids = {for (final e in editor.bindings.entries) e.value: e.key};
+    return {
+      for (final Json e
+          in (editor.files['assets.json'] as List? ?? const []).reversed)
+        if (ids[e['name']] case final String id) e['file']: (id, e),
+    };
+  }
+
+  /// The first picture a prefab shows.
+  Sheet? _face(String? id) {
+    final SceneEditor editor = studio.editor;
+    for (final Json object in editor.prefab(id)?['objects'] ?? const []) {
+      for (final Json c in object['components']) {
+        Json from = c;
+        if (c['type'] == 'Animation') {
+          if ((c['clips'] as List).isEmpty) continue;
+          from = c['clips'][0];
+        }
+        final asset = from['asset'];
+        if (editor.art[asset] case final Sheet sheet) return sheet;
+      }
+    }
+    return null;
+  }
+
+  /// What a scene or the Inspector gets when the file is dropped there.
+  Carried _carried(Json row, [Map<String, (String, Json)>? known]) {
+    final String path = row['path'];
+    if (row['kind'] == 'prefab' && row['id'] != null) {
+      final name = studio.editor.prefab(row['id'])?['name'] ?? row['id'];
+      return Carried('prefab', row['id'], name, path: path);
+    }
+    if ((known ?? _assets())[path] case (final String id, final Json entry)) {
+      return Carried(
+        switch (entry['type']) {
+          'sprite' || 'image' => 'art',
+          'model' => 'model',
+          _ => 'asset',
+        },
+        id,
+        entry['name'],
+        path: path,
+      );
+    }
+    return Carried('file', path, projectName(path), path: path);
+  }
+
+  Future<void> _hear(String id, String name) async {
+    final error = await studio.hear('tile $id', {'name': name});
+    if (error != null) studio.note(error);
+  }
+
+  Widget _tile(Json row, Map<String, (String, Json)> known) {
+    final c = context.c;
+    final String path = row['path'];
+    final asset = known[path], what = _carried(row, known);
+    final on = studio.selected == path, folder = row['kind'] == 'folder';
+    final sheet = row['kind'] == 'prefab'
+        ? _face(row['id'])
+        : studio.editor.art[asset?.$1];
+    final type = asset?.$2['type'];
+    final sound = type == 'sample' || type == 'song';
+    final playing = sound && studio.hearing == 'tile ${asset!.$1}';
+    final start = row['kind'] == 'scene' && row['id'] == studio.files?['start'];
+    final icon = Icon(
+      switch (type) {
+        'strings' => Icons.translate,
+        'tilemap' => Icons.grid_on_rounded,
+        'font' => Icons.font_download_outlined,
+        'sample' || 'song' => Icons.music_note_outlined,
+        _ => _icons[row['kind']],
+      },
+      size: folder ? 36 : 26,
+      color: folder || start ? c.mint : c.muted,
+    );
+    final picture = SizedBox(
+      width: 56,
+      height: 56,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: sheet != null || row['kind'] == 'image'
+              ? Colors.black
+              : folder
+              ? null
+              : c.base,
+          borderRadius: BorderRadius.circular(6),
+          border: folder
+              ? null
+              : Border.all(color: row['kind'] == 'prefab' ? c.blue : c.line),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: sheet != null
+              ? FittedBox(child: CellView(sheet, 0))
+              : row['kind'] == 'image'
+              ? Image.file(
+                  File('${studio.path}/$path'),
+                  key: ValueKey(studio.artRevision),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  errorBuilder: (_, _, _) => icon,
+                )
+              : icon,
+        ),
+      ),
+    );
+    final status = _changed(path);
+    Widget mark(String tip, IconData icon, Color color) => Tooltip(
+      message: context.t(tip),
+      child: Icon(icon, size: 13, color: color),
+    );
+    final tile = Material(
+      color: on ? c.raised : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: on ? c.mint : Colors.transparent),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onSecondaryTapUp: (d) => _menu(row, d.globalPosition),
+        onTap: () => _tap(row),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Tooltip(
+                    waitDuration: const Duration(milliseconds: 600),
+                    message: what.kind == 'file'
+                        ? path
+                        : '$path\n${context.t('dragHint')}',
+                    child: picture,
+                  ),
+                  if (sound)
+                    Positioned(
+                      right: -8,
+                      bottom: -4,
+                      child: IconButton.filledTonal(
+                        tooltip: context.t(playing ? 'listenStop' : 'listen'),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 26,
+                          height: 26,
+                        ),
+                        padding: EdgeInsets.zero,
+                        style: const ButtonStyle(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _hear(asset!.$1, asset.$2['name']),
+                        icon: Icon(
+                          playing
+                              ? Icons.stop_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    right: 3,
+                    top: 3,
+                    child: Column(
+                      children: [
+                        if (studio.drafts.containsKey(path) || status != null)
+                          mark(
+                            'gitChanges',
+                            Icons.circle,
+                            status == 'conflict' ? c.rose : c.mint,
+                          ),
+                        if (row['changed'] == true)
+                          mark('originalChanged', Icons.sync_problem, c.mint),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                start
+                    ? '${_short(path)} · ${context.t('startScene')}'
+                    : _short(path),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.small.copyWith(
+                  fontSize: 11.5,
+                  color: on ? c.text : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final made = _drag(row, what, tile, picture);
+    return folder ? _landing(path, made) : made;
+  }
+
+  /// Scenes and prefabs are known by their names alone.
+  static String _short(String path) =>
+      projectName(path).replaceFirst(RegExp(r'\.(scene|prefab)\.json$'), '');
+
+  void _pick(String path) {
+    studio.look(true);
+    studio.select(path);
+  }
+
+  void _open(Json row) => row['kind'] == 'folder' && !widget.single
+      ? _enter(row['path'])
+      : studio.openEntry(row['path']);
+
+  void _tap(Json row) {
+    _keys.requestFocus();
+    final String path = row['path'];
+    final now = DateTime.now(), last = _last;
+    _last = (path, now);
+    if (last != null &&
+        last.$1 == path &&
+        now.difference(last.$2) < const Duration(milliseconds: 400)) {
+      _last = null;
+      studio.look(true);
+      _open(row);
+    } else {
+      _pick(path);
+    }
   }
 
   /// How git sees a file, null when it is as in the last commit.
@@ -379,44 +969,65 @@ class _FilesPanelState extends State<FilesPanel> {
     return null;
   }
 
-  /// A row can be dragged onto a folder.
+  Widget _drag(Json row, Carried what, Widget child, Widget shown) {
+    if (what.kind == 'file' && !_movable(row)) return child;
+    return Draggable<Carried>(
+      data: what,
+      // A tree in a narrow panel still scrolls.
+      affinity: widget.single ? Axis.horizontal : null,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: FractionalTranslation(
+        translation: const Offset(-.5, -.5),
+        child: Opacity(opacity: .8, child: shown),
+      ),
+      child: child,
+    );
+  }
+
+  /// A folder takes files that are dragged onto it.
+  Widget _landing(String folder, Widget child) => DragTarget<Carried>(
+    onWillAcceptWithDetails: (d) {
+      final path = d.data.path;
+      return path != null &&
+          studio.canAdd &&
+          !_kept.contains(path) &&
+          path != folder &&
+          !folder.startsWith('$path/') &&
+          _parent(path) != folder;
+    },
+    onAcceptWithDetails: (d) {
+      final name = projectName(d.data.path!);
+      studio.moveEntry(d.data.path!, folder.isEmpty ? name : '$folder/$name');
+    },
+    builder: (context, over, _) => DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: over.isEmpty ? null : Border.all(color: context.c.mint),
+      ),
+      child: child,
+    ),
+  );
+
   Widget _place(Json row, bool searching) {
-    final String path = row['path'];
-    final name = path.split('/').last;
-    Widget made = _row(row, searching);
-    if (_movable(row)) {
-      made = Draggable<String>(
-        data: path,
-        affinity: Axis.horizontal,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        feedback: Material(
-          color: context.c.raised,
-          borderRadius: BorderRadius.circular(6),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Text(name, style: const TextStyle(fontSize: 13)),
+    final what = _carried(row);
+    final made = _drag(
+      row,
+      what,
+      _row(row, searching),
+      Material(
+        color: context.c.raised,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Text(
+            projectName(row['path']),
+            style: const TextStyle(fontSize: 13),
           ),
         ),
-        child: made,
-      );
-    }
-    if (row['kind'] != 'folder') return made;
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (d) =>
-          d.data != path &&
-          !path.startsWith('${d.data}/') &&
-          d.data.substring(0, math.max(0, d.data.lastIndexOf('/'))) != path,
-      onAcceptWithDetails: (d) =>
-          studio.moveEntry(d.data, '$path/${d.data.split('/').last}'),
-      builder: (context, over, _) => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          border: over.isEmpty ? null : Border.all(color: context.c.mint),
-        ),
-        child: made,
       ),
     );
+    return row['kind'] == 'folder' ? _landing(row['path'], made) : made;
   }
 
   Widget _row(Json row, bool searching) {
@@ -432,6 +1043,7 @@ class _FilesPanelState extends State<FilesPanel> {
         borderRadius: BorderRadius.circular(6),
         onSecondaryTapUp: (d) => _menu(row, d.globalPosition),
         onTap: () {
+          if (!widget.single) return _tap(row);
           _keys.requestFocus();
           if (folder && !searching && (on || _closed.contains(path))) {
             setState(
@@ -440,18 +1052,8 @@ class _FilesPanelState extends State<FilesPanel> {
                   : _closed.add(path),
             );
           }
-          final now = DateTime.now(), last = _last;
-          _last = (path, now);
-          final again =
-              last != null &&
-              last.$1 == path &&
-              now.difference(last.$2) < const Duration(milliseconds: 400);
           studio.look(true);
-          if (again ? !widget.single : widget.single && !folder) {
-            studio.openEntry(path);
-          } else if (!again) {
-            studio.select(path);
-          }
+          folder ? studio.select(path) : studio.openEntry(path);
         },
         child: Padding(
           padding: EdgeInsets.only(
@@ -539,22 +1141,25 @@ class _FilesPanelState extends State<FilesPanel> {
       PopupMenuButton<String>(
         enabled: studio.canAdd && studio.files != null,
         tooltip: context.t('add'),
-        icon: const Icon(Icons.add, size: 18),
+        icon: widget.single ? const Icon(Icons.add, size: 18) : null,
         style: const ButtonStyle(visualDensity: VisualDensity.compact),
         onSelected: _add,
-        itemBuilder: (_) => [
-          for (final kind in [
-            'folder',
-            if (studio.files?['scenes'] == true) 'scene',
-            'script',
-            'header',
-            'asset',
-          ])
-            PopupMenuItem(
-              value: kind,
-              child: Text(translate(studio.prefs.code, 'new_$kind')),
-            ),
-        ],
+        itemBuilder: (_) => _additions(),
+        child: widget.single
+            ? null
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.add, size: 18, color: context.c.mint),
+                    const SizedBox(width: 5),
+                    Text(
+                      context.t('add'),
+                      style: TextStyle(fontSize: 13, color: context.c.mint),
+                    ),
+                  ],
+                ),
+              ),
       ),
     ];
   }
@@ -576,7 +1181,11 @@ class _FilesPanelState extends State<FilesPanel> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 4, 0),
-            child: Focus(focusNode: _keys, onKeyEvent: _key, child: _tree()),
+            child: Focus(
+              focusNode: _keys,
+              onKeyEvent: _key,
+              child: widget.single ? _tree() : _browser(),
+            ),
           ),
           if (_dropping)
             Container(

@@ -42,6 +42,9 @@ class Prefs extends ChangeNotifier {
   /// The scene view: its grid step in pixels, and whether objects stick to it.
   int grid = 8;
   bool snap = false, showGrid = true;
+
+  /// The files of a folder as pictures, or as a list.
+  bool tiles = true;
   late String _layout;
 
   Prefs(this.file) {
@@ -71,6 +74,7 @@ class Prefs extends ChangeNotifier {
     grid = read('grid', grid).clamp(1, 64);
     snap = read('snap', snap);
     showGrid = read('showGrid', showGrid);
+    tiles = read('tiles', tiles);
     _layout = _encodeLayout();
   }
 
@@ -150,6 +154,7 @@ class Prefs extends ChangeNotifier {
     'grid': grid,
     'snap': snap,
     'showGrid': showGrid,
+    'tiles': tiles,
   });
 
   void save() {

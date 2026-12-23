@@ -1,0 +1,53 @@
+import 'package:flutter/material.dart';
+
+/// How the components of an object are grouped and drawn, in the order of the
+/// list one adds them from.
+const partGroups = {
+  'look': {
+    'Sprite': Icons.image_outlined,
+    'Animation': Icons.animation_rounded,
+    'Tiles': Icons.grid_on_rounded,
+    'Shape': Icons.category_outlined,
+    'Text': Icons.title_rounded,
+    'Particles': Icons.auto_awesome_outlined,
+    'Model': Icons.view_in_ar_outlined,
+    'Layer': Icons.layers_outlined,
+  },
+  'motion': {
+    'Position2D': Icons.control_camera_rounded,
+    'Position3D': Icons.control_camera_rounded,
+    'Body': Icons.directions_run_rounded,
+    'Path': Icons.route_outlined,
+    'Spin': Icons.rotate_right_rounded,
+    'Screen': Icons.push_pin_outlined,
+  },
+  'rules': {
+    'Box': Icons.crop_free_rounded,
+    'Box3D': Icons.crop_free_rounded,
+    'Life': Icons.timer_outlined,
+    'Spawner': Icons.add_box_outlined,
+    'Count': Icons.exposure_plus_1_rounded,
+    'Condition': Icons.rule_rounded,
+    'Button': Icons.smart_button_outlined,
+    'Sound': Icons.music_note_outlined,
+  },
+  'code': {'Script': Icons.code_rounded},
+  'stage': {
+    'Camera': Icons.videocam_outlined,
+    'Camera3D': Icons.videocam_outlined,
+    'Light3D': Icons.wb_sunny_outlined,
+    'Background': Icons.format_color_fill_rounded,
+    'Exit': Icons.logout_rounded,
+    'Entry': Icons.login_rounded,
+    'Transition': Icons.swap_horiz_rounded,
+    'Fade': Icons.gradient_rounded,
+  },
+};
+
+IconData partIcon(String type) => partGroups.values
+    .expand((g) => g.entries)
+    .firstWhere(
+      (e) => e.key == type,
+      orElse: () => const MapEntry('', Icons.extension_outlined),
+    )
+    .value;

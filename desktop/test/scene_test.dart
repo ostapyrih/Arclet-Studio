@@ -320,9 +320,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Add component'));
     await tester.pumpAndSettle();
-    expect(find.text('Script: Hero'), findsOneWidget);
     expect(find.text('Position'), findsOneWidget); // only the one it has
-    await tester.tap(find.text('Transition'));
+    // What the game has no picture for says so and cannot be chosen.
+    expect(find.text('First add a picture to the assets.'), findsWidgets);
+    final search = find.widgetWithText(TextField, 'Search');
+    await tester.enterText(search, 'another scene');
+    await tester.pump();
+    expect(find.text('Sprite'), findsNothing);
+    expect(find.text('Transition'), findsOneWidget);
+    await tester.enterText(search, 'transition');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(editor.asked.single['value'], containsPair('button', 'a'));
     expect(tester.takeException(), isNull);

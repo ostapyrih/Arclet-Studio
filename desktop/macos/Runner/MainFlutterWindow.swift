@@ -6,9 +6,12 @@ class MainFlutterWindow: NSWindow {
     stayOnlyWhereInstalled()
     self.contentViewController = FlutterViewController()
     self.title = Self.name(CommandLine.arguments.dropFirst())
-    self.contentMinSize = NSSize(width: 840, height: 560)
+    // The list of consoles is a narrow window beside the editor.
+    let narrow = CommandLine.arguments.contains("--devices")
+    self.contentMinSize = narrow ? NSSize(width: 380, height: 420) : NSSize(width: 840, height: 560)
     let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 800)
-    self.setContentSize(NSSize(width: min(1280, screen.width), height: min(800, screen.height - 28)))
+    self.setContentSize(
+      NSSize(width: min(narrow ? 460 : 1280, screen.width), height: min(narrow ? 700 : 800, screen.height - 28)))
     self.center()
     // Every window is a process of its own and opens again from the manager.
     self.isRestorable = false

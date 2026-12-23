@@ -591,26 +591,7 @@ class _WorkspaceState extends State<Workspace> {
         const Divider(),
         Expanded(
           child: switch (open) {
-            'project' => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 2, child: FilesPanel(studio)),
-                const VerticalDivider(),
-                Expanded(
-                  flex: 3,
-                  child: ColoredBox(
-                    color: context.c.panel,
-                    child: AssetStrip(
-                      studio,
-                      openFile: (path) {
-                        studio.look(true);
-                        studio.openEntry(path);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            'project' => FilesPanel(studio),
             'services' => ServicesPanel(
               studio,
               key: ValueKey('${studio.coreVersion} ${studio.path}'),

@@ -13,7 +13,10 @@ import 'theme.dart';
 /// script or an object of the scene.
 class Carried {
   final String kind, id, name;
-  const Carried(this.kind, this.id, this.name);
+
+  /// The file it comes from, when a folder can take it.
+  final String? path;
+  const Carried(this.kind, this.id, this.name, {this.path});
 }
 
 /// One drawn or pickable part of an object, in game pixels.

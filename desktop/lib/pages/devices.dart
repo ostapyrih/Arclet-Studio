@@ -42,194 +42,325 @@ class DevicesPage extends StatelessWidget {
     }
   }
 
-  Widget _console(BuildContext context, Json d) {
-    final on = d['running'] == true, own = studio.ran?['device'] == d['id'];
-    return ListTile(
-      leading: Icon(
-        Icons.videogame_asset_outlined,
-        color: on ? context.c.mint : context.c.muted,
-      ),
-      title: Text(d['name']),
-      subtitle: Text(
-        [
-          consoleAbout(context, d),
-          on
-              ? context.t('isRunning')
-              : d['system'] == null
-              ? context.t('neverStarted')
-              : 'Arclet OS ${d['system']}',
-          context.t(d['account'] == 'own' ? 'playsOwn' : 'playsTest'),
-        ].join('  ·  '),
-        style: context.small,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _icon(
+    IconData icon,
+    String tip,
+    VoidCallback? press, [
+    Color? color,
+  ]) => IconButton(
+    tooltip: tip,
+    visualDensity: VisualDensity.compact,
+    onPressed: press,
+    icon: Icon(icon, size: 19, color: press == null ? null : color),
+  );
+
+  Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String about,
+    bool on = false,
+    List<Widget> actions = const [],
+    String? tip,
+  }) => SizedBox(
+    height: 46,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 14, right: 6),
+      child: Row(
         children: [
-          if (own)
-            OutlinedButton(
-              onPressed: studio.stop,
-              child: Text(context.t('turnOff')),
-            )
-          else
-            OutlinedButton(
-              onPressed: studio.busy || on
-                  ? null
-                  : () {
-                      studio.boot(d['id']);
-                    },
-              child: Text(context.t('turnOn')),
-            ),
-          PopupMenuButton<VoidCallback>(
-            enabled: !on,
-            onSelected: (action) => action(),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => EditDevice(studio, device: d),
-                ),
-                child: Text(context.t('renameDevice')),
-              ),
-              PopupMenuItem(
-                value: () => studio.changeDevice('account', {
-                  'id': d['id'],
-                  'account': d['account'] == 'own' ? 'test' : 'own',
-                }),
-                child: Text(
-                  context.t(d['account'] == 'own' ? 'useTest' : 'useOwn'),
-                ),
-              ),
-              PopupMenuItem(
-                value: () => _reset(context, d),
-                child: Text(context.t('resetDevice')),
-              ),
-              PopupMenuItem(
-                value: () => _remove(context, d),
-                child: Text(context.t('removeDevice')),
-              ),
-            ],
+          Badge(
+            isLabelVisible: on,
+            backgroundColor: context.c.mint,
+            smallSize: 8,
+            child: Icon(icon, size: 20, color: context.c.muted),
           ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Tooltip(
+              message: tip ?? '',
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: context.c.text),
+                  ),
+                  Text(
+                    about,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.small.copyWith(fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ...actions,
         ],
       ),
+    ),
+  );
+
+  Widget _console(BuildContext context, Json d) {
+    final on = d['running'] == true, own = studio.ran?['device'] == d['id'];
+    return _row(
+      context,
+      icon: Icons.videogame_asset_outlined,
+      title: d['name'],
+      about: [
+        '${d['width']} × ${d['height']}',
+        own && !studio.live
+            ? context.t('starting')
+            : on
+            ? context.t('isRunning')
+            : d['system'] == null
+            ? context.t('neverStarted')
+            : 'Arclet OS ${d['system']}',
+        if (d['account'] == 'own') context.t('playsOwn'),
+      ].join('  ·  '),
+      tip: consoleAbout(context, d),
+      on: on || own,
+      actions: [
+        if (own)
+          _icon(
+            Icons.stop_rounded,
+            context.t('turnOff'),
+            studio.stop,
+            context.c.rose,
+          )
+        else
+          _icon(
+            Icons.play_arrow_rounded,
+            context.t('turnOn'),
+            studio.busy || on ? null : () => studio.boot(d['id']),
+            context.c.mint,
+          ),
+        PopupMenuButton<VoidCallback>(
+          enabled: !on && !own,
+          tooltip: context.t('moreActions'),
+          icon: const Icon(Icons.more_vert, size: 19),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            for (final (icon, name, action)
+                in <(IconData, String, VoidCallback)>[
+                  (
+                    Icons.edit_outlined,
+                    'renameDevice',
+                    () => showDialog<void>(
+                      context: context,
+                      builder: (_) => EditDevice(studio, device: d),
+                    ),
+                  ),
+                  (
+                    Icons.person_outline,
+                    d['account'] == 'own' ? 'useTest' : 'useOwn',
+                    () => studio.changeDevice('account', {
+                      'id': d['id'],
+                      'account': d['account'] == 'own' ? 'test' : 'own',
+                    }),
+                  ),
+                  (
+                    Icons.restart_alt_rounded,
+                    'resetDevice',
+                    () => _reset(context, d),
+                  ),
+                  (
+                    Icons.delete_outline,
+                    'removeDevice',
+                    () => _remove(context, d),
+                  ),
+                ])
+              PopupMenuItem(
+                value: action,
+                height: 38,
+                child: Row(
+                  children: [
+                    Icon(icon, size: 17, color: context.c.muted),
+                    const SizedBox(width: 10),
+                    Text(context.t(name)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _title(BuildContext context, String name, [String? tip]) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+    child: Row(
+      children: [
+        Flexible(
+          child: Text(
+            context.t(name),
+            overflow: TextOverflow.ellipsis,
+            style: context.small.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (tip != null) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: context.t(tip),
+            child: Icon(Icons.info_outline, size: 14, color: context.c.muted),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _hint(BuildContext context, String name) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+    child: Text(context.t(name), style: context.small),
+  );
+
+  /// The running console with what one does to it at the side.
+  Widget _screen(BuildContext context) {
+    final prefs = studio.prefs;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: Stage(studio)),
+        const VerticalDivider(),
+        Column(
+          children: [
+            const SizedBox(height: 4),
+            _icon(
+              Icons.power_settings_new_rounded,
+              context.t('turnOff'),
+              studio.stop,
+              context.c.rose,
+            ),
+            _icon(Icons.home_outlined, context.t('homeButton'), studio.home),
+            _icon(
+              prefs.sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              context.t(prefs.sound ? 'soundOn' : 'soundOff'),
+              () => prefs.change(() => prefs.sound = !prefs.sound),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final consoles = studio.consoles, ports = studio.ports;
-    Widget card(List<Widget> rows) => Card(
+    final missing = [
+      for (final Json row in studio.tools?['packages'] ?? const [])
+        if (row['name'] == 'emulator' &&
+            (row['ready'] != true || row['outdated'] == true))
+          row['name'] as String,
+    ];
+    return Material(
+      color: context.c.panel,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (i, row) in rows.indexed) ...[
-            if (i > 0) const Divider(),
-            row,
-          ],
-        ],
-      ),
-    );
-    final list = ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        Text(context.t('devicesNote'), style: context.small),
-        const SizedBox(height: 20),
-        Text(context.t('virtual'), style: context.heading),
-        const SizedBox(height: 8),
-        if (consoles.isEmpty)
-          Text(context.t('noVirtual'), style: context.small)
-        else
-          card([for (final d in consoles) _console(context, d)]),
-        const SizedBox(height: 26),
-        Text(context.t('usbConsoles'), style: context.heading),
-        const SizedBox(height: 8),
-        if (ports.isEmpty)
-          Text(context.t('noUsb'), style: context.small)
-        else
-          card([
-            for (final p in ports)
-              ListTile(
-                leading: Icon(Icons.usb_rounded, color: context.c.muted),
-                title: Text('${p['name'] ?? context.t('usbUnknown')}'),
-                subtitle: Text(
-                  p['name'] == null
-                      ? context.t('usbCheckHint', [p['port']])
-                      : '${p['port']}',
-                  style: context.small,
+          SizedBox(
+            height: 42,
+            child: Row(
+              children: [
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(context.t('devices'), style: context.heading),
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    OutlinedButton(
-                      onPressed: studio.busy
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (_) => BoardDialog(studio, p['port']),
-                            ),
-                      child: Text(
-                        context.t(
-                          p['name'] == null ? 'usbCheck' : 'boardGames',
+                TextButton.icon(
+                  onPressed: studio.core == null
+                      ? null
+                      : () => showDialog<void>(
+                          context: context,
+                          builder: (_) => EditDevice(studio),
+                        ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(context.t('newDevice')),
+                ),
+                const SizedBox(width: 6),
+              ],
+            ),
+          ),
+          const Divider(),
+          if (studio.live) ...[
+            Expanded(flex: 3, child: _screen(context)),
+            const Divider(),
+          ],
+          Expanded(
+            flex: 2,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 12),
+              children: [
+                if (missing.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.c.raised,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: ToolRows(studio, only: missing),
+                  ),
+                _title(context, 'virtual', 'devicesNote'),
+                if (consoles.isEmpty) _hint(context, 'noVirtual'),
+                for (final d in consoles) _console(context, d),
+                _title(context, 'usbConsoles'),
+                if (ports.isEmpty) _hint(context, 'noUsb'),
+                for (final p in ports)
+                  _row(
+                    context,
+                    icon: Icons.usb_rounded,
+                    title: '${p['name'] ?? context.t('usbUnknown')}',
+                    about: '${p['port']}',
+                    tip: p['name'] == null
+                        ? context.t('usbCheckHint', [p['port']])
+                        : null,
+                    on: p['name'] != null,
+                    actions: [
+                      TextButton(
+                        onPressed: studio.busy
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) => BoardDialog(studio, p['port']),
+                              ),
+                        child: Text(
+                          context.t(
+                            p['name'] == null ? 'usbCheck' : 'boardGames',
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                if (studio.cloudConsoles.isNotEmpty) ...[
+                  _title(context, 'developerConsoles', 'developerConsolesHint'),
+                  for (final d in studio.cloudConsoles)
+                    _row(
+                      context,
+                      icon: Icons.developer_mode_rounded,
+                      title: '${d['name']}  #${d['number']}',
+                      about: [
+                        context.t(
+                          d['online'] == true
+                              ? 'consoleOnline'
+                              : 'consoleOffline',
+                        ),
+                        if (d['allowed'] != true)
+                          context.t('developmentRevoked'),
+                      ].join('  ·  '),
+                      on: d['online'] == true,
                     ),
-                  ],
-                ),
-              ),
-          ]),
-        if (studio.cloudConsoles.isNotEmpty) ...[
-          const SizedBox(height: 26),
-          Text(context.t('developerConsoles'), style: context.heading),
-          const SizedBox(height: 8),
-          card([
-            for (final d in studio.cloudConsoles)
-              ListTile(
-                leading: Icon(
-                  Icons.developer_mode_rounded,
-                  color: d['online'] == true ? context.c.mint : context.c.muted,
-                ),
-                title: Text('${d['name']}  #${d['number']}'),
-                subtitle: Text(
-                  [
-                    context.t(
-                      d['online'] == true ? 'consoleOnline' : 'consoleOffline',
-                    ),
-                    if (d['allowed'] != true) context.t('developmentRevoked'),
-                  ].join('  ·  '),
-                  style: context.small,
-                ),
-              ),
-          ]),
-          const SizedBox(height: 6),
-          Text(context.t('developerConsolesHint'), style: context.small),
-        ],
-        const SizedBox(height: 26),
-        Text(context.t('tools'), style: context.heading),
-        const SizedBox(height: 8),
-        ToolRows(studio),
-      ],
-    );
-    return PageFrame(
-      title: context.t('devices'),
-      actions: [
-        FilledButton.icon(
-          onPressed: studio.core == null
-              ? null
-              : () => showDialog<void>(
-                  context: context,
-                  builder: (_) => EditDevice(studio),
-                ),
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(context.t('newDevice')),
-        ),
-      ],
-      child: studio.live
-          ? Column(
-              children: [
-                Expanded(flex: 3, child: Stage(studio)),
-                const SizedBox(height: 14),
-                Expanded(flex: 2, child: list),
+                ],
               ],
-            )
-          : list,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -349,7 +480,10 @@ class _BoardDialogState extends State<BoardDialog> {
 /// The programs that virtual and real consoles need, with a button for each.
 class ToolRows extends StatelessWidget {
   final Studio studio;
-  const ToolRows(this.studio, {super.key});
+
+  /// The names to show, or null for all of them.
+  final List<String>? only;
+  const ToolRows(this.studio, {super.key, this.only});
 
   Future<void> _remove(BuildContext context, Json row) async {
     final String name = row['name'];
@@ -435,7 +569,12 @@ class ToolRows extends StatelessWidget {
       );
     }
 
-    return Column(children: [for (final item in rows) row(item)]);
+    return Column(
+      children: [
+        for (final item in rows)
+          if (only?.contains(item['name']) ?? true) row(item),
+      ],
+    );
   }
 }
 

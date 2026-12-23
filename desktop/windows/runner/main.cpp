@@ -27,8 +27,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // An editor is named after its project folder, the last plain argument.
   std::wstring title = L"Arclet Studio";
+  Win32Window::Size size(1280, 720);
   for (const std::string& argument : command_line_arguments) {
-    if (argument == "--devices") title = L"Devices \u2014 Arclet Studio";
+    if (argument == "--devices") {
+      title = L"Devices \u2014 Arclet Studio";
+      size = Win32Window::Size(470, 700);  // a narrow window beside the editor
+    }
     if (argument == "--settings") title = L"Settings \u2014 Arclet Studio";
     if (argument.rfind("--", 0) == 0) continue;
     auto folder = std::filesystem::u8path(argument);
@@ -40,7 +44,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
   if (!window.Create(title, origin, size)) {
     return EXIT_FAILURE;
   }

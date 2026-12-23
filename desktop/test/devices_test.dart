@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('devices fit the smallest window', (tester) async {
-    tester.view.physicalSize = const Size(760, 520);
+    tester.view.physicalSize = const Size(380, 420);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake(null, Role.devices);

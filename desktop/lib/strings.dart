@@ -57,13 +57,170 @@ const strings = <String, (String, String)>{
   'showGrid': ('Show the grid', 'Показувати сітку'),
   'snapGrid': ('Snap to the grid', 'Привʼязка до сітки'),
   'gridStep': ('{0} px', '{0} пкс'),
+  'pickSearch': ('Search', 'Пошук'),
+  'g_look': ('Look', 'Вигляд'),
+  'g_motion': ('Place and motion', 'Місце й рух'),
+  'g_rules': ('Rules', 'Правила гри'),
+  'g_code': ('Code', 'Код'),
+  'g_stage': ('Scene and camera', 'Сцена й камера'),
+  'g_basic': ('Objects', 'Обʼєкти'),
+  'g_space': ('In 3D', 'У 3D'),
+  'a_Sprite': (
+    'Shows a picture from the assets.',
+    'Показує картинку з асетів.',
+  ),
+  'a_Animation': (
+    'Plays frames of pictures: running, jumping, standing.',
+    'Програє кадри: біг, стрибок, спокій.',
+  ),
+  'a_Tiles': (
+    'A level painted with squares, with solid ones.',
+    'Рівень із клітинок, зокрема твердих.',
+  ),
+  'a_Shape': (
+    'A rectangle, circle or line without a picture.',
+    'Прямокутник, коло чи лінія без картинки.',
+  ),
+  'a_Text': ('Words or a number on the screen.', 'Слова або число на екрані.'),
+  'a_Particles': (
+    'Sparks, dust and other small bits.',
+    'Іскри, пил та інші дрібні частинки.',
+  ),
+  'a_Model': (
+    'Shows a 3D model from the assets.',
+    'Показує 3D-модель з асетів.',
+  ),
+  'a_Layer': (
+    'What is drawn in front, and far layers that move slower.',
+    'Що малюється спереду, і далекі шари, які рухаються повільніше.',
+  ),
+  'a_Position2D': ('Where the object stands.', 'Де стоїть обʼєкт.'),
+  'a_Position3D': (
+    'Where the object stands in the 3D world.',
+    'Де стоїть обʼєкт у 3D-світі.',
+  ),
+  'a_Body': (
+    'Speed, gravity and walls. For enemies and things that fall.',
+    'Швидкість, гравітація і стіни. Для ворогів і того, що падає.',
+  ),
+  'a_Path': (
+    'Goes back and forth between two points: a platform, a lift.',
+    'Ходить між двома точками: платформа, ліфт.',
+  ),
+  'a_Spin': (
+    'Turns all the time without code.',
+    'Постійно крутиться без коду.',
+  ),
+  'a_Screen': (
+    'Stays on the screen when the camera moves: score, lives.',
+    'Лишається на екрані, коли рухається камера: рахунок, життя.',
+  ),
+  'a_Box': (
+    'Notices touches or stops others like a wall.',
+    'Помічає дотики або зупиняє інших, як стіна.',
+  ),
+  'a_Box3D': (
+    'Notices touches or stops others in 3D.',
+    'Помічає дотики або зупиняє інших у 3D.',
+  ),
+  'a_Life': (
+    'Removes the object: after a time, off the screen or on a touch.',
+    'Прибирає обʼєкт: через час, за екраном або від дотику.',
+  ),
+  'a_Spawner': (
+    'Makes copies of a prefab: bullets, enemies.',
+    'Створює копії префаба: кулі, ворогів.',
+  ),
+  'a_Count': (
+    'Adds to a number of the game: coins, lives.',
+    'Змінює число гри: монети, життя.',
+  ),
+  'a_Condition': (
+    'Shows the object only when a number is right.',
+    'Показує обʼєкт, лише коли число підходить.',
+  ),
+  'a_Button': (
+    'A menu item that one chooses with the buttons.',
+    'Пункт меню, який вибирають кнопками.',
+  ),
+  'a_Sound': (
+    'Plays a sound or music at the start, on a touch or a press.',
+    'Грає звук чи музику на старті, від дотику чи натискання.',
+  ),
+  'a_Script': (
+    'Your C++ code for this object.',
+    'Твій код на C++ для цього обʼєкта.',
+  ),
+  'a_newScript': (
+    'Makes a file and opens it in the editor.',
+    'Створює файл і відкриває його в редакторі.',
+  ),
+  'a_Camera': ('Follows an object of the scene.', 'Стежить за обʼєктом сцени.'),
+  'a_Camera3D': ('The eye of a 3D scene.', 'Очі 3D-сцени.'),
+  'a_Light3D': ('Light and shadows of a 3D scene.', 'Світло й тіні 3D-сцени.'),
+  'a_Background': ('The color behind everything.', 'Колір позаду всього.'),
+  'a_Exit': (
+    'Opens another scene when the player comes in.',
+    'Відкриває іншу сцену, коли сюди зайшов гравець.',
+  ),
+  'a_Entry': (
+    'Where the player appears after an exit.',
+    'Де зʼявляється гравець після виходу.',
+  ),
+  'a_Transition': (
+    'A button of the console opens another scene.',
+    'Кнопка консолі відкриває іншу сцену.',
+  ),
+  'a_Fade': (
+    'How the picture closes and opens between scenes.',
+    'Як закривається й відкривається картинка між сценами.',
+  ),
+  'a_emptyObject': (
+    'Only a place. Also holds other objects together.',
+    'Лише місце. Також тримає разом інші обʼєкти.',
+  ),
+  'a_newPlace': ('Only a place in the 3D world.', 'Лише місце в 3D-світі.'),
+  'a_newPlatform': (
+    'A shape that goes back and forth and carries the player.',
+    'Фігура, що ходить туди-сюди і возить гравця.',
+  ),
+  'needSprite': (
+    'First add a picture to the assets.',
+    'Спершу додай картинку в асети.',
+  ),
+  'needSound': (
+    'First add a sound or a song to the assets.',
+    'Спершу додай звук чи мелодію в асети.',
+  ),
+  'needModel': (
+    'First add an OBJ model to the assets.',
+    'Спершу додай модель OBJ в асети.',
+  ),
+  'needPrefab': (
+    'First make a prefab from one object.',
+    'Спершу зроби префаб з одного обʼєкта.',
+  ),
+  'needButton': (
+    'Every button of the scene already has a transition.',
+    'Усі кнопки сцени вже мають переходи.',
+  ),
+  'needOnce': ('The scene already has one.', 'У сцені вже є.'),
+  'projectRoot': ('Project', 'Проєкт'),
+  'emptyFolder': (
+    'Drop files here, or press Add.',
+    'Перетягни сюди файли або натисни «Додати».',
+  ),
+  'dragHint': (
+    'Drag onto the scene or into a field of the Inspector.',
+    'Перетягни на сцену або в поле інспектора.',
+  ),
+  'asTiles': ('Show as pictures', 'Показати картинками'),
+  'asList': ('Show as a list', 'Показати списком'),
+  'moreActions': ('More', 'Ще'),
+  'starting': ('Starting', 'Запускається'),
   'noObjects': (
     'Drag a picture from Assets onto the scene.',
     'Перетягни картинку з «Асетів» на сцену.',
-  ),
-  'noAssets': (
-    'Drop PNG files here to use them in the game.',
-    'Перетягни сюди PNG, щоб додати їх у гру.',
   ),
   'visible': ('Visible', 'Видимий'),
   'visibleSdk': (

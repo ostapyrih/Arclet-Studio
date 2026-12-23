@@ -64,8 +64,11 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, title);
   }
 
-  gtk_widget_set_size_request(GTK_WIDGET(window), 840, 560);
-  gtk_window_set_default_size(window, 1280, 800);
+  // The list of consoles is a narrow window beside the editor.
+  const gboolean narrow = g_strv_contains(
+      const_cast<const gchar* const*>(self->dart_entrypoint_arguments), "--devices");
+  gtk_widget_set_size_request(GTK_WIDGET(window), narrow ? 380 : 840, narrow ? 420 : 560);
+  gtk_window_set_default_size(window, narrow ? 460 : 1280, narrow ? 700 : 800);
   gtk_widget_show(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

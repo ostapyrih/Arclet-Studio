@@ -10,6 +10,8 @@ import 'core.dart';
 import 'editor.dart';
 import 'listen.dart';
 import 'pages/files.dart';
+import 'parts.dart';
+import 'picker.dart';
 import 'sheet.dart';
 import 'strings.dart';
 import 'studio.dart';
@@ -88,6 +90,26 @@ class Inspector extends StatelessWidget {
     ];
   }
 
+  /// What the game lacks for a new component of [type].
+  static String lacks(SceneEditor editor, String type) {
+    if (type == 'Transition') return 'needButton';
+    if (type == 'Animation') return 'needSprite';
+    final Json fields = editor.catalog['components'][type]['fields'];
+    for (final Json spec in fields.values) {
+      if (spec['new'] != null || spec['optional'] == true) continue;
+      if (spec['kind'] == 'prefab') return 'needPrefab';
+      if (spec['kind'] == 'asset' &&
+          editor.bound(List<String>.from(spec['types'])).isEmpty) {
+        return spec['types'].contains('model')
+            ? 'needModel'
+            : spec['types'].contains('song')
+            ? 'needSound'
+            : 'needSprite';
+      }
+    }
+    return 'needOnce';
+  }
+
   Widget _component(
     BuildContext context,
     Json object,
@@ -133,9 +155,21 @@ class Inspector extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                context.t('c_${component['type']}'),
-                style: context.heading,
+              child: Tooltip(
+                message: context.t('a_${component['type']}'),
+                child: Row(
+                  children: [
+                    Icon(partIcon(component['type']), size: 16, color: c.mint),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        context.t('c_${component['type']}'),
+                        overflow: TextOverflow.ellipsis,
+                        style: context.heading,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             if (instance == null)
@@ -185,14 +219,51 @@ class Inspector extends StatelessWidget {
     return const [];
   }
 
-  /// Components this object can still take.
-  Map<String, List<Json>> _possible(BuildContext context, Json object) {
+  /// Components this object can still take. An empty list is a new script.
+  List<Option<List<Json>>> _possible(BuildContext context, Json object) {
     final has = {for (final Json c in object['components']) c['type']};
     final space = has.contains('Position3D'), flat = has.contains('Position2D');
     final Json known =
         editor.catalog['components'] ?? const <String, dynamic>{};
     const looks = {'Sprite', 'Tiles', 'Animation', 'Shape', 'Model'};
-    final result = <String, List<Json>>{};
+    final result = <Option<List<Json>>>[];
+    void add(
+      String type,
+      List<Json> parts, {
+      String? title,
+      String? about,
+      String? blocked,
+    }) => result.add(
+      Option(
+        parts,
+        group: context.t(
+          'g_${partGroups.entries.firstWhere((g) => g.value.containsKey(type), orElse: () => partGroups.entries.first).key}',
+        ),
+        title: title ?? _word(context, 'c_$type', type),
+        about: about ?? _word(context, 'a_$type', ''),
+        icon: partIcon(type),
+        blocked: blocked == null ? null : context.t(blocked),
+      ),
+    );
+    final order = [for (final g in partGroups.values) ...g.keys];
+    if (!has.contains('Script')) {
+      add(
+        'Script',
+        const [],
+        title: context.t('newScript'),
+        about: context.t('a_newScript'),
+      );
+      for (final s in editor.scripts.entries) {
+        add(
+          'Script',
+          [
+            {'type': 'Script', 'source': s.key},
+          ],
+          title: s.value['type'],
+          about: s.key,
+        );
+      }
+    }
     for (final e in known.entries) {
       if (e.key == 'Script' ||
           has.contains(e.key) && e.value['several'] != true ||
@@ -209,19 +280,26 @@ class Inspector extends StatelessWidget {
           editor.objects.any((o) => editor.component(o, e.key) != null)) {
         continue;
       }
-      if (made(editor, e.key, on: object) case final List<Json> parts) {
-        result[context.t('c_${e.key}')] = parts;
-      }
+      final parts = made(editor, e.key, on: object);
+      add(
+        e.key,
+        parts ?? const [],
+        blocked: parts == null ? lacks(editor, e.key) : null,
+      );
     }
-    if (!has.contains('Script')) {
-      for (final s in editor.scripts.entries) {
-        result['${context.t('c_Script')}: ${s.value['type']}'] = [
-          {'type': 'Script', 'source': s.key},
-        ];
-      }
-      result[context.t('newScript')] = const [];
-    }
-    return result;
+    final names = partGroups.keys.map((g) => context.t('g_$g')).toList();
+    int place(Option<List<Json>> o) =>
+        names.indexOf(o.group) * 100 +
+        (o.value.isEmpty && o.blocked == null
+            ? 0
+            : order.indexWhere((t) => partIcon(t) == o.icon));
+    // Same group and place keep the order they came in.
+    final sorted = result.indexed.toList()
+      ..sort((a, b) {
+        final by = place(a.$2) - place(b.$2);
+        return by != 0 ? by : a.$1 - b.$1;
+      });
+    return [for (final (_, o) in sorted) o];
   }
 
   Future<void> _newScript(BuildContext context, Json object) async {
@@ -304,22 +382,19 @@ class Inspector extends StatelessWidget {
           _component(context, object, component),
         if (prefab != null) ..._instance(context, object, prefab),
         const Divider(height: 25),
-        PopupMenuButton<List<Json>>(
-          tooltip: '',
-          enabled: possible.isNotEmpty,
-          onSelected: (parts) => parts.isEmpty
-              ? _newScript(context, object)
-              : editor.attach(id, parts),
-          itemBuilder: (_) => [
-            for (final e in possible.entries)
-              PopupMenuItem(value: e.value, height: 38, child: Text(e.key)),
-          ],
-          child: IgnorePointer(
-            child: OutlinedButton.icon(
-              onPressed: possible.isEmpty ? null : () {},
-              icon: const Icon(Icons.add, size: 17),
-              label: Text(context.t('addComponent')),
-            ),
+        Builder(
+          builder: (at) => OutlinedButton.icon(
+            onPressed: possible.isEmpty
+                ? null
+                : () async {
+                    final parts = await pick(at, possible);
+                    if (parts == null || !at.mounted) return;
+                    parts.isEmpty
+                        ? await _newScript(at, object)
+                        : await editor.attach(id, parts);
+                  },
+            icon: const Icon(Icons.add, size: 17),
+            label: Text(context.t('addComponent')),
           ),
         ),
         if (prefab == null && editor.isScene) ...[
