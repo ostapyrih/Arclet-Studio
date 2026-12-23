@@ -78,7 +78,7 @@ class GitHubTest(unittest.TestCase):
         script = self.work / "helper"
         path = store.as_posix()
         script.write_text(f'#!/bin/sh\n[ "$1" = get ] && [ -s "{path}" ] && echo username=x && echo "password=$(head -n1 "{path}")"\n'
-                          f'[ "$1" = erase ] && sed -i 1d "{path}"\nexit 0\n', newline="\n")
+                          f'[ "$1" = erase ] && tail -n +2 "{path}" > "{path}.new" && mv "{path}.new" "{path}"\nexit 0\n', newline="\n")
         script.chmod(0o755)
         git.run(self.work, "config", "--global", "credential.helper", f"!sh '{script.as_posix()}'", read=False)
 

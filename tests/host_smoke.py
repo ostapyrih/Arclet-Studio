@@ -45,8 +45,7 @@ def main():
             # Exercise the installed WASM helper directly as worker stderr is private.
             from arclet_studio.wasm import Engine
             with ExitStack() as stack:
-                vm = Engine(stack, dict(root=sdk / "sdk/examples/runtime-demo",
-                                        media=str(Path(work) / "media")))
+                vm = Engine(stack, dict(root=sdk / "sdk/examples/runtime-demo", work=stack.enter_context(tempfile.TemporaryDirectory())))
                 vm.call(1, "start")
                 assert vm.call(1, "arc_instance", 1, data=b"a")[0] == 1
                 assert vm.call(1, "arc_init", 4)[0] == 1

@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
       PYTHONPATH: .
@@ -64,6 +64,9 @@ jobs:
           code=0; timeout -k 5 420 python -u tests/device_smoke.py > devices.log 2>&1 < /dev/null || code=$?
           if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
           cat devices.log; exit $code
+      - name: Install the compiler for consoles
+        if: always()
+        run: python -c "from arclet_studio import platform_io, tools; platform_io.trust_the_web(); tools.install('device')"
       - name: Local services and a match of two consoles
         if: always()
         shell: bash

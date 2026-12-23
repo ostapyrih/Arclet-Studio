@@ -64,7 +64,8 @@ def exercise(name, folder):
         if GAMES[name]:
             made.append(devices.create(GAMES[name])["id"])
         run.call("project.open", path=str(root))
-        assert run.end(run.call("project.build")["operation"], 90, "build")["event"] == "finished"
+        built = run.end(run.call("project.build")["operation"], 90, "build")
+        assert built["event"] == "finished", built
         start = time.monotonic()
         op = run.call("session.start", target="qemu", device=made[0], **({"pair": made[1]} if made[1:] else {}))["operation"]
         started = run.wait(120, lambda e: e["event"] == "running", "start")
