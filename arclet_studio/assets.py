@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 import arclet_sdk as sdk
-from . import scenes
+from . import scenes, space
 from .scenes import check
 
 FIELDS = {"palette": {}, "font": {}, "song": {}, "strings": {},
@@ -18,8 +18,10 @@ FIELDS = {"palette": {}, "font": {}, "song": {}, "strings": {},
           "image": {"size": list, "fit": str, "bpp": int, "mono_file": str, "mono_size": list, "mono_fit": str,
                     "mono_threshold": int, "mono_dither": bool, "mono_colors": list},
           "tilemap": {"tiles": str},
+          "texture": {"smooth": bool, "clamp": bool},
+          "model": {"scale": (int, float), "materials": dict},
           "sample": {"loop": bool, "stereo": bool, "max_rate": int}}
-TYPES = {".png": ("sprite", "image", "palette"), ".csv": ("tilemap",), ".bdf": ("font",), ".wav": ("sample",),
+TYPES = {".png": ("sprite", "image", "palette", "texture"), ".obj": ("model",), ".csv": ("tilemap",), ".bdf": ("font",), ".wav": ("sample",),
          ".song": ("song",)}
 DRAWN = ("sprite", "image")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*", re.ASCII)
@@ -29,7 +31,7 @@ long main mutable namespace new noexcept not nullptr operator or private protect
 sizeof static struct switch template this throw true try typedef typeid typename union unsigned using virtual void
 volatile while xor""".split())
 WIDTH = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2}
-TOOLS = ("arcasset.py", "arcimage.py", "arcfont.py")
+TOOLS = ("arcasset.py", "arcimage.py", "arcfont.py", "obj3d.py", "palette3d.py")
 CONVERT = "import sys; sys.path.insert(0,sys.argv[1]); import arcasset; arcasset.build(*sys.argv[2:])"
 
 
@@ -109,6 +111,54 @@ def packed(values):
     return base64.b64encode(bytes(v & 255 for v in values)).decode()
 
 
+def colors(entries):
+    """The assets that decide the colours of the game: its palette, or the models it is made for."""
+    found = [e for e in entries if e["type"] == "palette"]
+    if not found and any(e["type"] == "model" for e in entries):
+        found = [e for e in entries if e["type"] in ("model", "texture")]
+    return found
+
+
+def palette(text, entries):
+    """The colours of a game in a converted header, or None for the usual ones."""
+    names = [e["name"] for e in entries if e["type"] == "palette"]
+    return numbers(text, names[-1] if names else "model_palette") or None
+
+
+def halves(values):
+    return base64.b64encode(b"".join((v & 65535).to_bytes(2, "little") for v in values)).decode()
+
+
+def table(text, name):
+    """All numbers of a table of structures, one after another."""
+    found = re.search(r"\b" + re.escape(name) + r"\[\] = \{(.*)\};", text)
+    return [int(v, 0) for v in re.findall(r"-?\b(?:0x[0-9a-f]+|\d+)\b", found[1])] if found else []
+
+
+def shape(text, name):
+    """A model of a converted header: vertices as x, y, z, u, v and a normal, faces as three of them and a material."""
+    vertices, faces = table(text, name + "_vertices"), table(text, name + "_faces")
+    names = json.loads(re.search(rf"^// materials of {name}: (.*)$", text, re.M)[1])
+    paints = re.search(rf"\b{name}_textures\[\] = \{{(.*)\}};", text)[1].split(",")
+    rows = table(text, name + "_materials")
+    step = len(rows) // len(names)
+    materials = []
+    for i, (title, paint) in enumerate(zip(names, paints)):
+        color, shading, glow, back, alpha, *_ = rows[i * step:]
+        materials.append(dict(name=title, color=color, shading=shading, glow=bool(glow), back=not back, alpha=alpha,
+                              texture=None if paint == "nullptr" else paint.lstrip("&")))
+    corners = [vertices[i::8] for i in range(3)]
+    return dict(vertices=halves(vertices), faces=halves(faces), points=len(vertices) // 8, triangles=len(faces) // 4,
+                materials=materials, low=[min(c) for c in corners], high=[max(c) for c in corners])
+
+
+def textures(text):
+    """The textures of a converted header by name."""
+    return {name: dict(width=int(w), height=int(h), smooth=bool(int(flags) & 1), clamp=bool(int(flags) & 2),
+                       hole=int(key) if int(flags) & 4 else None, pixels=halves(numbers(text, name + "_pixels")))
+            for name, w, h, flags, key in re.findall(r"ArcTexture3 (\w+) = \{\w+, (\d+), (\d+), (\d+), (\d+)\}", text)}
+
+
 def variants(text):
     """The sprites of a converted header by name."""
     result = {}
@@ -127,9 +177,7 @@ def describe(root, entry, manifest, converted):
     own = next(part for part in own if part.startswith(f"{kind} {name}") and part[len(kind) + 1 + len(name)] in " \n")
     size = sum(WIDTH[t] * (body.count(",") + 1 if body else 0)
                for t, body in re.findall(r"const (u?int\d+_t) \w+\[\] = \{([^}]*)\}", own))
-    palettes = [e["name"] for e in manifest if e["type"] == "palette"]
-    palette = numbers(text, palettes[-1]) if palettes else None
-    result = dict(warnings=converted["warnings"], palette=palette)
+    result = dict(warnings=converted["warnings"], palette=palette(text, manifest))
     if kind in DRAWN:
         found = variants(own)
         result["variants"] = dict(color=found[name + "_color"], mono=found[name + "_mono"]) if kind == "image" \
@@ -140,6 +188,13 @@ def describe(root, entry, manifest, converted):
         cols, rows = re.search(r"ArcTilemap \w+ = \{(\d+), (\d+)", own).groups()
         result.update(columns=int(cols), rows=int(rows), cells=packed(numbers(own, name + "_map")),
                       variants=dict(color=variants(text)[entry["tiles"]]))
+    elif kind == "texture":
+        result["texture"] = textures(own)[name]
+    elif kind == "model":
+        made = result["model"] = shape(own, name)
+        result["textures"] = {n: t for n, t in textures(text).items() if n in {m["texture"] for m in made["materials"]}}
+        # What the console keeps of it: a vertex is 16 bytes, a face 8, a material 16 and its texture's address.
+        size = made["points"] * 16 + made["triangles"] * 8 + len(made["materials"]) * 20
     elif kind == "font":
         w, h, spacing, gap, count = re.search(r"ArcFont \w+ = \{(\d+), (\d+), (\d+), (\d+), (\d+)", own).groups()
         result.update(width=int(w), height=int(h), spacing=int(spacing), lineGap=int(gap),
@@ -196,7 +251,8 @@ class Assets:
         for key, value in entry.items():
             if key not in ("type", "name", "file"):
                 check(key in fields, key, f"not a setting of a {entry['type']}")
-                check(type(value) is fields[key], key, "invalid value")
+                wanted = fields[key] if isinstance(fields[key], tuple) else (fields[key],)
+                check(type(value) in wanted, key, "invalid value")
         for key in ("frame", "size", "mono_size"):
             if key in entry:
                 check(len(entry[key]) == 2 and all(type(n) is int and 1 <= n <= 4096 for n in entry[key]),
@@ -206,6 +262,8 @@ class Assets:
             check(depth in (4, 8), "bpp", "expected 4 or 8")
             check(0 <= entry.get("transparent", 0) < 1 << depth or depth == 8 and entry["transparent"] == 255,
                   "transparent", f"expected 0 to {(1 << depth) - 1}")
+        if entry["type"] == "model":
+            check(0 < entry.get("scale", 1) <= 10000, "scale", "expected a number above 0, up to 10000")
         if entry["type"] == "sample":
             check(1000 <= entry.get("max_rate", 11025) <= 48000, "max_rate", "expected 1000 to 48000")
 
@@ -213,6 +271,9 @@ class Assets:
         """Names of the assets that must stand before this one."""
         if entry["type"] == "tilemap":
             return {entry.get("tiles")}
+        if entry["type"] == "model":
+            given = entry.get("materials", {}).values()
+            return {m["texture"] for m in given if isinstance(m, dict) and m.get("texture")}
         if entry["type"] == "song":
             text = inside(self.root, entry["file"]).read_text(encoding="utf-8")
             return set(re.findall(r"^\s*sample\s+\d+\s+(\w+)", text, re.M))
@@ -229,6 +290,9 @@ class Assets:
             for other in entries:
                 if other.get("type") == "tilemap" and other.get("tiles") == replaced:
                     other["tiles"] = entry["name"]
+                for material in other.get("materials", {}).values() if other.get("type") == "model" else ():
+                    if material.get("texture") == replaced:
+                        material["texture"] = entry["name"]
         else:
             entries.append(entry)
         needs = self.needs(entry)
@@ -239,8 +303,8 @@ class Assets:
     def convert(self, entry, entries=None):
         entries = self.entries if entries is None else entries
         needs = self.needs(entry)
-        kinds = ("palette",) if entry["type"] in (*DRAWN, "tilemap") else ()
-        manifest = [e for e in entries if e is entry or e["type"] in kinds or e["name"] in needs]
+        painted = colors(entries) if entry["type"] in (*DRAWN, "tilemap", "model", "texture") else []
+        manifest = [e for e in entries if e is entry or e in painted or e["name"] in needs]
         if entry["type"] == "tilemap":
             check(entry.get("tiles") in {e["name"] for e in manifest if e["type"] == "sprite"},
                   "tiles", "choose the sprite with the tiles")
@@ -308,6 +372,10 @@ class Assets:
             if len(cut) != 1:
                 return None
             entry["tiles"] = cut[0]["name"]
+        if entry["type"] == "model":
+            found = space.read(file)
+            entry["scale"] = space.fitting(found["size"])
+            entry["materials"] = {name: {} for name in found["materials"]}
         if entry["type"] == "sprite":
             entry["bpp"] = 4
             # A visible colour must not become a hole: take the first free index.
@@ -351,7 +419,8 @@ class Assets:
                 row["error"] = str(error)
             rows.append(row)
         result = dict(path=path, assets=rows, types=self.types(path), original=self.original(path),
-                      sprites=[e["name"] for e in self.entries if e.get("type") == "sprite"])
+                      sprites=[e["name"] for e in self.entries if e.get("type") == "sprite"],
+                      textures=[e["name"] for e in self.entries if e.get("type") == "texture"])
         if file.suffix.lower() == ".png":
             head = file.read_bytes()[:24]
             if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24:

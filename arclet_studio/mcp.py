@@ -17,7 +17,7 @@ import time
 from uuid import uuid4
 
 from . import agent, platform_io
-from . import scenes
+from . import scenes, space
 from .core import Core
 from .picture import frame, png
 from .rpc import handle
@@ -418,14 +418,15 @@ def build(s, target="console"):
 
 @tool("editor.open editor.recover scene.layout scene.initialize", id=text("Scene or prefab ID; without it, the list of them"))
 def scene_read(s, id=None):
-    """Without id: scenes, prefabs, assets for sprites, registered scripts with their fields, the start scene and unsaved files. With id: its objects, components and where each object is on the screen."""
+    """Without id: scenes, prefabs, assets for sprites, registered scripts with their fields, the start scene and unsaved files. With id: its objects, components and where each object is: on the screen, or in the world for an object in 3D."""
     files = (state := s.scenes())["files"]
     studio = files["studio.json"]
     docs = {d["id"]: d for name, d in files.items() if name.endswith((".scene.json", ".prefab.json"))}
     if id is not None:
         if id not in docs:
             raise Failure("Scenes and prefabs: " + ", ".join(docs))
-        places = {o["id"]: dict(x=o["x"], y=o["y"], visible=o["visible"]) for o in s.call("scene.layout", id=id)["objects"]}
+        places = {o["id"]: dict(visible=o["visible"], **(dict(zip(space.AXES, o["place"])) if o["place"] else dict(x=o["x"], y=o["y"])))
+                  for o in s.call("scene.layout", id=id)["objects"]}
         return dict(id=id, name=docs[id]["name"], objects=[dict(o, screen=places[o["id"]]) for o in docs[id]["objects"]])
     return dict(start=studio["start"], unsaved=state["dirty"], undo=state["undo"], redo=state["redo"],
                 scenes=[dict(id=d["id"], name=d["name"], objects=len(d["objects"]))
@@ -476,6 +477,7 @@ def scene_edit(s, changes):
     """Change scenes. Objects are drawn in list order, x and y are relative to the parent object.
 Add an object to a scene: {"op":"add","id":"level1","value":{"name":"Hero","components":[{"type":"Position2D","x":40,"y":100},{"type":"Sprite","asset":"hero_art"},{"type":"Script","source":"scripts/hero.cpp","values":{"speed":2}}]}}.
 Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box (solid, floors one can jump through, a tag and which tag it notices), Body (speed, gravity, walls), Path (moving platforms), Life (when it goes away), Spawner (makes objects from a prefab), Count and Condition (numbers of the game), Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
+3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (one per scene, needed; what follows an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. The game needs "3d" in game.json requires.features and a color display. Read sdk_docs "3d" and "scenes" first.
 Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
 Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. Count changes one at an event, a Condition shows its object only while one is large or small enough, a Text shows it as {coins}, a script uses world.value("coins"). Prefer these components to a script.
 Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab.
@@ -589,7 +591,7 @@ def script_hints(s, find="", type=None):
                  "type, name, file, frame, bpp, transparent, dither, tiles and others from sdk_docs assets"),
       reimport=flag("Take the original file again"))
 def asset_add(s, path, name="", entry=None, reimport=False):
-    """Make a PNG, CSV map, font, WAV, song or translations file an asset of the game, or change its settings. First put the file in the project with file_write. A sprite then has an ID for Sprite components."""
+    """Make a PNG, OBJ model, CSV map, font, WAV, song or translations file an asset of the game, or change its settings. A model from elsewhere brings the colours and PNG textures of its MTL file; its materials can also be set in the entry, and the reply counts its triangles. First put the file in the project with file_write. A sprite then has an ID for Sprite components."""
     s.save()
     if Path(path).is_absolute():
         path = s.call("project.add", kind="asset", folder="assets", source=path, name=name)["path"]
@@ -610,8 +612,10 @@ def asset_add(s, path, name="", entry=None, reimport=False):
 
 def about(found):
     """An inspected file without the raw data, with pictures of its sprites."""
-    raw = ("variants", "palette", "peaks", "bits", "codes", "advances", "cells")
-    rows = [{**a, "result": {k: v for k, v in a["result"].items() if k not in raw}} if "result" in a else a
+    raw = ("variants", "palette", "peaks", "bits", "codes", "advances", "cells", "textures", "pixels", "vertices", "faces")
+    def small(value):
+        return {k: small(v) for k, v in value.items() if k not in raw} if isinstance(value, dict) else value
+    rows = [{**a, "result": small(a["result"])} if "result" in a else a
             for a in found["assets"]]
     pictures = [drawn(a["result"]) for a in found["assets"] if "result" in a]
     return [json.dumps(dict(found, assets=rows), ensure_ascii=False), *(p for p in pictures if p)]

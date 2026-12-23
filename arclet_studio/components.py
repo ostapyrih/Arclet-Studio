@@ -7,7 +7,7 @@ BUTTONS = ("a", "b", "left", "right", "up", "down")
 ANCHORS = ("top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right")
 GRAPHIC = ("sprite", "image")
 # Asset types a scene can use by ID.
-BOUND = (*GRAPHIC, "sample", "song", "strings")
+BOUND = (*GRAPHIC, "sample", "song", "strings", "model")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 
@@ -83,10 +83,25 @@ COMPONENTS = {
     "Button": dict(target=link("scene", True), first=flag()),
     "Background": dict(color=integer(0, 254, 0), mono=integer(0, 254, 0)),
     "Fade": dict(style=choice("curtain", "blinds"), time=integer(50, 5000, 300), color=integer(0, 254, 0)),
+    "Position3D": dict(x=integer(), y=integer(), z=integer(), yaw=integer(-360, 360, 0), pitch=integer(-360, 360, 0),
+                       roll=integer(-360, 360, 0)),
+    "Model": dict(asset=asset("model"), scale=integer(1, 10000, 100), shadow=flag(True)),
+    "Box3D": dict(width=integer(1, new=16), height=integer(1, new=16), depth=integer(1, new=16), x=integer(), y=integer(),
+                  z=integer(), solid=flag(), tag=tag(), touches=tag()),
+    "Spin": dict(yaw=integer(-3600, 3600, 90), pitch=integer(-3600, 3600, 0), roll=integer(-3600, 3600, 0)),
+    "Camera3D": dict(object=link("object", True), turn=flag(), smooth=integer(0, 2000, 0), horizon=integer(0, 119, 60)),
+    "Light3D": dict(yaw=integer(-360, 360, -30), pitch=integer(-90, 90, 45), intensity=integer(0, 255, 192),
+                    ambient=integer(0, 255, 64), shadow=choice("none", "floor", "map"), strength=integer(0, 255, 112),
+                    floor=integer()),
 }
-SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade")
+SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade", "Camera3D", "Light3D")
 # One in a scene.
-SINGLE = ("Camera", "Background", "Fade")
+SINGLE = ("Camera", "Background", "Fade", "Camera3D", "Light3D")
+# Work only on an object that is in 3D: it or a parent has a Position3D.
+SPACE = ("Position3D", "Model", "Box3D", "Spin", "Camera3D")
+# Draw or move on the flat screen, so an object in 3D cannot have them.
+FLAT = ("Position2D", "Sprite", "Animation", "Tiles", "Shape", "Layer", "Particles", "Box", "Body", "Path", "Camera",
+        "Screen", "Text", "Button")
 SEVERAL = ("Sound", "Transition", "Particles", "Spawner", "Count", "Condition")
 LOOKS = ("Sprite", "Tiles", "Animation", "Shape")
 CLIP = dict(name=dict(kind="name"), asset=asset(*GRAPHIC), frames=dict(kind="frames", new=[0]), ms=integer(1, 60000, 100),
@@ -111,7 +126,8 @@ def font():
 
 def catalog():
     """For clients: every component with its fields, the types of script fields and the font of texts."""
-    return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, single=n in SINGLE, several=n in SEVERAL) for n, f in COMPONENTS.items()},
+    return dict(font=font(), components={n: dict(fields=f, scene=n in SCENE_ONLY, single=n in SINGLE, several=n in SEVERAL,
+                                                    space=n in SPACE, flat=n in FLAT) for n, f in COMPONENTS.items()},
                 clip=CLIP, moving=MOVING, script=FIELDS)
 
 

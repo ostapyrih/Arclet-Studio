@@ -7,6 +7,7 @@ import struct
 import sys
 import time
 
+from . import space
 from .scenes import check
 
 SLOT = 1 << 16
@@ -16,7 +17,7 @@ SIZE = HEAD + 16 * ROW + 2 * SLOT
 PAUSED, STEPS, MADE, WRITTEN, TAKEN, SEQUENCE, SIZES = (4 * i for i in range(7))
 PERFORMANCE = 32
 # Values every object has, by the name the game sees.
-OWN = {"x": "@x", "y": "@y", "state": "@state", "visible": "@visible"}
+OWN = {k: "@" + k for k in (*space.AXES, "state", "visible")}
 
 
 class Live:
@@ -131,6 +132,18 @@ class Changes:
         numbers = set(self.chosen(numbers))
         self.rows = [r for i, r in enumerate(self.rows) if i not in numbers]
 
+    @staticmethod
+    def turned(objects, obj, world, spot):
+        """The edits that put an object in 3D where it is in the running game."""
+        from uuid import uuid4
+        world = tuple(spot.get(k, v) for k, v in zip(space.AXES, world))
+        parent = next((o for o in objects if o["id"] == obj.get("parent")), None)
+        local = dict(zip(space.AXES, space.relative(space.place(objects, parent) if parent else None, world)))
+        own = space.own(obj)
+        if own is None:
+            return [dict(op="add", id=obj["id"], value=dict(id="id_" + uuid4().hex, type="Position3D", **local))]
+        return [dict(op="set", id=own["id"], field=k, value=v) for k, v in local.items() if own[k] != v]
+
     def edits(self, files, numbers):
         """The scene edits that give the chosen values to the objects of the draft."""
         from uuid import uuid4
@@ -144,7 +157,7 @@ class Changes:
             obj = next((o for o in objects if o["id"] == head), None)
             check(obj is not None, row["object"], "no longer in the scene")
             field, value = row["field"], row["value"]
-            if field in ("x", "y"):
+            if field in space.AXES:
                 check(not inner, row["object"], "move it in its prefab")
                 moved.setdefault(head, (objects, obj, {}))[2][field] = value
             elif field == "visible":
@@ -165,6 +178,9 @@ class Changes:
                 else:
                     ops.append(dict(op="override", id=head, component=script["id"], field=field, value=value))
         for head, (objects, obj, spot) in moved.items():
+            if world := space.place(objects, obj):
+                ops += self.turned(objects, obj, world, spot)
+                continue
             now = dict(zip("xy", place(objects, obj)))
             position = next((c for c in obj["components"] if c["type"] == "Position2D"), None)
             if position:

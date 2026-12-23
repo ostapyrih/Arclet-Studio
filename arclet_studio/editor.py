@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 
 import arclet_sdk as sdk
-from . import components, platform_io, scenes
+from . import components, platform_io, scenes, space
 from .scenes import check
 
 
@@ -133,8 +133,9 @@ def extract(files, siblings, obj, ident, name):
             for holder, key in linked(files, item):
                 check(holder[key] == obj["id"] or holder[key] not in inside, item["id"],
                       f"links to {holder[key]}, which would be inside the prefab")
-    position = [c for c in obj["components"] if c["type"] == "Position2D"]
-    root["components"] = [c for c in root["components"] if c["type"] != "Position2D"]
+    places = ("Position2D", "Position3D")
+    position = [c for c in obj["components"] if c["type"] in places]
+    root["components"] = [c for c in root["components"] if c["type"] not in places]
     files[path] = dict(schema=1, id=ident, name=name, objects=copies)
     obj["components"] = position
     obj["prefab"] = ident
@@ -217,9 +218,17 @@ def move(objects, obj, op):
         check(key is None or key in ids, obj["id"], f"missing object {key}")
         check(key not in {o["id"] for o in block}, obj["id"], "cannot move into itself")
     x, y = place(objects, obj)
+    world, spot = space.place(objects, obj), space.own(obj)
     obj.pop("parent", None)
     if parent:
         obj["parent"] = parent
+    if world is not None:
+        around = space.place(objects, ids[parent]) if parent else None
+        local = space.relative(around, world)
+        if spot is not None:
+            spot.update(zip(space.AXES, local))
+        elif local != space.HOME:
+            obj["components"].insert(0, dict(id="id_" + uuid4().hex, type="Position3D", **dict(zip(space.AXES, local))))
     now = place(objects, obj)
     if now != (x, y):
         spot = next((c for c in obj["components"] if c["type"] == "Position2D"), None)

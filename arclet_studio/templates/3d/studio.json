@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "start": "island",
+  "assets": {
+    "island_art": "island",
+    "crate_art": "crate",
+    "gem_art": "gem",
+    "robot_art": "robot",
+    "hop": "jump",
+    "ring": "gem_sound"
+  },
+  "runtime": {
+    "values": {
+      "gems": {
+        "start": 0,
+        "save": false
+      }
+    },
+    "scripts": {
+      "scripts/robot.cpp": {
+        "type": "Robot",
+        "fields": {
+          "speed": "int",
+          "jump": "int",
+          "gems": "int",
+          "jump_sound": "sound",
+          "won": "object"
+        }
+      }
+    }
+  }
+}

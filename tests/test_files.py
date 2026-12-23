@@ -105,9 +105,11 @@ class FilesTest(unittest.TestCase):
 
     def test_templates(self):
         for template in projects.TEMPLATES:
-            root = self.make(template, "game-" + template, display=["mono"])
+            display = ["color" if template == "3d" else "mono"]
+            root = self.make(template, "game-" + template, display=display)
             meta = json.loads((root / "game.json").read_text())
-            self.assertEqual((meta["id"], meta["display"]), (root.name, ["mono"]))
+            self.assertEqual((meta["id"], meta["display"]), (root.name, display))
+            self.assertEqual("3d" in meta.get("requires", {}).get("features", []), template == "3d")
             tree = self.rpc["project.files"]()
             self.assertEqual(tree["scenes"], template != "code")
             self.assertNotIn("problem", tree)
@@ -115,7 +117,7 @@ class FilesTest(unittest.TestCase):
             if template != "code":
                 self.assertTrue(self.rpc["scene.layout"](tree["start"])["objects"])
         self.assertFalse(list(self.home.glob(".arclet-new-*")))
-        for bad in (dict(template="3d"), dict(template="2d", sdk="0.2.0"), dict(template="2d", display=[]),
+        for bad in (dict(template="4d"), dict(template="3d", display=["mono"]), dict(template="2d", sdk="0.2.0"), dict(template="2d", display=[]),
                     dict(template="2d", display=["vga"]), dict(template="2d", name="Bad Name")):
             with self.assertRaises(ValueError):
                 self.make(**dict(dict(name="other"), **bad))

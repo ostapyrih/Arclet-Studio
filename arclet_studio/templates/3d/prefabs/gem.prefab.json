@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "gem",
+  "name": "Gem",
+  "objects": [
+    {
+      "id": "gem_body",
+      "name": "Gem",
+      "components": [
+        {
+          "id": "gem_body_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "gem_body_model",
+          "type": "Model",
+          "asset": "gem_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "gem_body_spin",
+          "type": "Spin",
+          "yaw": 120,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "gem_body_box3d",
+          "type": "Box3D",
+          "width": 10,
+          "height": 12,
+          "depth": 10,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": false,
+          "tag": "",
+          "touches": "hero"
+        },
+        {
+          "id": "gem_body_count",
+          "type": "Count",
+          "event": "touch",
+          "value": "gems",
+          "action": "add",
+          "amount": 1
+        },
+        {
+          "id": "gem_body_life",
+          "type": "Life",
+          "time": 0,
+          "outside": false,
+          "wall": false,
+          "touch": true
+        },
+        {
+          "id": "gem_body_sound",
+          "type": "Sound",
+          "event": "remove",
+          "asset": "ring"
+        }
+      ]
+    }
+  ]
+}

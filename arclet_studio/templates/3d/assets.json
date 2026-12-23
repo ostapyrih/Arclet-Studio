@@ -1,0 +1,86 @@
+[
+  {
+    "type": "texture",
+    "name": "grass",
+    "file": "assets/grass.png"
+  },
+  {
+    "type": "texture",
+    "name": "wood",
+    "file": "assets/wood.png"
+  },
+  {
+    "type": "model",
+    "name": "island",
+    "file": "assets/island.obj",
+    "scale": 16,
+    "materials": {
+      "Grass": {
+        "texture": "grass"
+      },
+      "Earth": {
+        "color": "#7a5236"
+      }
+    }
+  },
+  {
+    "type": "model",
+    "name": "crate",
+    "file": "assets/crate.obj",
+    "scale": 16,
+    "materials": {
+      "Wood": {
+        "texture": "wood",
+        "back": false
+      }
+    }
+  },
+  {
+    "type": "model",
+    "name": "gem",
+    "file": "assets/gem.obj",
+    "scale": 10,
+    "materials": {
+      "Gem": {
+        "color": "#ffcc33",
+        "shading": "flat",
+        "back": false
+      }
+    }
+  },
+  {
+    "type": "model",
+    "name": "robot",
+    "file": "assets/robot.obj",
+    "scale": 12,
+    "materials": {
+      "Suit": {
+        "color": "#3a86ff",
+        "back": false
+      },
+      "Boots": {
+        "color": "#2b2d42",
+        "back": false
+      },
+      "Head": {
+        "color": "#e0e4ea",
+        "back": false
+      },
+      "Face": {
+        "color": "#1de9b6",
+        "shading": "unlit",
+        "back": false
+      }
+    }
+  },
+  {
+    "type": "sample",
+    "name": "jump",
+    "file": "assets/jump.wav"
+  },
+  {
+    "type": "sample",
+    "name": "gem_sound",
+    "file": "assets/gem.wav"
+  }
+]

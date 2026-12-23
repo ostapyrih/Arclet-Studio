@@ -261,10 +261,28 @@ class Index:
             for j, component in enumerate(obj["components"]):
                 self.component(component, f"{at}/components/{j}", doc, kind)
             self.together(obj["components"], at + "/components")
+        self.spaces(data["objects"], path, kind)
         if kind == "scene":
             for single in components.SINGLE:
                 check(sum(c["type"] == single for o in data["objects"] for c in o["components"]) <= 1, path,
                       f"only one {single} per scene")
+
+    def spaces(self, objects, path, kind):
+        """An object is in 3D when it or a parent has a Position3D. Its other components must fit."""
+        known = {o["id"]: o for o in objects}
+        for i, obj in enumerate(objects):
+            above, deep, seen = obj, False, set()
+            while above is not None and above["id"] not in seen:
+                seen.add(above["id"])
+                deep = deep or any(c["type"] == "Position3D" for c in above["components"])
+                above = known.get(above.get("parent"))
+            for j, c in enumerate(obj["components"]):
+                at = f"{path}/objects/{i}/components/{j}"
+                check(not deep or c["type"] not in components.FLAT, at,
+                      f"{c['type']} is for flat objects, and this one is in 3D: it or its parent has a Position3D")
+                # The instance of a prefab may bring the place.
+                check(deep or kind == "prefab" or c["type"] not in components.SPACE, at,
+                      f"{c['type']} is for objects in 3D: add a Position3D first")
 
     def together(self, found, at):
         types = [c["type"] for c in found]
@@ -273,7 +291,7 @@ class Index:
         check(len(set(types).intersection(components.LOOKS)) <= 1, at, "only one of Sprite, Tiles, Animation and Shape per object")
         check("Body" not in types or "Box" in types, at, "Body needs a Box: its size for walls and floors")
         check(not {"Body", "Path"} <= set(types), at, "only one of Body and Path per object")
-        check("Exit" not in types or "Box" in types, at, "Exit needs a Box: the area where it works")
+        check("Exit" not in types or {"Box", "Box3D"} & set(types), at, "Exit needs a Box or a Box3D: the area where it works")
 
     def component(self, c, at, doc, kind):
         name = c.get("type") if isinstance(c, dict) else None

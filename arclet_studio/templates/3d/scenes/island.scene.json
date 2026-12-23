@@ -1,0 +1,515 @@
+{
+  "schema": 1,
+  "id": "island",
+  "name": "Island",
+  "objects": [
+    {
+      "id": "sky",
+      "name": "Sky",
+      "components": [
+        {
+          "id": "sky_background",
+          "type": "Background",
+          "color": 12,
+          "mono": 0
+        }
+      ]
+    },
+    {
+      "id": "sun",
+      "name": "Sun",
+      "components": [
+        {
+          "id": "sun_light3d",
+          "type": "Light3D",
+          "yaw": -40,
+          "pitch": 50,
+          "intensity": 200,
+          "ambient": 90,
+          "shadow": "map",
+          "strength": 90,
+          "floor": 0
+        }
+      ]
+    },
+    {
+      "id": "camera",
+      "name": "Camera",
+      "components": [
+        {
+          "id": "camera_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 52,
+          "z": -92,
+          "yaw": 0,
+          "pitch": -20,
+          "roll": 0
+        },
+        {
+          "id": "camera_camera3d",
+          "type": "Camera3D",
+          "object": "robot",
+          "turn": true,
+          "smooth": 120,
+          "horizon": 56
+        }
+      ]
+    },
+    {
+      "id": "robot",
+      "name": "Robot",
+      "components": [
+        {
+          "id": "robot_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 0,
+          "z": -20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "robot_model",
+          "type": "Model",
+          "asset": "robot_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "robot_box3d",
+          "type": "Box3D",
+          "width": 10,
+          "height": 18,
+          "depth": 10,
+          "x": 0,
+          "y": 9,
+          "z": 0,
+          "solid": false,
+          "tag": "hero",
+          "touches": ""
+        },
+        {
+          "id": "robot_script",
+          "type": "Script",
+          "source": "scripts/robot.cpp",
+          "values": {
+            "speed": 70,
+            "jump": 125,
+            "gems": 6,
+            "jump_sound": "hop",
+            "won": "won"
+          }
+        }
+      ]
+    },
+    {
+      "id": "island_land",
+      "name": "Island",
+      "components": [
+        {
+          "id": "island_land_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "island_land_model",
+          "type": "Model",
+          "asset": "island_art",
+          "scale": 100,
+          "shadow": false
+        },
+        {
+          "id": "island_land_box3d",
+          "type": "Box3D",
+          "width": 256,
+          "height": 32,
+          "depth": 256,
+          "x": 0,
+          "y": -16,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate1",
+      "name": "Crate 1",
+      "components": [
+        {
+          "id": "crate1_position3d",
+          "type": "Position3D",
+          "x": 40,
+          "y": 8,
+          "z": 20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate1_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate1_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate2",
+      "name": "Crate 2",
+      "components": [
+        {
+          "id": "crate2_position3d",
+          "type": "Position3D",
+          "x": 56,
+          "y": 8,
+          "z": 20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate2_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate2_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate3",
+      "name": "Crate 3",
+      "components": [
+        {
+          "id": "crate3_position3d",
+          "type": "Position3D",
+          "x": 56,
+          "y": 24,
+          "z": 20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate3_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate3_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate4",
+      "name": "Crate 4",
+      "components": [
+        {
+          "id": "crate4_position3d",
+          "type": "Position3D",
+          "x": -48,
+          "y": 8,
+          "z": 48,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate4_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate4_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate5",
+      "name": "Crate 5",
+      "components": [
+        {
+          "id": "crate5_position3d",
+          "type": "Position3D",
+          "x": -72,
+          "y": 8,
+          "z": -40,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate5_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate5_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "crate6",
+      "name": "Crate 6",
+      "components": [
+        {
+          "id": "crate6_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 8,
+          "z": 88,
+          "yaw": 90,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "id": "crate6_model",
+          "type": "Model",
+          "asset": "crate_art",
+          "scale": 100,
+          "shadow": true
+        },
+        {
+          "id": "crate6_box3d",
+          "type": "Box3D",
+          "width": 16,
+          "height": 16,
+          "depth": 16,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "solid": true,
+          "tag": "",
+          "touches": ""
+        }
+      ]
+    },
+    {
+      "id": "gem1",
+      "name": "Gem 1",
+      "components": [
+        {
+          "id": "gem1_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 10,
+          "z": 30,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "gem2",
+      "name": "Gem 2",
+      "components": [
+        {
+          "id": "gem2_position3d",
+          "type": "Position3D",
+          "x": 40,
+          "y": 28,
+          "z": 20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "gem3",
+      "name": "Gem 3",
+      "components": [
+        {
+          "id": "gem3_position3d",
+          "type": "Position3D",
+          "x": 56,
+          "y": 44,
+          "z": 20,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "gem4",
+      "name": "Gem 4",
+      "components": [
+        {
+          "id": "gem4_position3d",
+          "type": "Position3D",
+          "x": -48,
+          "y": 28,
+          "z": 48,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "gem5",
+      "name": "Gem 5",
+      "components": [
+        {
+          "id": "gem5_position3d",
+          "type": "Position3D",
+          "x": -72,
+          "y": 28,
+          "z": -40,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "gem6",
+      "name": "Gem 6",
+      "components": [
+        {
+          "id": "gem6_position3d",
+          "type": "Position3D",
+          "x": 0,
+          "y": 28,
+          "z": 88,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ],
+      "prefab": "gem"
+    },
+    {
+      "id": "score",
+      "name": "Score",
+      "components": [
+        {
+          "id": "score_position2d",
+          "type": "Position2D",
+          "x": 4,
+          "y": 4
+        },
+        {
+          "id": "score_screen",
+          "type": "Screen",
+          "anchor": "top-left"
+        },
+        {
+          "id": "score_text",
+          "type": "Text",
+          "text": "Gems {gems}/6",
+          "strings": null,
+          "color": 7,
+          "align": "left",
+          "object": null
+        }
+      ]
+    },
+    {
+      "id": "won",
+      "name": "You won",
+      "components": [
+        {
+          "id": "won_position2d",
+          "type": "Position2D",
+          "x": 0,
+          "y": -20
+        },
+        {
+          "id": "won_screen",
+          "type": "Screen",
+          "anchor": "center"
+        },
+        {
+          "id": "won_text",
+          "type": "Text",
+          "text": "All gems found!",
+          "strings": null,
+          "color": 10,
+          "align": "center",
+          "object": null
+        }
+      ],
+      "visible": false
+    }
+  ]
+}

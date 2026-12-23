@@ -207,6 +207,35 @@ def edit(editor, *changes):
         raise
 
 
+def pictures(root, editor, folder, source):
+    """The materials that a model brings in its MTL file, with their pictures as textures of the game."""
+    from . import space
+    found, made = space.library(source), {}
+    for material in found.values():
+        picture = material.get("texture")
+        if picture is None:
+            continue
+        if picture not in made:
+            assets = Assets(root, editor)
+            title = re.sub(r"[^A-Za-z0-9_-]+", "_", picture.stem).strip("_-") or "texture"
+            file = place(root, folder) / f"{title}.png"
+            known = next((e["name"] for e in assets.entries if e["type"] == "texture" and file.is_file()
+                          and root / e["file"] == file and file.read_bytes() == picture.read_bytes()), None)
+            if known is None:
+                file = fresh(place(root, folder), file.name)
+                shutil.copyfile(picture, file)
+                try:
+                    known = unused(symbol(title), {e["name"] for e in assets.entries})
+                    assets.apply(dict(type="texture", name=known, file=file.relative_to(root).as_posix()))
+                    assets.remember(file.relative_to(root).as_posix(), picture)
+                except BaseException:
+                    file.unlink()
+                    raise
+            made[picture] = known
+        material["texture"] = made[picture]
+    return found
+
+
 def add(root, editor, kind, folder="", name="", source=None, object=None):
     """Create one entry. `editor` returns the scene editor, or None in a game of plain code.
     A new script can go right on an object of a scene."""
@@ -262,11 +291,14 @@ def add(root, editor, kind, folder="", name="", source=None, object=None):
         suffix = Path(source).suffix.lower()
         check(suffix not in SKIP_SUFFIXES, "source", "not a game asset")
         made = fresh(where, name + suffix)
+        materials = pictures(root, scene_editor, folder, source) if suffix == ".obj" else {}
         shutil.copyfile(source, made)
         try:
             assets = Assets(root, scene_editor)
             entry = assets.propose(path(made))
             if entry is not None:
+                for title in entry.get("materials", ()):
+                    entry["materials"][title] = materials.get(title, {})
                 assets.apply(entry)
             assets.remember(path(made), Path(source))
         except BaseException:
@@ -469,16 +501,17 @@ def layout(files, ident, root=None):
     """A scene as the player first sees it: its objects in order, with what each one draws.
 
     Places of objects on the screen are relative to their anchor."""
-    from . import components
+    from . import components, space
     from .editor import place
     from .scene_preview import walk
     docs = {d["id"]: d for name, d in files.items() if name.endswith((".scene.json", ".prefab.json"))}
     check(ident in docs, "scene", f"unknown scene {ident}")
     doc, rows = docs[ident], []
     objects = {o["id"]: o for o in doc["objects"]}
-    placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], shapes=[], marks=[], anchor=None, layer=None)
+    placed = {o["id"]: dict(sprites=[], tiles=[], boxes=[], texts=[], shapes=[], marks=[], anchor=None, layer=None,
+                            models=[], blocks=[])
               for o in doc["objects"]}
-    background = dict(color=0, mono=0)
+    background, camera, light = dict(color=0, mono=0), None, None
     tables, entries = {}, {e.get("name"): e for e in files.get("assets.json", [])}
 
     def words(c):
@@ -499,7 +532,7 @@ def layout(files, ident, root=None):
         english = table["en"].get(c["text"], c["text"])
         return dict(en=english, uk=table.get("uk", {}).get(c["text"], english))
 
-    for owner, c, x, y, anchor in walk(doc, docs, hidden=True):
+    for owner, c, x, y, anchor, at in walk(doc, docs, hidden=True):
         kind, into = c["type"], placed[owner]
         into["anchor"] = anchor
         if kind == "Sprite":
@@ -517,6 +550,16 @@ def layout(files, ident, root=None):
             into["tiles"].append(dict(asset=c["asset"], x=x, y=y, rows=components.cells(c["rows"]), solid=c["solid"]))
         elif kind == "Box":
             into["boxes"].append(dict(x=x, y=y, width=c["width"], height=c["height"], solid=c["solid"]))
+        elif kind == "Model":
+            into["models"].append(dict(asset=c["asset"], place=at, scale=c["scale"], shadow=c["shadow"]))
+        elif kind == "Box3D":
+            into["blocks"].append(dict({k: c[k] for k in ("width", "height", "depth", "x", "y", "z", "solid")}, place=at))
+        elif kind == "Camera3D":
+            camera = dict({k: v for k, v in c.items() if k not in ("id", "type")}, id=owner, place=at)
+            into["marks"].append(kind)
+        elif kind == "Light3D":
+            light = {k: v for k, v in c.items() if k not in ("id", "type")}
+            into["marks"].append(kind)
         elif kind == "Text":
             into["texts"].append(dict(x=x, y=y, **words(c), color=c["color"], align=c["align"]))
         elif kind in ("Camera", "Exit", "Entry", "Button", "Particles", "Fade"):
@@ -534,5 +577,6 @@ def layout(files, ident, root=None):
             parent = objects[parent].get("parent")
         x, y = place(doc["objects"], obj)
         rows.append(dict(id=obj["id"], name=obj["name"], depth=depth, x=x, y=y, visible=visible, prefab=obj.get("prefab"),
+                         place=space.place(doc["objects"], obj),
                          scripts=[c["source"] for c in obj["components"] if c["type"] == "Script"], **placed[obj["id"]]))
-    return dict(id=ident, name=doc["name"], background=background, objects=rows)
+    return dict(id=ident, name=doc["name"], background=background, camera=camera, light=light, objects=rows)

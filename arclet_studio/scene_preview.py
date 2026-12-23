@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 
 import arclet_sdk as sdk
-from . import assets
+from . import assets, space
 from .editor import encode
 from .scenes import check
 
@@ -13,27 +13,33 @@ def convert(editor, files, ident, *, header=False):
     check(ident in bindings, "studio.json/assets", "unknown asset")
     entries = files["assets.json"]
     asset = next(a for a in entries if a["name"] == bindings[ident])
-    palette = [a for a in entries if a["type"] == "palette"]
-    manifest = [dict(p, name=f"palette{i}") for i, p in enumerate(palette)]
-    manifest.append(dict(asset, name="art"))
+    painted = [e for e in assets.colors(entries) if e is not asset]
+    if asset["type"] == "model":
+        needs = {m.get("texture") for m in asset.get("materials", {}).values()}
+        painted += [e for e in entries if e["name"] in needs and e not in painted]
+    # The sprite gets a name that the assets with the colours do not have.
+    name = assets.unused("art", {e["name"] for e in painted})
+    manifest = [*painted, dict(asset, name=name)]
     converted = assets.convert(editor.root, editor.pin, editor.cache, manifest)
     text = converted["header"]
     if header:
         return text
+    result = dict(cached=converted["cached"], key=converted["key"], palette=assets.palette(text, manifest))
+    if asset["type"] == "model":
+        return dict(result, variants={}, model=assets.shape(text, name), textures=assets.textures(text))
     variants = assets.variants(text)
     check(variants, "assets.json", "unsupported SDK sprite output")
-    return dict(cached=converted["cached"], key=converted["key"], variants=variants,
-                palette=assets.numbers(text, f"palette{len(palette) - 1}") if palette else None)
+    return dict(result, variants=variants)
 
 
-def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None):
+def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None, around=None):
     """Every component with the object of `doc` that brings it, also through prefabs:
-    (object, component, x, y, anchor). x and y include the parents.
+    (object, component, x, y, anchor, place in 3D or None). Places include the parents.
 
     With `hidden` also those of the hidden objects of `doc` itself."""
     objects = {o["id"]: o for o in doc["objects"]}
     for obj in objects.values():
-        px, py, screen = x, y, anchor
+        px, py, screen, chain = x, y, anchor, []
         parent, visible = obj, True
         while parent:
             visible = visible and parent.get("visible", True)
@@ -43,15 +49,20 @@ def walk(doc, docs, x=0, y=0, hidden=False, anchor=None, overrides=None):
                     py += c["y"]
                 elif c["type"] == "Screen":
                     screen = c["anchor"]
+                elif c["type"] == "Position3D":
+                    chain.append(space.of(c))
             parent = objects.get(parent.get("parent"))
         if not visible and not hidden:
             continue
+        at = around
+        for spot in reversed(chain):
+            at = space.nested(at, spot)
         if "prefab" in obj:
-            for _, *found in walk(docs[obj["prefab"]], docs, px, py, anchor=screen, overrides=obj.get("overrides")):
+            for _, *found in walk(docs[obj["prefab"]], docs, px, py, anchor=screen, overrides=obj.get("overrides"), around=at):
                 yield obj["id"], *found
         for c in obj["components"]:
             changed = (overrides or {}).get(c["id"], {})
-            yield obj["id"], c if c["type"] == "Script" else dict(c, **changed), px, py, screen
+            yield obj["id"], c if c["type"] == "Script" else dict(c, **changed), px, py, screen, at
 
 
 def prepare(editor, folder, selected):

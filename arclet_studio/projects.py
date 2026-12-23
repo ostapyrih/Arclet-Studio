@@ -58,7 +58,7 @@ def catalog(projects=()):
     return rows
 
 
-TEMPLATES = ("2d", "platformer", "code")
+TEMPLATES = ("2d", "platformer", "3d", "code")
 DISPLAYS = ("color", "mono")
 
 
@@ -68,6 +68,10 @@ def create(path, title=None, version=None, template="code", display=None):
         raise ValueError("Expected a folder and an optional title")
     if template not in TEMPLATES:
         raise ValueError("Expected a template: " + ", ".join(TEMPLATES))
+    if template == "3d":
+        if display not in (None, ["color"]):
+            raise ValueError("A 3D game is for color consoles")
+        display = ["color"]
     display = list(DISPLAYS) if display is None else display
     if not isinstance(display, list) or not display or any(d not in DISPLAYS for d in display):
         raise ValueError("Choose a color or mono display, or both")
@@ -92,6 +96,10 @@ def create(path, title=None, version=None, template="code", display=None):
             shutil.rmtree(made)
             shutil.copytree(Path(__file__).with_name("templates") / template, made)
         manifest["display"] = [d for d in DISPLAYS if d in display]
+        if template == "3d":
+            requires = manifest.setdefault("requires", {})
+            requires["features"] = [*requires.get("features", []), "3d"]
+            manifest["ram"] = max(manifest.get("ram", 0), 118784)  # the canvas and the 3D frame
         (made / "game.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         files.guide(made)
         made.rename(root)
