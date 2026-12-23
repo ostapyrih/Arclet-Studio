@@ -208,7 +208,7 @@ class StoreTest(unittest.TestCase):
                 state = use("server_release", action=action)
             self.assertEqual(len(state["targets"]), 2)
             self.token = None
-            with self.assertRaisesRegex(mcp.Failure, "Store page"):
+            with self.assertRaisesRegex(mcp.Failure, "Settings, Account"):
                 use("server_release", action="submit")
         self.assertFalse(self.server.submitted)
 
