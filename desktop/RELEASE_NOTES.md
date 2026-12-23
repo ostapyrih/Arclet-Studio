@@ -1,61 +1,59 @@
-Compact devices, one place for files and assets, and components that say what they are for. Comes with Core 0.2.17.
+One undo for everything, a run of the scene you edit, and live values by a click in the game. Comes with Core 0.2.18.
 
 **Update in the program:** Settings → Updates. From 0.1.6 or older, install this version once with the installer.
 
+**Editor**
+- Ctrl+Z undoes scenes and files in one history, and brings back a deleted file.
+- Next to Run, choose the whole game or the open scene.
+- Click an object in the running game, in 2D or 3D, to see its live values.
+- Errors are short messages over the panels, in your language for the known ones. The Console no longer jumps forward.
+- The Inspector shows one thing, a file or an object. The buttons of a prefab are at the top.
+- The hierarchy has icons, search and a menu under the right button.
+- Files: choose several with Ctrl or Shift, duplicate with Ctrl+D, see scenes as pictures.
+- One View menu for the panels, an errors-only filter in the Console, `main.cpp` first in a game with its own code, templates in the empty manager.
+
 **Fixed**
-- "Install a compatible SDK first" for an SDK that was just installed: a new game sees it at once, and downloads the SDK by itself when there is none.
-
-**Manager**
-- Projects, account, SDK, updates and look are in one window again. Devices stay a window of their own.
-
-**Devices**
-- A narrow window with a list: name, screen, state, start or stop, and the rest under ⋮. A running console is shown above it with its power, HOME and sound buttons.
-
-**Project panel**
-- Folders on the left, the files of the open one on the right as pictures or a list. Drag a file onto the scene, into a field of the Inspector or to another folder, listen to sounds on their tiles, and find every action under ⋮ or the right button.
-- A new prefab is a file at once. Deleting a prefab leaves its objects in the scenes as ordinary ones, and "Unpack" does that for one object.
-- A picture or sound is deleted together with its asset. When something still needs it, the dialog says which object and scene.
-
-**Add component**
-- Groups, icons, search and a short explanation for each component. What cannot be added yet says what is missing. Adding an object to the scene looks the same.
+- A Store field that could not be saved stops the upload or review instead of sending the old text. What you typed stays.
+- After a Core failure a game chosen for Development no longer runs in Local by itself.
+- Saving code never replaces a file that an agent, Git or another editor changed or deleted meanwhile. Studio keeps both and asks.
+- An operation that hangs can be stopped, and Core restarted. A long build is not cut by time.
 
 **Mac**
-- `ArcletStudio-0.1.14-arm64.dmg` for Apple silicon, `-x64.dmg` for Intel, macOS 13 or newer. There is no Apple certificate, so allow the first start once: System Settings → Privacy & Security → Open Anyway.
+- `ArcletStudio-0.1.15-arm64.dmg` for Apple silicon, `-x64.dmg` for Intel, macOS 13 or newer. There is no Apple certificate, so allow the first start once: System Settings → Privacy & Security → Open Anyway.
 
-Checked with automatic tests on Windows and Linux and in the window on Linux with a virtual console. Not checked yet: the new windows by hand on Windows and Mac.
+Checked with automatic tests on Windows and Linux; the editor also by hand in the window on Linux. Not checked by hand: Windows and Mac.
 
-New installation: `ArcletStudio-Setup-0.1.14.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.14_amd64.deb` for Ubuntu 22.04+ and Debian 12+. Your projects, settings and virtual consoles stay.
+New installation: `ArcletStudio-Setup-0.1.15.exe` for Windows 10 and 11, `sudo apt install ./arclet-studio_0.1.15_amd64.deb` for Ubuntu 22.04+ and Debian 12+. Your projects, settings and virtual consoles stay.
 
 The Windows program has no Microsoft certificate yet, so SmartScreen may ask: More info → Run anyway. The `desktop-*` archives are for the updater, you do not need them.
 
 ## Українською
 
-Компактні пристрої, одне місце для файлів і асетів, і компоненти, які пояснюють, для чого вони. Разом із Core 0.2.17.
+Одне скасування на все, запуск сцени, яку редагуєш, і живі значення одним кліком у грі. Разом із Core 0.2.18.
 
 **Оновлення в програмі:** «Налаштування» → «Оновлення». З 0.1.6 і старіших один раз постав цю версію інсталятором.
 
+**Редактор**
+- Ctrl+Z скасовує зміни у сценах і файлах однією історією й повертає видалений файл.
+- Біля «Запустити» вибери всю гру або відкриту сцену.
+- Клацни обʼєкт у запущеній грі, у 2D чи 3D, щоб побачити його живі значення.
+- Помилки показуються коротко поверх панелей, відомі перекладені. «Консоль» більше не вискакує сама.
+- Інспектор показує щось одне: файл або обʼєкт. Кнопки префаба вгорі.
+- Ієрархія має іконки, пошук і меню на правій кнопці.
+- Файли: вибирай кілька із Ctrl або Shift, дублюй через Ctrl+D, сцени видно картинками.
+- Одне меню «Вигляд» для панелей, фільтр помилок у «Консолі», гра з коду відкривається на `main.cpp`, шаблони в порожньому менеджері.
+
 **Виправлено**
-- «Спершу встанови сумісний SDK», хоча SDK щойно встановлено: нова гра бачить його одразу, а якщо SDK немає, завантажує сама.
-
-**Менеджер**
-- Проєкти, акаунт, SDK, оновлення й вигляд знову в одному вікні. «Пристрої» лишаються окремим.
-
-**Пристрої**
-- Вузьке вікно зі списком: назва, екран, стан, запуск або зупинка, решта під ⋮. Увімкнена консоль показується над списком із кнопками вимкнення, HOME і звуку.
-
-**Панель «Проєкт»**
-- Ліворуч папки, праворуч файли відкритої, картинками або списком. Перетягуй файл на сцену, в поле інспектора чи в іншу папку, слухай звуки на плитках, а всі дії шукай під ⋮ або на правій кнопці.
-- Новий префаб одразу стає файлом. Якщо видалити префаб, його обʼєкти лишаються у сценах звичайними; «Розпакувати» робить це для одного обʼєкта.
-- Картинка чи звук видаляється разом з асетом. Якщо він ще потрібен, діалог назве обʼєкт і сцену.
-
-**Додати компонент**
-- Групи, іконки, пошук і коротке пояснення до кожного компонента. Недоступний каже, чого бракує. Додавання обʼєкта в сцену виглядає так само.
+- Поле Store, яке не збереглося, зупиняє завантаження чи ревʼю, і старий текст не відправляється. Введене лишається.
+- Після збою Core гра, вибрана для Development, більше не запускається сама в Local.
+- Збереження коду не перезаписує файл, який тим часом змінив чи видалив агент, Git або інший редактор. Studio лишає обидві версії й питає.
+- Операцію, що зависла, можна зупинити, а Core перезапустити. Довга збірка за часом не обривається.
 
 **Mac**
-- `ArcletStudio-0.1.14-arm64.dmg` для Apple Silicon, `-x64.dmg` для Intel, macOS 13 або новіша. Сертифіката Apple немає, тому перший запуск треба один раз дозволити: «Системні параметри» → «Приватність і безпека» → «Однаково відкрити».
+- `ArcletStudio-0.1.15-arm64.dmg` для Apple Silicon, `-x64.dmg` для Intel, macOS 13 або новіша. Сертифіката Apple немає, тому перший запуск треба один раз дозволити: «Системні параметри» → «Приватність і безпека» → «Однаково відкрити».
 
-Перевірено автотестами на Windows і Linux та у вікні на Linux з віртуальною консоллю. Ще не перевірено: нові вікна вручну на Windows і Mac.
+Перевірено автотестами на Windows і Linux, редактор ще й вручну у вікні на Linux. Вручну не перевірено: Windows і Mac.
 
-Нове встановлення: `ArcletStudio-Setup-0.1.14.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.14_amd64.deb` для Ubuntu 22.04+ і Debian 12+. Проєкти, налаштування й віртуальні консолі лишаються.
+Нове встановлення: `ArcletStudio-Setup-0.1.15.exe` для Windows 10 і 11, `sudo apt install ./arclet-studio_0.1.15_amd64.deb` для Ubuntu 22.04+ і Debian 12+. Проєкти, налаштування й віртуальні консолі лишаються.
 
 Програма поки без сертифіката Microsoft, тому SmartScreen може перепитати: «Докладніше» → «Однаково запустити». Архіви `desktop-*` потрібні лише для оновлень, завантажувати їх не треба.
