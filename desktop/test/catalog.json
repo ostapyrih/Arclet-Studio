@@ -203,7 +203,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Sprite": {
    "fields": {
@@ -231,7 +233,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Animation": {
    "fields": {
@@ -247,7 +251,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Tiles": {
    "fields": {
@@ -287,7 +293,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Shape": {
    "fields": {
@@ -333,7 +341,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Layer": {
    "fields": {
@@ -366,7 +376,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Particles": {
    "fields": {
@@ -434,7 +446,9 @@
    },
    "scene": false,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": true
   },
   "Box": {
    "fields": {
@@ -472,7 +486,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Body": {
    "fields": {
@@ -521,7 +537,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Path": {
    "fields": {
@@ -562,7 +580,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Life": {
    "fields": {
@@ -587,7 +607,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
   },
   "Spawner": {
    "fields": {
@@ -629,7 +651,9 @@
    },
    "scene": false,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": false
   },
   "Count": {
    "fields": {
@@ -667,7 +691,9 @@
    },
    "scene": false,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": false
   },
   "Condition": {
    "fields": {
@@ -695,7 +721,9 @@
    },
    "scene": false,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": false
   },
   "Script": {
    "fields": {
@@ -706,7 +734,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
   },
   "Sound": {
    "fields": {
@@ -762,7 +792,9 @@
    },
    "scene": false,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": false
   },
   "Camera": {
    "fields": {
@@ -795,7 +827,9 @@
    },
    "scene": true,
    "single": true,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Exit": {
    "fields": {
@@ -830,7 +864,9 @@
    },
    "scene": true,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
   },
   "Entry": {
    "fields": {
@@ -842,7 +878,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
   },
   "Transition": {
    "fields": {
@@ -867,7 +905,9 @@
    },
    "scene": true,
    "single": false,
-   "several": true
+   "several": true,
+   "space": false,
+   "flat": false
   },
   "Screen": {
    "fields": {
@@ -890,7 +930,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Text": {
    "fields": {
@@ -930,7 +972,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Button": {
    "fields": {
@@ -946,7 +990,9 @@
    },
    "scene": false,
    "single": false,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": true
   },
   "Background": {
    "fields": {
@@ -965,7 +1011,9 @@
    },
    "scene": true,
    "single": true,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
   },
   "Fade": {
    "fields": {
@@ -993,7 +1041,250 @@
    },
    "scene": true,
    "single": true,
-   "several": false
+   "several": false,
+   "space": false,
+   "flat": false
+  },
+  "Position3D": {
+   "fields": {
+    "x": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "y": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "z": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "yaw": {
+     "kind": "int",
+     "min": -360,
+     "max": 360,
+     "new": 0
+    },
+    "pitch": {
+     "kind": "int",
+     "min": -360,
+     "max": 360,
+     "new": 0
+    },
+    "roll": {
+     "kind": "int",
+     "min": -360,
+     "max": 360,
+     "new": 0
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false,
+   "space": true,
+   "flat": false
+  },
+  "Model": {
+   "fields": {
+    "asset": {
+     "kind": "asset",
+     "types": [
+      "model"
+     ],
+     "optional": false,
+     "new": null
+    },
+    "scale": {
+     "kind": "int",
+     "min": 1,
+     "max": 10000,
+     "new": 100
+    },
+    "shadow": {
+     "kind": "bool",
+     "new": true
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false,
+   "space": true,
+   "flat": false
+  },
+  "Box3D": {
+   "fields": {
+    "width": {
+     "kind": "int",
+     "min": 1,
+     "max": 32767,
+     "new": 16
+    },
+    "height": {
+     "kind": "int",
+     "min": 1,
+     "max": 32767,
+     "new": 16
+    },
+    "depth": {
+     "kind": "int",
+     "min": 1,
+     "max": 32767,
+     "new": 16
+    },
+    "x": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "y": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "z": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    },
+    "solid": {
+     "kind": "bool",
+     "new": false
+    },
+    "tag": {
+     "kind": "tag",
+     "new": ""
+    },
+    "touches": {
+     "kind": "tag",
+     "new": ""
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false,
+   "space": true,
+   "flat": false
+  },
+  "Spin": {
+   "fields": {
+    "yaw": {
+     "kind": "int",
+     "min": -3600,
+     "max": 3600,
+     "new": 90
+    },
+    "pitch": {
+     "kind": "int",
+     "min": -3600,
+     "max": 3600,
+     "new": 0
+    },
+    "roll": {
+     "kind": "int",
+     "min": -3600,
+     "max": 3600,
+     "new": 0
+    }
+   },
+   "scene": false,
+   "single": false,
+   "several": false,
+   "space": true,
+   "flat": false
+  },
+  "Camera3D": {
+   "fields": {
+    "object": {
+     "kind": "object",
+     "optional": true,
+     "new": null
+    },
+    "turn": {
+     "kind": "bool",
+     "new": false
+    },
+    "smooth": {
+     "kind": "int",
+     "min": 0,
+     "max": 2000,
+     "new": 0
+    },
+    "horizon": {
+     "kind": "int",
+     "min": 0,
+     "max": 119,
+     "new": 60
+    }
+   },
+   "scene": true,
+   "single": true,
+   "several": false,
+   "space": true,
+   "flat": false
+  },
+  "Light3D": {
+   "fields": {
+    "yaw": {
+     "kind": "int",
+     "min": -360,
+     "max": 360,
+     "new": -30
+    },
+    "pitch": {
+     "kind": "int",
+     "min": -90,
+     "max": 90,
+     "new": 45
+    },
+    "intensity": {
+     "kind": "int",
+     "min": 0,
+     "max": 255,
+     "new": 192
+    },
+    "ambient": {
+     "kind": "int",
+     "min": 0,
+     "max": 255,
+     "new": 64
+    },
+    "shadow": {
+     "kind": "choice",
+     "values": [
+      "none",
+      "floor",
+      "map"
+     ],
+     "optional": false,
+     "new": "none"
+    },
+    "strength": {
+     "kind": "int",
+     "min": 0,
+     "max": 255,
+     "new": 112
+    },
+    "floor": {
+     "kind": "int",
+     "min": -32768,
+     "max": 32767,
+     "new": 0
+    }
+   },
+   "scene": true,
+   "single": true,
+   "several": false,
+   "space": false,
+   "flat": false
   }
  },
  "clip": {

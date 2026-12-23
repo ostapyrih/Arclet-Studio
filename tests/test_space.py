@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import arclet_sdk as sdk
-from arclet_studio import components, play, space
+from arclet_studio import components, play, scenes, space
 from arclet_studio.core import Core
 
 TEMPLATE = Path(components.__file__).parent / "templates/3d"
@@ -107,6 +107,18 @@ class SpaceTest(unittest.TestCase):
         self.do(dict(op="add", id="score", value=dict(type="Spin")), refused="add a Position3D first")
         self.do(dict(op="add", id="crate1", value=dict(type="Camera3D")), refused="only one Camera3D")
         self.do(dict(op="add", id="robot", value=dict(type="Model", asset="hop")), refused="expected model, not sample")
+
+    @patch("arclet_studio.projects.validate")  # asks the installed SDK
+    def test_a_game_without_3d(self, _):
+        with self.assertRaisesRegex(ValueError, 'game.json: scenes/island.scene.json has objects in 3D'):
+            scenes.inspect(self.root)
+        self.assertTrue(self.rpc["scene.space"]()["space"])
+        scenes.inspect(self.root)
+        meta = json.loads((self.root / "game.json").read_bytes())
+        self.assertEqual((meta["display"], meta["requires"]["features"], meta["ram"]), (["color"], ["3d"], 118784))
+        kept = (self.root / "game.json").read_bytes()
+        self.rpc["scene.space"]()
+        self.assertEqual((self.root / "game.json").read_bytes(), kept)
 
     def test_prefab_keeps_the_place(self):
         self.do(dict(op="prefab", id="crate1", prefab="crate", name="Crate"))

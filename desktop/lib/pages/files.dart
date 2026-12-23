@@ -20,6 +20,7 @@ const _icons = {
   'prefab': Icons.widgets_outlined,
   'script': Icons.code_rounded,
   'image': Icons.image_outlined,
+  'model': Icons.view_in_ar_outlined,
   'sound': Icons.music_note_outlined,
   'text': Icons.notes_rounded,
   'file': Icons.insert_drive_file_outlined,
@@ -30,6 +31,8 @@ IconData kindIcon(String path) {
   final low = path.toLowerCase();
   return _icons[low.endsWith('.png')
       ? 'image'
+      : low.endsWith('.obj')
+      ? 'model'
       : low.endsWith('.wav')
       ? 'sound'
       : RegExp(r'\.(c|cc|cpp|h|hpp)$').hasMatch(low)

@@ -276,7 +276,7 @@ class _NewGameState extends State<NewGame> {
       title.text.trim(),
       chosen,
       template: template,
-      display: [...displays],
+      display: [if (template == '3d') 'color' else ...displays],
       repository: repository,
     );
     if (!mounted) return;
@@ -347,7 +347,7 @@ class _NewGameState extends State<NewGame> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final MapEntry(key: made, value: names) in const {
-              'scenes': ['2d', 'platformer'],
+              'scenes': ['2d', 'platformer', '3d'],
               'code': ['code'],
             }.entries) ...[
               Text(context.t('made_$made'), style: context.heading),
@@ -408,10 +408,15 @@ class _NewGameState extends State<NewGame> {
                 for (final name in const ['color', 'mono'])
                   FilterChip(
                     label: Text(context.t('display_$name')),
-                    selected: displays.contains(name),
-                    onSelected: (on) => setState(
-                      () => on ? displays.add(name) : displays.remove(name),
-                    ),
+                    selected: template == '3d'
+                        ? name == 'color'
+                        : displays.contains(name),
+                    onSelected: template == '3d'
+                        ? null
+                        : (on) => setState(
+                            () =>
+                                on ? displays.add(name) : displays.remove(name),
+                          ),
                   ),
               ],
             ),

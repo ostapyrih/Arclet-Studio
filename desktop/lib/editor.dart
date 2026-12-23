@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'core.dart';
 import 'sheet.dart';
+import 'space.dart';
 import 'studio.dart';
 
 enum Brush { draw, area, erase }
@@ -28,8 +30,18 @@ class SceneEditor extends ChangeNotifier {
   /// Every graphic of the game with all its frames, by asset ID.
   Map<String, Sheet> art = const {};
 
+  /// The models and textures of a game in 3D.
+  Map<String, Model3> models = const {};
+  Map<String, Texture3> textures = const {};
+
+  /// What the 3D camera of the scene sees at the start, as the console draws
+  /// it: transparent where there is nothing.
+  ui.Image? shot;
+  int _shots = 0;
+
   /// The game's colours, by their numbers.
   List<int> palette = defaultPalette;
+  Colours colours = Colours(defaultPalette);
 
   /// What components and script fields hold, as Core describes them.
   Json catalog = const {};
@@ -58,7 +70,7 @@ class SceneEditor extends ChangeNotifier {
   Set<String> get tags => {
     for (final doc in [...scenes, ...prefabs])
       for (final Json o in doc['objects'])
-        if (component(o, 'Box') case final Json box)
+        if (component(o, 'Box') ?? component(o, 'Box3D') case final Json box)
           for (final key in ['tag', 'touches'])
             if ('${box[key] ?? ''}'.isNotEmpty) box[key],
   };
@@ -107,6 +119,53 @@ class SceneEditor extends ChangeNotifier {
   Json? component(Json? object, String type) => List<Json>.from(
     object?['components'] ?? const [],
   ).where((c) => c['type'] == type).firstOrNull;
+
+  /// Whether the scene has something in 3D.
+  bool get deep =>
+      (layout?['objects'] as List? ?? const []).any((o) => o['place'] != null);
+
+  /// Where an object is in the world, or null when it is flat.
+  Place? spot(String? id) => switch (placed(id)?['place']) {
+    final List place => Place.list(place),
+    _ => null,
+  };
+
+  /// What the scene draws in 3D. The tag of an object is its number, from 1.
+  List<Draw3> draws({
+    Map<String, Place> moved = const {},
+    double resized = 1,
+    Set<String> sized = const {},
+  }) => [
+    for (final (i, Json o) in List<Json>.from(
+      layout?['objects'] ?? const [],
+    ).indexed)
+      if (o['visible'] != false)
+        for (final m in o['models'] ?? const [])
+          if (models[m['asset']] case final Model3 model)
+            Draw3(
+              model,
+              follow(o, Place.list(m['place']), moved),
+              scale: m['scale'] / 100 * (sized.contains(o['id']) ? resized : 1),
+              shadow: m['shadow'],
+              tag: i + 1,
+            ),
+  ];
+
+  /// The place of a part of [object] while the object is being moved.
+  static Place follow(Json object, Place part, Map<String, Place> moved) {
+    final to = moved[object['id']];
+    if (to == null) return part;
+    return to.nested(Place.list(object['place']).relative(part));
+  }
+
+  /// Where the shadow is made: around what the camera follows, or before it.
+  Vec get focus {
+    final Json? camera = layout?['camera'];
+    if (camera == null) return Vec.zero;
+    if (spot(camera['object']) case final Place who) return who.point;
+    final eye = Place.list(camera['place']);
+    return eye.point + eye.turn.forward * 128;
+  }
 
   /// The tile layer of the selected object.
   Json? get layer => component(selected, 'Tiles');
@@ -225,6 +284,31 @@ class SceneEditor extends ChangeNotifier {
     }
     layout = id == null ? null : await _call('scene.layout', {'id': id});
     await _pictures();
+    await _shoot();
+  }
+
+  Future<void> _shoot() async {
+    final number = ++_shots;
+    final Json? camera = layout?['camera'];
+    ui.Image? next;
+    if (camera != null && studio.prefs.display != 'mono') {
+      final picture = Picture3(160, 120)
+        ..draw(
+          draws(),
+          textures,
+          Eye.game(Place.list(camera['place']), camera['horizon']),
+          Sun(layout!['light']),
+          focus: focus,
+        );
+      next = await picture.image(picture.paint(colours));
+    }
+    if (number != _shots || _closed) {
+      next?.dispose();
+      return;
+    }
+    final old = shot;
+    shot = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
   /// Converted pictures change only with the assets and the display.
@@ -233,9 +317,23 @@ class SceneEditor extends ChangeNotifier {
     final key = '$mono ${files['assets.json']} $bindings ${studio.artRevision}';
     if (key == _artFor) return;
     final next = <String, Sheet>{};
-    for (final asset in bound(graphic).keys) {
+    final shapes = <String, Model3>{}, paints = <String, Texture3>{};
+    final old = colours;
+    palette = defaultPalette;
+    for (final asset in bound(const [...graphic, 'model']).keys) {
       try {
         final art = await _call('editor.preview', {'id': asset});
+        palette = List<int>.from(art['palette'] ?? defaultPalette);
+        if (art['model'] case final Json model) {
+          final made = shapes[asset] = Model3(model);
+          for (final e in (art['textures'] as Json).entries) {
+            paints[e.key] ??= Texture3(e.value);
+          }
+          colours = Colours(palette);
+          final face = await portrait(made, paints, colours, 56);
+          next[asset] = Sheet(face, 1, 56, 56, 1);
+          continue;
+        }
         final Json variants = art['variants'];
         next[asset] = await Sheet.sprite(
           (mono ? variants['art_mono'] : null) ??
@@ -244,13 +342,15 @@ class SceneEditor extends ChangeNotifier {
           art['palette'],
           mono,
         );
-        palette = List<int>.from(art['palette'] ?? defaultPalette);
       } catch (e) {
         error = errorText(e); // The others still show.
       }
     }
     final previous = art.values.toList();
     art = next;
+    models = shapes;
+    textures = paints;
+    colours = '${old.palette}' == '$palette' ? old : Colours(palette);
     _artFor = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final sheet in previous) {
@@ -300,7 +400,9 @@ class SceneEditor extends ChangeNotifier {
     String? then,
     bool follow = false,
   }) => _run(() async {
-    final reply = await _call('editor.apply', {'changes': changes()});
+    final wanted = changes();
+    if (wanted.isEmpty) return;
+    final reply = await _call('editor.apply', {'changes': wanted});
     if (reply['applied'] != true) {
       final Json problem = reply['diagnostic'];
       throw StateError(
@@ -395,10 +497,11 @@ class SceneEditor extends ChangeNotifier {
     List<Json> components, {
     int x = 0,
     int y = 0,
+    Place? place,
     String? prefab,
   }) {
     final made = {
-      ..._object(name, x, y, [
+      ..._object(name, x, y, place, [
         for (final c in components) {'id': fresh(), ...c},
       ]),
       'prefab': ?prefab,
@@ -408,11 +511,13 @@ class SceneEditor extends ChangeNotifier {
     ], then: made['id']);
   }
 
-  Json _object(String name, int? x, int? y, List<Json> more) => {
+  Json _object(String name, int x, int y, Place? place, List<Json> more) => {
     'id': fresh(),
     'name': name,
     'components': [
-      {'id': fresh(), 'type': 'Position2D', 'x': x ?? 0, 'y': y ?? 0},
+      place == null
+          ? {'id': fresh(), 'type': 'Position2D', 'x': x, 'y': y}
+          : {'id': fresh(), 'type': 'Position3D', ...place.json},
       ...more,
     ],
   };
@@ -508,6 +613,85 @@ class SceneEditor extends ChangeNotifier {
     );
   }
 
+  // In 3D
+
+  /// Puts objects at places of the world. What is under them comes along.
+  Future<bool> settle(Map<String, Place> places) => _edit(
+    () => [
+      for (final MapEntry(key: id, value: world) in places.entries)
+        ..._settle(id, world),
+    ],
+  );
+
+  List<Json> _settle(String id, Place world) {
+    final object = objects.firstWhere((o) => o['id'] == id);
+    final around = spot(object['parent']);
+    final to = (around?.relative(world) ?? world).json;
+    final own = component(object, 'Position3D');
+    return own == null
+        ? [
+            {
+              'op': 'add',
+              'id': id,
+              'value': {'id': fresh(), 'type': 'Position3D', ...to},
+            },
+          ]
+        : [
+            for (final e in to.entries)
+              if (own[e.key] != e.value)
+                {
+                  'op': 'set',
+                  'id': own['id'],
+                  'field': e.key,
+                  'value': e.value,
+                },
+          ];
+  }
+
+  /// Moves the selected objects in the world by whole units.
+  Future<bool> shift(int dx, int dy, int dz) => settle({
+    for (final id in roots)
+      if (spot(id) case final Place at)
+        id: Place(at.x + dx, at.y + dy, at.z + dz, at.yaw, at.pitch, at.roll),
+  });
+
+  /// Makes the model and the box of the selected objects larger or smaller.
+  Future<bool> resize(double by) => _edit(() {
+    final changes = <Json>[];
+    for (final object in objects.where((o) => chosen.contains(o['id']))) {
+      final inside = prefab(object['prefab'])?['objects'] as List?;
+      for (final (Json? owner, instance) in [
+        (object, false),
+        (inside?.firstOrNull as Json?, true),
+      ]) {
+        for (final (type, fields, most) in const [
+          ('Model', ['scale'], 10000),
+          ('Box3D', ['width', 'height', 'depth', 'x', 'y', 'z'], 32767),
+        ]) {
+          final part = component(owner, type);
+          if (part == null) continue;
+          final Json now = {
+            ...part,
+            if (instance) ...?object['overrides']?[part['id']],
+          };
+          for (final key in fields) {
+            final int old = now[key], place = 'xyz'.contains(key) ? -32768 : 1;
+            final next = (old * by).round().clamp(place, most);
+            if (next == old) continue;
+            changes.add({
+              'op': instance ? 'override' : 'set',
+              'id': instance ? object['id'] : part['id'],
+              if (instance) 'component': part['id'],
+              'field': key,
+              'value': next,
+            });
+          }
+        }
+      }
+    }
+    return changes;
+  });
+
   List<Json> _shift(String id, int dx, int dy) {
     final item = objects.firstWhere((o) => o['id'] == id);
     final spot = List<Json>.from(
@@ -540,6 +724,7 @@ class SceneEditor extends ChangeNotifier {
       sheet.image.dispose();
     }
     letters?.sheet.image.dispose();
+    shot?.dispose();
     super.dispose();
   }
 }

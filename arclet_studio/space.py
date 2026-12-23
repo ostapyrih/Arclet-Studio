@@ -52,6 +52,19 @@ def relative(outer, world):
     return (*at, *angles([[sum(a * b for a, b in zip(part, row)) for row in m] for part in n]))
 
 
+def ready(meta):
+    """Whether a game asks the console for 3D."""
+    requires = meta.get("requires")
+    return isinstance(requires, dict) and "3d" in (requires.get("features") or [])
+
+
+def enable(meta):
+    """The manifest of the same game in 3D: for color displays, with memory for the canvas and the 3D frame."""
+    requires = dict(meta.get("requires") or {})
+    requires["features"] = [f for f in requires.get("features") or [] if f != "3d"] + ["3d"]
+    return dict(meta, display=["color"], requires=requires, ram=max(meta.get("ram") or 0, 118784))
+
+
 def of(component):
     return tuple(component[k] for k in AXES)
 

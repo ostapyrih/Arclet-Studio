@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'core.dart';
+import 'space.dart';
 
 int _rgb(int r, int g, int b) => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
 
@@ -103,6 +104,13 @@ class Sheet {
           : colors[index];
     });
   }
+
+  /// A texture of a model as the game has it.
+  static Future<Sheet> texture(Texture3 t) =>
+      make(t.width, t.height, 1, false, (_, x, y) {
+        final color = t.pixels[y * t.width + x];
+        return color == t.hole ? -1 : color;
+      });
 
   /// The letters of a converted SDK font, in the order of their codes.
   static Future<Sheet> font(Json font, int color) {

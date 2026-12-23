@@ -19,7 +19,8 @@ SKIP = {"__pycache__", "node_modules"}
 SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".key", ".pem"}
 LIMIT = 5000
 FILE_LIMIT = 4 << 20
-KINDS = {"script": {".c", ".cc", ".cpp", ".h", ".hpp", ".ino"},
+KINDS = {"model": {".obj"},
+         "script": {".c", ".cc", ".cpp", ".h", ".hpp", ".ino"},
          "image": {".png"},
          "sound": {".wav", ".song"},
          "text": {".json", ".csv", ".txt", ".md", ".bdf"}}

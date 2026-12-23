@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 import arclet_sdk as sdk
-from . import ENGINE_ABI, check_sdk, game_abi, object_cache, objects, supported
+from . import ENGINE_ABI, check_sdk, game_abi, object_cache, objects, space, supported
 from . import files, platform_io
 from . import tools as packages, usb
 
@@ -97,9 +97,7 @@ def create(path, title=None, version=None, template="code", display=None):
             shutil.copytree(Path(__file__).with_name("templates") / template, made)
         manifest["display"] = [d for d in DISPLAYS if d in display]
         if template == "3d":
-            requires = manifest.setdefault("requires", {})
-            requires["features"] = [*requires.get("features", []), "3d"]
-            manifest["ram"] = max(manifest.get("ram", 0), 118784)  # the canvas and the 3D frame
+            manifest = space.enable(manifest)
         (made / "game.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         files.guide(made)
         made.rename(root)

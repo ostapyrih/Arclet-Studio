@@ -806,7 +806,7 @@ class Studio extends ChangeNotifier {
     final row = entry;
     Json? found;
     try {
-      if (const {'image', 'sound', 'text'}.contains(row?['kind'])) {
+      if (const {'image', 'model', 'sound', 'text'}.contains(row?['kind'])) {
         found = await core!.call('asset.inspect', {'path': row!['path']});
         if (found!['assets'].isEmpty && found['types'].isEmpty) found = null;
       }
@@ -982,17 +982,46 @@ class Studio extends ChangeNotifier {
 
   /// Files dropped on the window or picked together. Pictures and samples come
   /// first: maps and songs are made of them.
+  /// Lets the game have objects in 3D.
+  Future<bool> enableSpace() async {
+    var done = false;
+    await _guard(() async {
+      await _saveScenes();
+      features = await core!.call('scene.space');
+      done = true;
+      await _files();
+    }, running: true);
+    return done;
+  }
+
   Future<void> importFiles(List<String> sources, String folder) async {
     lastError = null;
     String? failed;
     int order(String path) =>
-        RegExp(r'\.(csv|song)$', caseSensitive: false).hasMatch(path) ? 1 : 0;
+        RegExp(r'\.(csv|song)$', caseSensitive: false).hasMatch(path)
+        ? 1
+        : RegExp(r'\.obj$', caseSensitive: false).hasMatch(path)
+        ? -1
+        : 0;
+    // A model brings its materials and pictures itself.
+    final models = sources.any((path) => order(path) == -1);
+    sources = [
+      for (final path in sources)
+        if (!path.toLowerCase().endsWith('.mtl')) path,
+    ];
     await _guard(() async {
       await _saveScenes();
       for (final source in [
+        ...sources.where((path) => order(path) == -1),
         ...sources.where((path) => order(path) == 0),
         ...sources.where((path) => order(path) == 1),
       ]) {
+        final name = source.split(RegExp(r'[/\\]')).last;
+        if (models &&
+            order(source) == 0 &&
+            File('$path/$folder/$name').existsSync()) {
+          continue;
+        }
         try {
           final Json made = await core!.call('project.add', {
             'kind': 'asset',

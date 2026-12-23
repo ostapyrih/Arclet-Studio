@@ -477,7 +477,7 @@ def scene_edit(s, changes):
     """Change scenes. Objects are drawn in list order, x and y are relative to the parent object.
 Add an object to a scene: {"op":"add","id":"level1","value":{"name":"Hero","components":[{"type":"Position2D","x":40,"y":100},{"type":"Sprite","asset":"hero_art"},{"type":"Script","source":"scripts/hero.cpp","values":{"speed":2}}]}}.
 Add a component: the same with an object's id. An object has at most one of Sprite, Tiles, Animation and Shape, and one Script. Fields you leave out get their usual values; scene_components lists all types: Position2D, Sprite, Animation, Tiles, Shape, Layer (draw order, parallax, repetition), Particles, Background, Fade, Box (solid, floors one can jump through, a tag and which tag it notices), Body (speed, gravity, walls), Path (moving platforms), Life (when it goes away), Spawner (makes objects from a prefab), Count and Condition (numbers of the game), Script, Sound, Camera, Exit, Entry, Transition, Screen, Text, Button.
-3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (one per scene, needed; what follows an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. The game needs "3d" in game.json requires.features and a color display. Read sdk_docs "3d" and "scenes" first.
+3D: an object with a Position3D (x right, y up, z forward, in whole units; yaw, pitch and roll in degrees), and everything under it, is in 3D. It takes Model (an OBJ asset), Box3D (its size for touching and walls), Spin, Camera3D (one per scene, needed; what follows an object) and Script, not the flat components such as Sprite, Box or Text. Light3D is on any object, once. Flat objects of the same scene are drawn over the world, or behind it with a Layer order below 0. A game not made in 3D first needs scene_enable with space. Read sdk_docs "3d" and "scenes" first.
 Paint a level: {"op":"paint","id":TILES_COMPONENT,"cells":[[column,row,tile],...]}; the layer grows as needed.
 Numbers of the whole game, such as coins and lives: {"op":"value","id":"coins","value":{"start":0,"save":false}}. Count changes one at an event, a Condition shows its object only while one is large or small enough, a Text shows it as {coins}, a script uses world.value("coins"). Prefer these components to a script.
 Prefabs: {"op":"prefab","id":OBJECT,"prefab":"enemy","name":"Enemy"} turns an object with its children into a prefab and an instance of it; more instances are objects with "prefab":"enemy". Change one instance: {"op":"override","id":INSTANCE,"component":COMPONENT_OF_PREFAB,"field":"speed","value":3}; reset drops such changes, promote moves them into the prefab.
@@ -528,9 +528,11 @@ def scene_find(s, id=None, buttons=None):
     return s.call("editor.references", id=id) if id is not None else s.call("editor.trace", buttons=buttons)
 
 
-@tool("scene.initialize")
-def scene_enable(s):
+@tool("scene.initialize scene.space", space=flag("Allow 3D in a game that already has scenes: adds 3d to game.json and leaves only color displays"))
+def scene_enable(s, space=False):
     """Make a game of scenes: an empty scene, studio.json and folders. Refused while the game has its own game_main: a game is made of scenes or of its own code, never both."""
+    if space:
+        return s.call("scene.space")
     preview = s.call("scene.initialize")
     made = s.call("scene.initialize", confirm=preview["confirm"])
     return dict(created=[*made["directories"], *made["create"]])

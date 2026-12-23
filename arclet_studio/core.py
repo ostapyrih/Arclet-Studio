@@ -16,7 +16,7 @@ import threading
 
 import arclet_sdk as sdk
 from . import object_cache
-from . import assets, components, devices, files, git, github, hints, listing, objects, picture, play, projects, platform_io, scenes, services, tools
+from . import assets, components, devices, files, git, github, hints, listing, objects, picture, play, projects, platform_io, scenes, services, space, tools
 from .console import SOUND
 from .inspector import Inspector
 from .account import Account, CHIPS
@@ -328,7 +328,7 @@ class Core:
         seats = policy.get("max_players")
         seats = seats if type(seats) is int else 0
         runtime = bool(meta.get("server")) and policy.get("wasm") is True and 1 <= seats <= 32
-        return dict(services=sorted(self.services(root)), scenes=(root / "studio.json").is_file(),
+        return dict(services=sorted(self.services(root)), scenes=(root / "studio.json").is_file(), space=space.ready(meta),
                     achievements=bool(declarations(root)), runtime=runtime,
                     pair=seats >= 2 and (runtime or bool(policy.get("relay"))))
 
@@ -877,6 +877,15 @@ class Core:
         self.idle()
         return scenes.initialize(self.project(), confirm)
 
+    def enable_space(self):
+        """The game may have objects in 3D from now on."""
+        root = self.project()
+        self.idle()
+        meta = json.loads((root / "game.json").read_text(encoding="utf-8"))
+        if not space.ready(meta):
+            files.write(root, "game.json", json.dumps(space.enable(meta), ensure_ascii=False, indent=2) + "\n")
+        return self.features(root)
+
     def methods(self):
         return {
             "performance.read": self.performance_read,
@@ -900,7 +909,7 @@ class Core:
             "editor.references": lambda id: self.editor_index().references(id),
             "editor.trace": lambda buttons: self.editor_index().trace(buttons),
             "editor.run": self.preview_scene,
-            "scene.initialize": self.initialize_scenes, "scene.components": components.catalog,
+            "scene.initialize": self.initialize_scenes, "scene.space": self.enable_space, "scene.components": components.catalog,
             "script.hints": lambda: hints.collect(self.project(), self.current().files
                                                   if (self.project() / "studio.json").is_file() else None),
             "play.control": self.play_control, "play.state": self.play_state, "play.change": self.play_change,

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core.dart';
 import '../listen.dart';
 import '../sheet.dart';
+import '../space.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -96,7 +99,9 @@ class _AssetViewState extends State<AssetView> {
     final next = <String, Sheet>{};
     if (result != null) {
       final type = _draft?['type'], variants = result['variants'] as Json?;
-      if (type == 'font') {
+      if (type == 'texture' && result['texture'] != null) {
+        next['color'] = await Sheet.texture(Texture3(result['texture']));
+      } else if (type == 'font') {
         next['font'] = await Sheet.font(result, 0xffff);
       } else if (variants != null) {
         final List? palette = result['palette'];
@@ -373,6 +378,25 @@ class _AssetViewState extends State<AssetView> {
         ),
         _row('dither', _flag('mono_dither')),
       ],
+      if (draft['type'] == 'texture') ...[
+        _row('smooth', _flag('smooth')),
+        _row('clamp', _flag('clamp')),
+      ],
+      if (draft['type'] == 'model') ...[
+        _row(
+          'modelScale',
+          _text('scale', '${draft['scale'] ?? 1}', (text) {
+            final value = num.tryParse(text.replaceFirst(',', '.'));
+            if (value != null) _set('scale', value);
+          }),
+        ),
+        for (final String name in {
+          ...?(draft['materials'] as Json?)?.keys,
+          for (final m in _result?['model']?['materials'] ?? const [])
+            m['name'] as String,
+        })
+          ..._material(name),
+      ],
       if (draft['type'] == 'tilemap')
         _row(
           'tiles',
@@ -399,6 +423,72 @@ class _AssetViewState extends State<AssetView> {
     ];
   }
 
+  /// The settings of one material of a model.
+  List<Widget> _material(String name) {
+    final Json all = _draft!['materials'] ?? const <String, dynamic>{};
+    final Json now = all[name] ?? const <String, dynamic>{};
+    void set(String key, Object? value) => _set('materials', {
+      for (final e in {name: now, ...all}.entries)
+        e.key: e.key != name
+            ? e.value
+            : ({...now, key: value}..removeWhere((_, v) => v == null)),
+    });
+    Widget flag(String key, bool usual) => Align(
+      alignment: Alignment.centerLeft,
+      child: SizedBox(
+        height: 24,
+        width: 24,
+        child: Checkbox(
+          value: now[key] ?? usual,
+          onChanged: (on) => set(key, on == usual ? null : on),
+        ),
+      ),
+    );
+    final hex = RegExp(r'^#[0-9a-fA-F]{6}$');
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Text(context.t('material', [name]), style: context.heading),
+      ),
+      _row(
+        'matColor',
+        _text('$name color', now['color'] ?? '#ffffff', (text) {
+          if (hex.hasMatch(text)) {
+            set('color', text.toLowerCase() == '#ffffff' ? null : text);
+          }
+        }),
+      ),
+      _row(
+        'matTexture',
+        _choice<String?>(now['texture'], {
+          null: context.t('noTexture'),
+          for (final String t in {
+            ...List<String>.from(widget.file['textures'] ?? const []),
+            ?now['texture'],
+          })
+            t: t,
+        }, (texture) => set('texture', texture)),
+      ),
+      _row(
+        'matShading',
+        _choice<String>(now['shading'] ?? 'flat', {
+          for (final s in const ['unlit', 'flat', 'gouraud', 'phong'])
+            s: context.t('shade_$s'),
+        }, (s) => set('shading', s == 'flat' ? null : s)),
+      ),
+      _row(
+        'matAlpha',
+        _number(
+          '$name alpha',
+          now['alpha'] ?? 255,
+          (n) => set('alpha', n == 255 ? null : n),
+        ),
+      ),
+      _row('matGlow', flag('glow', false)),
+      _row('matBack', flag('back', true)),
+    ];
+  }
+
   // The result
 
   Widget _screen(String label, Widget child) => Expanded(
@@ -415,7 +505,9 @@ class _AssetViewState extends State<AssetView> {
   Widget _picture() {
     final c = context.c, result = _result, type = _draft?['type'];
     if (result == null) return widget.source;
+    if (type == 'model' && result['model'] != null) return ModelView(result);
     final color = _sheets['color'], mono = _sheets['mono'];
+    if (type == 'texture' && color != null) return SheetView(color);
     if (type == 'tilemap' && color != null && mono != null) {
       return MapView(studio.prefs.display == 'mono' ? mono : color, result);
     }
@@ -482,6 +574,19 @@ class _AssetViewState extends State<AssetView> {
         parts
           ..add('${sprite['width']} × ${sprite['height']}')
           ..add(context.t('frames', [sprite['frames']]));
+      case 'texture':
+        final Json texture = result['texture'];
+        parts.add('${texture['width']} × ${texture['height']}');
+      case 'model':
+        final Json model = result['model'];
+        final List low = model['low'], high = model['high'];
+        parts
+          ..add(context.t('triangles', [model['triangles']]))
+          ..add(
+            context.t('modelSize', [
+              for (var i = 0; i < 3; i++) high[i] - low[i],
+            ]),
+          );
       case 'palette':
         parts.add(context.t('colorCount', [result['palette'].length]));
       case 'tilemap':
@@ -705,5 +810,101 @@ class _Swatch extends StatelessWidget {
     child: color == null
         ? Icon(Icons.close, size: 14, color: context.c.muted)
         : null,
+  );
+}
+
+/// A model as the console draws it, turned with the mouse.
+class ModelView extends StatefulWidget {
+  final Json result;
+  const ModelView(this.result, {super.key});
+  @override
+  State<ModelView> createState() => _ModelViewState();
+}
+
+class _ModelViewState extends State<ModelView> {
+  late Model3 _model;
+  late Map<String, Texture3> _textures;
+  late Colours _colours;
+  double _yaw = 30, _pitch = -25, _zoom = 1;
+  ui.Image? _image;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(ModelView old) {
+    super.didUpdateWidget(old);
+    if (old.result != widget.result) _read();
+  }
+
+  void _read() {
+    _model = Model3(widget.result['model']);
+    _textures = {
+      for (final e in (widget.result['textures'] as Json).entries)
+        e.key: Texture3(e.value),
+    };
+    _colours = Colours(
+      List<int>.from(widget.result['palette'] ?? defaultPalette),
+    );
+    _paint();
+  }
+
+  Future<void> _paint() async {
+    final request = ++_request;
+    final next = await portrait(
+      _model,
+      _textures,
+      _colours,
+      240,
+      yaw: _yaw,
+      pitch: _pitch,
+      zoom: _zoom,
+    );
+    if (!mounted || request != _request) return next.dispose();
+    final old = _image;
+    setState(() => _image = next);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: (event) {
+      if (event is! PointerScrollEvent) return;
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+        _zoom = (_zoom * (event.scrollDelta.dy > 0 ? 1 / 1.2 : 1.2)).clamp(
+          .4,
+          2.0,
+        );
+        _paint();
+      });
+    },
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: (move) {
+        _yaw += move.delta.dx * .6;
+        _pitch = (_pitch - move.delta.dy * .6).clamp(-90, 90);
+        _paint();
+      },
+      child: ColoredBox(
+        color: Colors.black,
+        child: SizedBox.expand(
+          child: RawImage(
+            image: _image,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.none,
+          ),
+        ),
+      ),
+    ),
   );
 }

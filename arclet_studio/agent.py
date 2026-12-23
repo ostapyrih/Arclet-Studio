@@ -42,7 +42,7 @@ POLICY = {
     "editor.save": WRITE, "editor.compare": READ, "editor.recover": WRITE,
     "editor.reload": lambda params, core: params.get("discard") is True,
     "editor.references": READ, "editor.trace": READ, "editor.run": READ, "scene.layout": READ,
-    "scene.initialize": WRITE, "scene.components": READ, "script.hints": READ,
+    "scene.initialize": WRITE, "scene.space": WRITE, "scene.components": READ, "script.hints": READ,
     "play.control": READ, "play.state": READ, "play.change": READ, "play.changes": READ, "play.keep": WRITE,
     "asset.inspect": READ, "asset.propose": READ, "asset.preview": READ, "asset.listen": READ, "asset.apply": WRITE,
     "asset.remove": ALWAYS, "asset.reimport": WRITE,

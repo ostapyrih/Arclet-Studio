@@ -28,7 +28,7 @@ class Prefs extends ChangeNotifier {
 
   /// How games run here: their language, and the open scene or all of the game.
   String gameLanguage = 'en';
-  bool oneScene = false;
+  bool oneScene = false, space = false;
 
   /// The panels around the scene and the code: what each side shows, whether it
   /// is there at all, and its size.
@@ -55,6 +55,7 @@ class Prefs extends ChangeNotifier {
     record = read('record', record);
     gameLanguage = read('gameLanguage', gameLanguage) == 'uk' ? 'uk' : 'en';
     oneScene = read('oneScene', oneScene);
+    space = read('space', space);
     leftPanel = read('leftPanel', leftPanel);
     bottomPanel = read('bottomPanel', bottomPanel);
     left = read('left', left);
@@ -136,6 +137,7 @@ class Prefs extends ChangeNotifier {
     'record': record,
     'gameLanguage': gameLanguage,
     'oneScene': oneScene,
+    'space': space,
     'leftPanel': leftPanel,
     'bottomPanel': bottomPanel,
     'left': left,

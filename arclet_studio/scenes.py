@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 import arclet_sdk as sdk
-from . import check_sdk, components
+from . import check_sdk, components, space
 from .components import BOUND, BUTTONS, NAME as ID
 
 
@@ -82,8 +82,13 @@ def inspect(root):
     """Before a build: what is wrong with the project files, instead of an error inside the compiler."""
     if (root / "assets.json").is_file():
         listed(read(root / "assets.json"))
-    if problem := use(root)[1]:
+    way, problem = use(root)
+    if problem:
         raise ValueError(problem)
+    if way == "scenes" and not space.ready(sdk.metadata(root)):
+        for path, document in documents(root).items():
+            for obj in document.get("objects", ()) if path.endswith((".scene.json", ".prefab.json")) else ():
+                check(space.own(obj) is None, "game.json", f"{path} has objects in 3D, so requires.features needs \"3d\"")
 
 
 def version(data, pin, where):

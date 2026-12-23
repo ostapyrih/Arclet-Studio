@@ -8,6 +8,8 @@ import '../core.dart';
 import '../editor.dart';
 import '../inspector.dart';
 import '../sheet.dart';
+import '../space.dart';
+import '../space_view.dart';
 import '../strings.dart';
 import '../studio.dart';
 import '../theme.dart';
@@ -23,7 +25,15 @@ class SceneDesk extends ChangeNotifier {
   BuildContext get context => owner.context;
   final focus = FocusNode(debugLabel: 'scene');
   final _canvas = GlobalKey<SceneCanvasState>();
+  final _space = GlobalKey<SpaceCanvasState>();
   final _folded = <String>{};
+  Handles _handles = Handles.move;
+
+  /// Whether the scene is shown in 3D: only for a game that may have it.
+  bool get deep =>
+      studio.features['space'] == true &&
+      studio.prefs.space &&
+      studio.prefs.display != 'mono';
 
   void setState(VoidCallback change) {
     change();
@@ -71,22 +81,68 @@ class SceneDesk extends ChangeNotifier {
             LogicalKeyboardKey.delete: editor.removeChosen,
             LogicalKeyboardKey.backspace: editor.removeChosen,
             LogicalKeyboardKey.escape: () => editor.select(null),
-            LogicalKeyboardKey.arrowLeft: () => editor.nudge(object, -far, 0),
-            LogicalKeyboardKey.arrowRight: () => editor.nudge(object, far, 0),
-            LogicalKeyboardKey.arrowUp: () => editor.nudge(object, 0, -far),
-            LogicalKeyboardKey.arrowDown: () => editor.nudge(object, 0, far),
+            if (deep) ...{
+              LogicalKeyboardKey.keyW: () => _handle(Handles.move),
+              LogicalKeyboardKey.keyE: () => _handle(Handles.turn),
+              LogicalKeyboardKey.keyR: () => _handle(Handles.size),
+              LogicalKeyboardKey.keyF: () => _space.currentState?.fit(),
+            },
+            LogicalKeyboardKey.arrowLeft: () => _nudge(object, -far, 0),
+            LogicalKeyboardKey.arrowRight: () => _nudge(object, far, 0),
+            LogicalKeyboardKey.arrowUp: () => _nudge(object, 0, -far),
+            LogicalKeyboardKey.arrowDown: () => _nudge(object, 0, far),
           }[key];
     if (action == null) return KeyEventResult.ignored;
     action();
     return KeyEventResult.handled;
   }
 
-  Widget _icon(IconData icon, String tip, VoidCallback? press) => IconButton(
+  Widget _icon(
+    IconData icon,
+    String tip,
+    VoidCallback? press, [
+    bool on = false,
+  ]) => IconButton(
     tooltip: context.t(tip),
     visualDensity: VisualDensity.compact,
     onPressed: press,
-    icon: Icon(icon, size: 18),
+    icon: Icon(icon, size: 18, color: on ? context.c.mint : null),
   );
+
+  void _handle(Handles handles) => setState(() => _handles = handles);
+
+  /// The arrows move along the floor of a scene in 3D, away from the eye with
+  /// the one up.
+  void _nudge(String object, int dx, int dy) {
+    final view = _space.currentState;
+    if (!deep || view == null || editor.spot(object) == null) {
+      editor.nudge(object, dx, dy);
+      return;
+    }
+    final (x, z) = view.along(dx, -dy);
+    editor.shift(x, 0, z);
+  }
+
+  /// Flat, or in 3D. A game that has no 3D yet is asked about it once.
+  Future<void> _look(bool space) async {
+    if (space && studio.features['space'] != true) {
+      if (!await confirm(
+        context,
+        title: studio.t('addSpace'),
+        text: studio.t('addSpaceText'),
+        action: studio.t('addSpace'),
+        cancel: studio.t('cancel'),
+      )) {
+        return;
+      }
+      if (!await studio.enableSpace()) return;
+    }
+    studio.prefs.change(() {
+      studio.prefs.space = space;
+      if (space) studio.prefs.display = 'color';
+    });
+    setState(() {});
+  }
 
   Future<void> _newScene() async {
     await showDialog<void>(
@@ -136,7 +192,7 @@ class SceneDesk extends ChangeNotifier {
     ),
   );
 
-  static const _sceneOnly = {'Camera', 'Exit'};
+  static const _sceneOnly = {'Camera', 'Exit', 'Camera3D', 'Light3D'};
   static const _presets = {
     'emptyObject': <String>[],
     'newLayer': ['Tiles'],
@@ -150,11 +206,24 @@ class SceneDesk extends ChangeNotifier {
     'newEntry': ['Entry'],
     'newCamera': ['Camera'],
   };
+  static const _spacePresets = {
+    'newPlace': <String>[],
+    'newModel': ['Model'],
+    'newBlock': ['Box3D'],
+    'newEye': ['Camera3D'],
+    'newLight': ['Light3D'],
+  };
 
   /// The components of a new object, or null when the game lacks something.
   List<Json>? _parts(String kind) {
     final parts = <Json>[];
-    for (final type in _presets[kind]!) {
+    for (final type in _presets[kind] ?? _spacePresets[kind]!) {
+      // One camera and one light are enough for a scene.
+      if (editor.catalog['components'][type]?['single'] == true &&
+          _spacePresets.containsKey(kind) &&
+          editor.objects.any((o) => editor.component(o, type) != null)) {
+        return null;
+      }
       final made = Inspector.made(editor, type);
       if (made == null) return null;
       parts.addAll(made);
@@ -182,6 +251,14 @@ class SceneDesk extends ChangeNotifier {
     final name = context.t(kind == 'emptyObject' ? 'newObject' : kind);
     final parts = _parts(kind);
     if (parts == null) return;
+    if (_spacePresets.containsKey(kind)) {
+      if (!deep) await _look(true);
+      final at = kind == 'newEye'
+          ? const Place(0, 60, -120, 0, -25, 0)
+          : _space.currentState?.middle ?? Place.home;
+      await editor.make(name, parts, place: at);
+      return;
+    }
     final layer = kind == 'newLayer';
     if (await editor.make(name, parts, x: layer ? 0 : 8, y: layer ? 0 : 8) &&
         layer) {
@@ -199,6 +276,15 @@ class SceneDesk extends ChangeNotifier {
           x: x,
           y: y,
         );
+
+  void _placed(Carried what, Place at) => editor.make(
+    what.name,
+    [
+      if (what.kind == 'model') {'type': 'Model', 'asset': what.id},
+    ],
+    place: at,
+    prefab: what.kind == 'prefab' ? what.id : null,
+  );
 
   /// The tree as it is drawn: each object, then what hangs under it.
   List<(Json, int)> _tree() {
@@ -240,7 +326,12 @@ class SceneDesk extends ChangeNotifier {
               style: const ButtonStyle(visualDensity: VisualDensity.compact),
               onSelected: _create,
               itemBuilder: (_) => [
-                for (final kind in _presets.entries)
+                for (final kind in {
+                  if (deep) ..._spacePresets,
+                  ..._presets,
+                  if (!deep && studio.features['space'] == true)
+                    ..._spacePresets,
+                }.entries)
                   if (editor.isScene || !kind.value.any(_sceneOnly.contains))
                     PopupMenuItem(
                       value: kind.key,
@@ -314,13 +405,76 @@ class SceneDesk extends ChangeNotifier {
           _icon(Icons.undo, 'undo', editor.undos > 0 ? editor.undo : null),
           _icon(Icons.redo, 'redo', editor.redos > 0 ? editor.redo : null),
           const SizedBox(width: 6),
-          _icon(Icons.remove, 'zoomOut', () => _canvas.currentState?.zoom(-1)),
-          _icon(Icons.add, 'zoomIn', () => _canvas.currentState?.zoom(1)),
+          for (final space in [false, true])
+            Tooltip(
+              message: context.t(space ? 'viewSpace' : 'viewFlat'),
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(34, 30),
+                  padding: EdgeInsets.zero,
+                  foregroundColor: space == deep ? c.mint : c.muted,
+                ),
+                onPressed: editor.doc == null || space == deep
+                    ? null
+                    : () => _look(space),
+                child: Text(
+                  space ? '3D' : '2D',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: space == deep ? c.mint : c.muted,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(width: 6),
+          if (deep) ...[
+            for (final (handles, icon, tip) in const [
+              (Handles.move, Icons.open_with, 'handleMove'),
+              (Handles.turn, Icons.threesixty, 'handleTurn'),
+              (Handles.size, Icons.open_in_full, 'handleSize'),
+            ])
+              _icon(icon, tip, () => _handle(handles), _handles == handles),
+            const SizedBox(width: 6),
+          ],
+          _icon(
+            Icons.remove,
+            'zoomOut',
+            () => deep
+                ? _space.currentState?.zoom(-1)
+                : _canvas.currentState?.zoom(-1),
+          ),
+          _icon(
+            Icons.add,
+            'zoomIn',
+            () => deep
+                ? _space.currentState?.zoom(1)
+                : _canvas.currentState?.zoom(1),
+          ),
           _icon(
             Icons.fit_screen_outlined,
             'fitScene',
-            () => _canvas.currentState?.fit(),
+            () =>
+                deep ? _space.currentState?.fit() : _canvas.currentState?.fit(),
           ),
+          if (deep)
+            PopupMenuButton<int>(
+              tooltip: context.t('lookFrom'),
+              icon: const Icon(Icons.view_in_ar_outlined, size: 18),
+              onSelected: (axis) => _space.currentState?.look(axis),
+              itemBuilder: (_) => [
+                for (final (i, side) in const [
+                  'fromRight',
+                  'fromTop',
+                  'fromFront',
+                ].indexed)
+                  PopupMenuItem(
+                    value: i,
+                    height: 38,
+                    child: Text(studio.t(side)),
+                  ),
+              ],
+            ),
           PopupMenuButton<int>(
             tooltip: context.t('gridMenu'),
             icon: Icon(
@@ -459,18 +613,28 @@ class SceneDesk extends ChangeNotifier {
         Expanded(
           child: Listener(
             onPointerDown: (_) => _touch(),
-            child: SceneCanvas(
-              editor,
-              key: _canvas,
-              screen: prefs.display == 'mono'
-                  ? const Size(128, 64)
-                  : const Size(160, 120),
-              grid: prefs.showGrid,
-              snap: prefs.snap,
-              step: prefs.grid,
-              language: prefs.gameLanguage,
-              drop: _dropped,
-            ),
+            child: deep
+                ? SpaceCanvas(
+                    editor,
+                    key: _space,
+                    grid: prefs.showGrid,
+                    snap: prefs.snap,
+                    step: prefs.grid,
+                    handles: _handles,
+                    drop: _placed,
+                  )
+                : SceneCanvas(
+                    editor,
+                    key: _canvas,
+                    screen: prefs.display == 'mono'
+                        ? const Size(128, 64)
+                        : const Size(160, 120),
+                    grid: prefs.showGrid,
+                    snap: prefs.snap,
+                    step: prefs.grid,
+                    language: prefs.gameLanguage,
+                    drop: _dropped,
+                  ),
           ),
         ),
       ],
@@ -765,11 +929,11 @@ class _AssetStripState extends State<AssetStrip> {
                       for (final e in editor.bindings.entries)
                         _tile(
                           Carried(
-                            SceneEditor.graphic.contains(
-                                  entries[e.value]?['type'],
-                                )
-                                ? 'art'
-                                : 'asset',
+                            switch (entries[e.value]?['type']) {
+                              'sprite' || 'image' => 'art',
+                              'model' => 'model',
+                              _ => 'asset',
+                            },
                             e.key,
                             e.value,
                           ),
@@ -779,6 +943,8 @@ class _AssetStripState extends State<AssetStrip> {
                               Icons.stop_rounded,
                             'sample' || 'song' => Icons.volume_up_outlined,
                             'strings' => Icons.translate,
+                            'texture' => Icons.texture,
+                            'model' => Icons.view_in_ar_outlined,
                             _ => Icons.broken_image_outlined,
                           },
                           entries[e.value]?['file'] == null

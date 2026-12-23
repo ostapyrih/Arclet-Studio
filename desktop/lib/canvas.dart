@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -126,7 +127,7 @@ List<_Shape> _shapesOf(
       );
       rows.add(_Shape(object, 'text', place, {...text, 'words': words}));
     }
-    if (rows.length == first) {
+    if (rows.length == first && object['place'] == null) {
       rows.add(_Shape(object, 'mark', area(object, by, 0, 0)));
     }
   }
@@ -730,7 +731,22 @@ class _Painter extends CustomPainter {
         _view(moving.contains(shape.id) ? shape.area.shift(by) : shape.area);
     final outline = Paint()..style = PaintingStyle.stroke;
 
+    // The console draws 3D over the layers behind and under the others.
+    var world = editor.shot;
+    void models() {
+      if (world case final ui.Image picture) {
+        canvas.drawImageRect(
+          picture,
+          const Rect.fromLTWH(0, 0, 160, 120),
+          origin & const Size(160, 120) * scale,
+          Paint()..filterQuality = FilterQuality.none,
+        );
+      }
+      world = null;
+    }
+
     for (final shape in shapes) {
+      if (shape.order >= 0) models();
       final shown = shape.object['visible'] != false, at = place(shape);
       paint.color = Colors.black.withValues(alpha: shown ? 1 : .25);
       switch (shape.kind) {
@@ -801,6 +817,7 @@ class _Painter extends CustomPainter {
             );
       }
     }
+    models();
     _brush(canvas, paint);
     outline
       ..strokeWidth = 1

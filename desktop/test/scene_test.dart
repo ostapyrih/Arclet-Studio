@@ -9,6 +9,8 @@ import 'package:arclet_studio_ui/main.dart';
 import 'package:arclet_studio_ui/workspace.dart';
 import 'package:arclet_studio_ui/prefs.dart';
 import 'package:arclet_studio_ui/sheet.dart';
+import 'package:arclet_studio_ui/space.dart';
+import 'package:arclet_studio_ui/space_view.dart';
 import 'package:arclet_studio_ui/studio.dart';
 import 'package:arclet_studio_ui/updates.dart';
 import 'package:flutter/gestures.dart';
@@ -84,6 +86,18 @@ class _Editor extends SceneEditor {
   }
 
   @override
+  Future<bool> settle(places) async {
+    asked.add({for (final e in places.entries) e.key: e.value.list});
+    return true;
+  }
+
+  @override
+  Future<bool> resize(by) async {
+    asked.add({'resize': by});
+    return true;
+  }
+
+  @override
   Future<bool> nudge(id, dx, dy) async {
     asked.add({'nudge': id, 'by': (dx, dy)});
     return true;
@@ -123,6 +137,96 @@ void main() {
       expect(find.text('Made of code'), findsOneWidget);
     },
   );
+
+  testWidgets('a world in 3D is looked around, moved, turned and sized', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final studio = _Studio(), editor = studio.editor as _Editor;
+    studio.features = {'scenes': true, 'space': true};
+    editor.layout = {
+      'objects': [
+        {
+          'id': 'hero',
+          'x': 0,
+          'y': 0,
+          'visible': true,
+          'place': [3, 0, 5, 0, 0, 0],
+          'blocks': [
+            {
+              'width': 20,
+              'height': 20,
+              'depth': 20,
+              'x': 0,
+              'y': 0,
+              'z': 0,
+              'solid': true,
+              'place': [3, 0, 5, 0, 0, 0],
+            },
+          ],
+        },
+      ],
+    };
+    await tester.pumpWidget(StudioApp(studio));
+    await tester.pump();
+    expect(find.byType(SpaceCanvas), findsNothing);
+    await tester.tap(find.text('3D'));
+    await tester.pump();
+    await tester.pump();
+    final canvas = find.byType(SpaceCanvas);
+    expect(canvas, findsOneWidget);
+    final SpaceCanvasState state = tester.state(canvas);
+    Offset at(double x, double y, double z) =>
+        tester.getTopLeft(canvas) + state.eye.project(Vec(x, y, z))!;
+    Future<void> drag(Offset from, Offset to) async {
+      final hand = await tester.startGesture(
+        from,
+        kind: PointerDeviceKind.mouse,
+      );
+      await hand.moveTo((from + to) / 2);
+      await hand.moveTo(to);
+      await hand.up();
+      await tester.pump();
+    }
+
+    // The edge of the box picks it; a drag past it only turns the view.
+    await tester.tapAt(at(-7, 10, -5));
+    await tester.pump();
+    expect(editor.object, 'hero');
+    final yaw = state.yaw, corner = tester.getTopLeft(canvas);
+    await drag(corner + const Offset(20, 20), corner + const Offset(70, 20));
+    expect(state.yaw, isNot(yaw));
+    expect(editor.object, 'hero');
+    expect(editor.asked, isEmpty);
+
+    // The upper arrow lifts it, by ten units of the world.
+    final half = state.reach / 2;
+    await drag(at(3, half, 5), at(3, half + 10, 5));
+    final List lifted = editor.asked.removeLast()['hero'];
+    expect([lifted[0], lifted[2]], [3, 5]);
+    expect(lifted[1], closeTo(10, 1));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    studio.prefs.change(() => studio.prefs.snap = true);
+    await tester.pump();
+    // A quarter of the ring around the upper axis.
+    final far = state.reach * .7071;
+    await drag(at(3 + far, 0, 5 + far), at(3 + far, 0, 5 - far));
+    expect(editor.asked.removeLast(), {
+      'hero': [3, 0, 5, 90, 0, 0],
+    });
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    await drag(
+      at(3, 0, 5) + const Offset(46, -46),
+      at(3, 0, 5) + const Offset(96, -96),
+    );
+    expect(editor.asked.removeLast(), {'resize': 2.0});
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('objects are picked, moved and edited in one window', (
     tester,

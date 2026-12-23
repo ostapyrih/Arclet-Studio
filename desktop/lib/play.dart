@@ -164,7 +164,7 @@ class _PlayPanelState extends State<PlayPanel> {
                     ),
                   ),
                 ),
-                Text('${o['x']}, ${o['y']}', style: context.mono),
+                Text([o['x'], o['y'], ?o['z']].join(', '), style: context.mono),
               ],
             ),
           ),
@@ -174,7 +174,13 @@ class _PlayPanelState extends State<PlayPanel> {
             padding: const EdgeInsets.only(left: 20, bottom: 8),
             child: Column(
               children: [
-                for (final field in ['x', 'y', 'state', 'visible'])
+                for (final field in [
+                  'x',
+                  'y',
+                  if (o['z'] != null) ...['z', 'yaw', 'pitch', 'roll'],
+                  'state',
+                  'visible',
+                ])
                   _value(slot, field, o[field]),
                 if (o['clip'] case final String clip)
                   Pair(

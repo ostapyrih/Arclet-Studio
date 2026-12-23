@@ -188,14 +188,18 @@ class Inspector extends StatelessWidget {
   /// Components this object can still take.
   Map<String, List<Json>> _possible(BuildContext context, Json object) {
     final has = {for (final Json c in object['components']) c['type']};
+    final space = has.contains('Position3D'), flat = has.contains('Position2D');
     final Json known =
         editor.catalog['components'] ?? const <String, dynamic>{};
-    const looks = {'Sprite', 'Tiles', 'Animation', 'Shape'};
+    const looks = {'Sprite', 'Tiles', 'Animation', 'Shape', 'Model'};
     final result = <String, List<Json>>{};
     for (final e in known.entries) {
       if (e.key == 'Script' ||
           has.contains(e.key) && e.value['several'] != true ||
           e.value['scene'] == true && !editor.isScene ||
+          e.value['space'] == true && !space ||
+          e.value['flat'] == true && space ||
+          e.key == 'Light3D' && flat && !editor.deep ||
           e.key == 'Body' && has.contains('Path') ||
           e.key == 'Path' && has.contains('Body') ||
           looks.contains(e.key) && has.any(looks.contains)) {
@@ -583,7 +587,7 @@ class ComponentFields extends StatelessWidget {
       }, set),
       'asset' => _Landing(
         (what) =>
-            const {'art', 'asset'}.contains(what.kind) &&
+            const {'art', 'asset', 'model'}.contains(what.kind) &&
             editor.bound(spec['types']).containsKey(what.id),
         set,
         Choice(value as String?, {
@@ -775,6 +779,44 @@ class ComponentFields extends StatelessWidget {
         ],
       );
     }
+    if (type == 'Position3D') {
+      return Column(
+        children: [
+          for (final keys in const [
+            ['x', 'y', 'z'],
+            ['yaw', 'pitch', 'roll'],
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  for (final (i, key) in keys.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _word(context, 'f_$key', key),
+                            overflow: TextOverflow.ellipsis,
+                            style: context.small,
+                          ),
+                          _field(
+                            context,
+                            key,
+                            fields[key] ?? {'kind': 'int'},
+                            component[key],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     Object? own(String key) => component[key] ?? fields[key]?['usual'];
     final hidden = <String>{};
     String? sound;
@@ -821,7 +863,11 @@ class ComponentFields extends StatelessWidget {
               ),
           ] else if (spec['kind'] != 'tiles')
             Pair(
-              _word(context, 'f_$key', key),
+              _word(
+                context,
+                strings.containsKey('f_$type.$key') ? 'f_$type.$key' : 'f_$key',
+                key,
+              ),
               _field(context, key, spec, own(key)),
               reset: back(key),
             ),
