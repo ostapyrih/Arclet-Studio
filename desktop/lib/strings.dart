@@ -655,8 +655,8 @@ const strings = <String, (String, String)>{
   'refresh': ('Refresh', 'Оновити'),
   'sdkVersion': ('SDK version', 'Версія SDK'),
   'sdkMore': (
-    'Install other versions in the manager.',
-    'Інші версії встановлюй у менеджері.',
+    'Install other versions in the SDK section.',
+    'Інші версії встановлюй у розділі SDK.',
   ),
   'newGame': ('New game', 'Нова гра'),
   'openProject': ('Open project', 'Відкрити проєкт'),
