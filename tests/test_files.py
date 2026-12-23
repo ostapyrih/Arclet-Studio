@@ -146,7 +146,9 @@ class FilesTest(unittest.TestCase):
     def test_history_of_files(self):
         root = self.make("platformer")
         undo, redo = self.rpc["editor.undo"], self.rpc["editor.redo"]
-        every = lambda: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        # Files come back byte for byte. JSON that Studio writes always has \n, even after a checkout with \r\n.
+        body = lambda p: p.read_bytes().replace(b"\r\n", b"\n") if p.suffix == ".json" else p.read_bytes()
+        every = lambda: {p.relative_to(root).as_posix(): body(p) for p in root.rglob("*") if p.is_file()}
         # An instance taken apart again gets new IDs.
         same = lambda files: {n: re.sub(rb"id_[0-9a-f]{32}", b"id", b) for n, b in files.items()}
         (root / "notes.txt").write_text("mine")
@@ -181,7 +183,7 @@ class FilesTest(unittest.TestCase):
         root, path = self.make("platformer"), "scripts/player.cpp"
         file = root / path
         old = file.read_text(encoding="utf-8")
-        file.write_text("// agent\n", encoding="utf-8")
+        file.write_bytes(b"// agent\n")
         with self.assertRaisesRegex(ValueError, "was changed outside"):
             self.rpc["file.write"](path, "// mine\n", was=old)
         self.assertEqual(file.read_text(encoding="utf-8"), "// agent\n")
