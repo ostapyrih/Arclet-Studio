@@ -1,4 +1,7 @@
-"""How long the menu of a virtual console stands still while the console is on the network."""
+"""How long the menu of a virtual console stands still while the console is on the network.
+
+ARCLET_FACTORY is an OS image to measure instead of the released one."""
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -14,6 +17,9 @@ def measure(hardware):
     kind, log, stops = devices.HARDWARE[hardware], [], []
     ident = devices.create(hardware)["id"]
     try:
+        if factory := os.environ.get("ARCLET_FACTORY"):
+            image = Path(factory).read_bytes()
+            (devices.folder(ident) / devices.FLASH).write_bytes(image + b"\xff" * ((16 << 20) - len(image)))
         with tempfile.TemporaryDirectory() as work:
             media = Path(work) / "media"
             media.write_bytes(bytes(8 + 2 * (8 + kind.width * kind.height * 2 + console.SOUND)))
