@@ -123,6 +123,16 @@ class GitTest(unittest.TestCase):
         self.assertEqual(git.clone(str(self.work / "server"), str(other)), dict(path=str(other), game=True))
         return other
 
+    def test_the_author_is_asked_once(self):
+        (self.work / "config").write_text("")
+        for name in ("one", "two"):
+            (self.work / name).mkdir()
+            git.init(self.work / name)
+        self.assertIsNone(git.identity(self.work / "one"))
+        git.identity(self.work / "one", "Ada", "ada@example.com")
+        self.assertEqual(git.identity(self.work / "two"), dict(name="Ada", email="ada@example.com"))
+        self.assertNotIn("Ada", (self.work / "one/.git/config").read_text())
+
     def test_one_scene_from_two_sides(self):
         other = self.two()
         self.assertNotIn(b"\r", (other / "scenes/main.scene.json").read_bytes())

@@ -108,12 +108,13 @@ def busy(root):
 
 
 def identity(root, name=None, email=None):
+    """The author git knows. A new one goes to the settings of git for this person, never into the project."""
     if name is not None:
         for value in (name, email):
             if not isinstance(value, str) or not value.strip() or not value.isprintable() or re.search("[<>]", value):
                 raise GitError("Expected a name and an email")
-        run(root, "config", "--local", "user.name", name.strip(), read=False)
-        run(root, "config", "--local", "user.email", email.strip(), read=False)
+        for key, value in (("user.name", name), ("user.email", email)):
+            run(root, "config", "--global", key, value.strip(), read=False)
     found = [line(root, "config", "--get", key, codes=(0, 1)) for key in ("user.name", "user.email")]
     return dict(name=found[0], email=found[1]) if all(found) else None
 

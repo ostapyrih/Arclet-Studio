@@ -1276,8 +1276,8 @@ const strings = <String, (String, String)>{
   ),
   'gitWho': ('Who makes the commits', 'Хто робить коміти'),
   'gitWhoHint': (
-    'Git writes the name and the email into every commit. Everyone who gets the repository sees them.',
-    'Git записує імʼя й пошту в кожен коміт. Їх бачать усі, хто має цей репозиторій.',
+    'Git writes the name and the email into every commit. Everyone who gets the repository sees them. Studio asks once for all games.',
+    'Git записує імʼя й пошту в кожен коміт. Їх бачать усі, хто має цей репозиторій. Studio питає один раз для всіх ігор.',
   ),
   'gitName': ('Name', 'Імʼя'),
   'gitEmail': ('Email', 'Пошта'),
@@ -1296,8 +1296,8 @@ const strings = <String, (String, String)>{
   'ghExisting': ('Existing', 'Наявний'),
   'ghSignIn': ('Sign in to GitHub', 'Увійти в GitHub'),
   'ghSignInHint': (
-    'Git signs in, in the browser. Studio keeps neither the password nor the token.',
-    'Входить git, у браузері. Studio не зберігає ні пароля, ні токена.',
+    'Git opens its own window and signs in, in the browser. If the browser does not open, choose the sign-in with a code there. Studio keeps neither the password nor the token.',
+    'Git відкриє своє вікно й увійде через браузер. Якщо браузер не відкрився, вибери там вхід за кодом. Studio не зберігає ні пароля, ні токена.',
   ),
   'ghWaiting': (
     'Waiting for GitHub. If a sign-in window opened, finish it there.',
@@ -1363,8 +1363,8 @@ const strings = <String, (String, String)>{
     'Сервер не впустив або такого репозиторію немає. Увійди один раз через git у терміналі або налаштуй SSH-ключ.',
   ),
   'git.github': (
-    'Git on this computer is not signed in to GitHub. If the button does not help, install GitHub CLI and run gh auth login once.',
-    'Git на цьому компʼютері ще не увійшов у GitHub. Якщо кнопка не допомагає, встанови GitHub CLI й один раз виконай gh auth login.',
+    'Git on this computer is not signed in to GitHub.',
+    'Git на цьому компʼютері ще не увійшов у GitHub.',
   ),
   'git.github_rights': (
     'GitHub does not allow this with your sign-in. Check the rights in this organization, or create the repository in the browser.',

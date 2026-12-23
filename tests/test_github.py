@@ -109,6 +109,19 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "github")
         self.assertEqual(github.read(sign_in=True)["login"], "Ada")
 
+    def test_a_new_sign_in_is_kept_by_git(self):
+        """Git Credential Manager signs in for `get`, and saves it only after git's `store`."""
+        kept, script = (self.work / "kept").as_posix(), self.work / "helper"
+        script.write_text(f'#!/bin/sh\nif [ "$1" = store ]; then cat > "{kept}"; exit 0; fi\n[ "$1" = get ] || exit 0\n'
+                          f'if [ -s "{kept}" ]; then cat "{kept}"\n'
+                          f'elif [ "$GCM_INTERACTIVE" != never ]; then echo username=Ada; echo password={GOOD}; fi\n', newline="\n")
+        git.run(self.work, "config", "--global", "credential.helper", f"!sh '{script.as_posix()}'", read=False)
+        with self.assertRaises(git.GitError) as error:
+            github.read()
+        self.assertEqual(error.exception.code, "github")
+        self.assertEqual(github.read(sign_in=True)["login"], "Ada")
+        self.assertEqual(github.publish(self.root, "new-game")["repository"], "Ada/new-game")
+
     def test_publishes_a_game_without_history(self):
         self.signed(GOOD)
         for bad in ("", "a b", "..", "x/y", "x.git"):

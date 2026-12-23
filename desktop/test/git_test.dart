@@ -218,6 +218,39 @@ void main() {
     expect(params, {'name': 'game', 'private': true, 'description': ''});
   });
 
+  testWidgets('a lost sign-in brings the button back', (t) async {
+    final core = await show(
+      t,
+      GitCore(
+        {'installed': true, 'repository': false},
+        {
+          'git.publish': {'operation': 1},
+        },
+      ),
+      const Size(1100, 760),
+    );
+    final studio = t.widget<Workspace>(find.byType(Workspace)).studio;
+    await t.tap(find.text('Put it on GitHub'));
+    await t.pump(const Duration(milliseconds: 400));
+    studio.event({...hub});
+    await t.pumpAndSettle();
+    await t.tap(find.text('Create and push'));
+    await t.pump();
+    await t.pump();
+    studio.event({
+      'event': 'failed',
+      'operation': 1,
+      'reason': 'x',
+      'code': 'github',
+    });
+    await t.pump(const Duration(milliseconds: 400));
+    // The dialog opens again, looks at GitHub anew and offers the sign-in.
+    expect(core.sent.last.$2, {'signIn': false});
+    studio.event({'event': 'github', 'reason': 'x', 'code': 'github'});
+    await t.pumpAndSettle();
+    expect(find.text('Sign in to GitHub'), findsOneWidget);
+  });
+
   testWidgets('a game is linked to a repository found by its words', (t) async {
     final core = await show(t, GitCore(repository([])), const Size(1100, 760));
     final studio = t.widget<Workspace>(find.byType(Workspace)).studio;

@@ -481,6 +481,11 @@ class Studio extends ChangeNotifier {
     final result = await _ending(id);
     if (result['event'] != 'finished') {
       lastCode = result['code'];
+      if (lastCode == 'github') {
+        // The sign-in is gone: the next look at GitHub offers it again.
+        github = null;
+        githubError = result;
+      }
       throw StateError(_why(result) ?? 'Operation cancelled');
     }
     return result;

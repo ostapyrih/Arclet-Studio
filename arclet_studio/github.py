@@ -30,18 +30,18 @@ opener = build_opener(Stay)
 
 
 def credential(action, data=ASK, sign_in=False):
-    quiet = {} if sign_in else dict(GCM_INTERACTIVE="never")
+    asks = dict(GCM_INTERACTIVE="auto" if sign_in else "never")
     with tempfile.TemporaryDirectory() as empty:  # outside any project, so none names its own helper
         return git.run(empty, "-c", "core.askPass=", "credential", action, data=data + b"\n", read=False,
-                       timeout=300 if sign_in else 20, env=dict(quiet, GIT_ASKPASS="", SSH_ASKPASS=""))
+                       timeout=300 if sign_in else 20, env=dict(asks, GIT_ASKPASS="", SSH_ASKPASS=""))
 
 
 def token(sign_in=False):
-    """What git would send to github.com, or None. With `sign_in` its helper may open the browser."""
+    """What git would send to github.com and git's whole answer, or None. With `sign_in` its helper may open the browser."""
     try:
-        text = credential("fill", sign_in=sign_in).decode("utf-8", "replace")
-        if found := re.search(r"^password=(\S+)$", text, re.M):
-            return found[1]
+        filled = credential("fill", sign_in=sign_in)
+        if found := re.search(r"^password=(\S+)$", filled.decode("utf-8", "replace"), re.M):
+            return found[1], filled
     except GitError as exc:
         if exc.code == "none":
             raise
@@ -51,13 +51,13 @@ def token(sign_in=False):
                               capture_output=True, text=True, timeout=20,
                               **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
         if done.returncode == 0 and re.fullmatch(r"\S+", done.stdout.strip()):
-            return done.stdout.strip()
-    return None
+            return done.stdout.strip(), None
+    return None, None
 
 
 class GitHub:
     def __init__(self, sign_in=False):
-        self.token = token(sign_in)
+        self.token, filled = token(sign_in)
         if not self.token:
             raise GitError("Sign in to GitHub: this computer has no sign-in for git yet", "github")
         try:
@@ -67,10 +67,13 @@ class GitHub:
                 raise
             # The saved sign-in is no longer good: git forgets it and signs in anew.
             credential("reject", ASK + b"password=" + self.token.encode() + b"\n")
-            self.token = token(True)
+            self.token, filled = token(True)
             if not self.token:
                 raise
             self.user = self.ask("/user")
+        if sign_in and filled:
+            # A helper keeps a new sign-in only when git says that it worked.
+            credential("approve", filled)
 
     def ask(self, path, body=None):
         request = Request(API + path, None if body is None else json.dumps(body).encode(), {

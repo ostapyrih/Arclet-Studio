@@ -727,7 +727,7 @@ and changed. History is never rewritten and nothing is pushed by force.
 | `git.compare` | One `path` since the last commit or in `commit`: `rows` of text, `images` before and after, and for JSON `changes` by object and field |
 | `git.branches`, `git.switch`, `git.merge`, `git.abort` | Local and remote names; go to `name` (`create` makes it); join `name`; give the merge up |
 | `git.conflict`, `git.resolve` | `parts` both sides changed, each with `where`, `mine`, `theirs`; `picks` answers them in order with `mine`, `theirs` or, when `both` is true, `both` |
-| `git.init`, `git.identity`, `git.remote` | Start a repository with `.gitignore`, `.gitattributes` and the first commit; the author's `name` and `email` for this repository; its server `url` |
+| `git.init`, `git.identity`, `git.remote` | Start a repository with `.gitignore`, `.gitattributes` and the first commit; the author's `name` and `email`, kept in git's own settings for all projects; its server `url` |
 | `git.commit`, `git.discard`, `git.restore` | Commit only `paths` with `message` (a merge takes every file); return `paths` to the last commit; return one `path` to a `commit` |
 | `github.read` | Returns at once and answers with a `github` event: `login`, `owners` (the person and their organizations), `identity` for commits with the no-reply address, and `repositories` they can push to (`name`, `url`, `private`, `description`, `pushed`), or `reason` and `code`. `signIn` lets the helper open the browser. Not for agents |
 | `git.publish` | An operation. Creates the repository `name` on GitHub for `owner`, `private` by default, with `description`, starts the history when there is none, then pushes. Codes: `github` (sign in), `github_rights`, `github_exists`, `linked` |

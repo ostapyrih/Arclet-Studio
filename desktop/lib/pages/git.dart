@@ -219,6 +219,7 @@ class GitDesk extends ChangeNotifier {
     if (studio.lastCode == 'identity' && await _author()) {
       if (await studio.gitChange(action, params)) return;
     }
+    if (studio.lastCode == 'github' && mounted) return _server();
     final at = owner.context;
     if (studio.lastCode == 'unrelated' &&
         at.mounted &&
