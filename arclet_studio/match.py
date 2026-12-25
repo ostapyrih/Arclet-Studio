@@ -140,7 +140,7 @@ def main():
     parser.add_argument("--loss",type=int,default=0,help="Inbound UDP loss percentage")
     parser.add_argument("--cut",type=int,default=0,help="Disconnect after N seconds")
     parser.add_argument("--stats",action="store_true")
-    parser.add_argument("--network", default="https://arclet.ostapyrih.com")
+    parser.add_argument("--network", default="https://arcletos.com")
     parser.add_argument("--in-game",action="store_true",help="Let the game manage its Sessions")
     args = parser.parse_args()
     base = "http://127.0.0.1:8787" if args.development else args.network.rstrip("/")
@@ -164,7 +164,7 @@ def main():
                                           for k in ("requires", "uses")):
         parser.error("This game has no match support")
     folder = Path.home() / ".arclet" / "studio"
-    if base!="https://arclet.ostapyrih.com":
+    if base!="https://arcletos.com":
         folder /= sha256(base.encode()).hexdigest()[:16]
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
 
