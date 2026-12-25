@@ -266,9 +266,12 @@ def native(params, emit, ended=None, keys=None, services=None):
                         emit(service + ".end", code=code, sent=pending, received=int(end[2]))
                         pending = None
             if line.startswith("[profile] "):
-                # Only numeric telemetry, never arbitrary game or UART output.
+                # Only telemetry of Arclet OS, never arbitrary game or UART output.
                 fields = {k: float(v) if "." in v else int(v)
                           for k, v in re.findall(r"\b([a-z_0-9]+)=(-?\d+(?:\.\d+)?)", line[:1024])}
+                task = re.match(r"\[profile\] task=([\w .-]{1,16}) id=", line)
+                if task:
+                    fields["task"] = task[1]  # named by Arclet OS
                 # What the game itself uses comes just before the frames of the same second.
                 if line.startswith("[profile] game "):
                     own = fields

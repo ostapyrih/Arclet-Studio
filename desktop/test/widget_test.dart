@@ -41,6 +41,10 @@ void main() {
               performance: const {
                 'source': 'usb',
                 'missing': {'heapUsed': 'system'},
+                'tasks': [
+                  {'name': 'network', 'cpu': 31.8, 'heap': 42976},
+                  {'name': 'emac_rx', 'cpu': 0.1},
+                ],
                 'samples': [
                   {
                     'second': 1,
@@ -62,6 +66,10 @@ void main() {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(find.text('300 B'), findsOneWidget);
+    expect(find.text('Services of the console'), findsOneWidget);
+    expect(find.text('Arclet Network'), findsOneWidget);
+    expect(find.text('31.8%  ·  42.0 KiB'), findsOneWidget);
+    expect(find.text('emac_rx'), findsOneWidget);
     expect(find.byTooltip('Needs a newer Arclet OS'), findsOneWidget);
     expect(find.text('Frame interval'), findsNothing);
   });

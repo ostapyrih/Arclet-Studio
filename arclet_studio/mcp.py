@@ -979,7 +979,7 @@ def players(s, action, player=None):
 @tool("performance.read", last=number("How many of the last seconds, 60 by default", minimum=1, maximum=600),
       player=number("Which player of a paired session"))
 def performance(s, last=60, player=None):
-    """How the running or last game performs, by second: FPS, frame time, how long the game works on a frame, its longest work without a pause, drawing, its heap, free memory and stack. `missing` tells why a value is absent: the simulator cannot measure a console's memory, stack or drawing, and its times are this computer's, so check speed on a virtual or real console."""
+    """How the running or last game performs, by second: FPS, frame time, how long the game works on a frame, its longest work without a pause, drawing, its heap, free memory and stack. `tasks` is what each part of Arclet OS takes on a virtual or real console: processor in percent of all cores, memory in bytes, least free stack; `network` is Arclet Network with TLS, `wifi` (`emac_rx` on a virtual console) and `tcpip` the radio and TCP/IP, `loop` the system itself. `missing` tells why a value is absent: the simulator cannot measure a console's memory, stack or drawing, and its times are this computer's, so check speed on a virtual or real console."""
     return s.call("performance.read", last=last, player=player)
 
 

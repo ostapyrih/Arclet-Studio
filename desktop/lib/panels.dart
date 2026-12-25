@@ -193,6 +193,9 @@ class Dots extends CustomPainter {
   bool shouldRepaint(Dots oldDelegate) => oldDelegate.color != color;
 }
 
+/// The tasks of Arclet OS with a name a person knows; others keep their own.
+const _tasks = {'network', 'wifi', 'tcpip', 'loop', 'game', 'display', 'audio'};
+
 class Telemetry extends StatelessWidget {
   final Map<String, dynamic> performance;
   final List<int> intervals;
@@ -224,6 +227,9 @@ class Telemetry extends StatelessWidget {
     );
     final samples = List<Map<String, dynamic>>.from(
       performance['samples'] ?? const [],
+    );
+    final tasks = List<Map<String, dynamic>>.from(
+      performance['tasks'] ?? const [],
     );
     final missing = performance['missing'] ?? const {};
     final last = samples.lastOrNull ?? const {};
@@ -360,6 +366,23 @@ class Telemetry extends StatelessWidget {
           value('ramFree', 'ramFree', size),
           value('ramBlock', 'ramBlock', size),
           value('stackFree', 'stackFree', size, low: (n) => n < 512),
+        ],
+      if (tasks.isNotEmpty)
+        [
+          Text(context.t('consoleTasks'), style: context.heading),
+          const SizedBox(height: 6),
+          Text(context.t('consoleTasksAbout'), style: context.small),
+          const SizedBox(height: 6),
+          for (final task in tasks)
+            row(
+              _tasks.contains(task['name'])
+                  ? context.t('task.${task['name']}')
+                  : task['name'],
+              [
+                if (task['cpu'] != null) '${task['cpu']}%',
+                if (task['heap'] != null) size(task['heap']),
+              ].join('  ·  '),
+            ),
         ],
       if (samples.isEmpty || intervals.isNotEmpty)
         [

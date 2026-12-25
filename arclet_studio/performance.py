@@ -7,7 +7,28 @@ METRICS = dict(fps="fps_x100", frameUs="mean_frame_us", workUs="work_us", longes
                drawUs="last_display_us", heapUsed="heap_used", heapPeak="heap_peak", heapLimit="heap_limit",
                ramFree="free_ram", ramBlock="largest_block", stackFree="stack_free", cores="cores")
 # Measured only by a console: a computer has other memory, stacks and displays.
-CONSOLE = ("drawUs", "ramFree", "ramBlock", "stackFree", "cores")
+CONSOLE = ("drawUs", "ramFree", "ramBlock", "stackFree", "cores", "tasks")
+# What a second of one task of Arclet OS says: name here, name in the report.
+TASK = dict(cpu="cpu", heap="heap", heapPeak="peak", stackFree="stack_min_free")
+
+
+def tasks(rows):
+    """What each task of the console took in these seconds, the busiest first."""
+    found = {}
+    for row in rows:
+        for name, use in row.pop("tasks", {}).items():
+            found.setdefault(name, []).append(use)
+    result = []
+    for name, uses in found.items():
+        task = dict(name=name)
+        cpu = [u["cpu"] for u in uses if "cpu" in u]
+        if cpu:
+            task.update(cpu=cpu[-1], cpuMean=round(sum(cpu) / len(cpu), 1), cpuMax=max(cpu))
+        if "heap" in uses[-1]:
+            task.update(heap=uses[-1]["heap"], heapPeak=max(u.get("heapPeak", 0) for u in uses))
+        task["stackFree"] = min(u["stackFree"] for u in uses)
+        result.append(task)
+    return sorted(result, key=lambda t: (-t.get("cpuMean", 0), -t.get("heap", 0)))
 
 
 class Performance:
@@ -26,6 +47,11 @@ class Performance:
         if "core" in metrics and "busy" in metrics and rows:
             # The developer firmware tells the load of each core after the frames.
             rows[-1].setdefault("cores", {})[str(metrics["core"])] = metrics["busy"]
+        if "task" in metrics:
+            if rows and not metrics["task"].startswith("IDLE"):
+                rows[-1].setdefault("tasks", {})[metrics["task"]] = {
+                    name: metrics[source] for name, source in TASK.items() if source in metrics}
+            return
         if "frames" not in metrics or metrics.get("elapsed_ms", 0) < 500:
             return
         frames, elapsed = metrics["frames"], metrics["elapsed_ms"] * 1000
@@ -52,6 +78,9 @@ class Performance:
             raise ValueError("Unknown player")
         rows = [dict(r) for r in list(self.players.get(player, ()))[-last:]]
         summary, missing = {}, {}
+        used = tasks(rows)
+        if rows and not used:
+            missing["tasks"] = "simulator" if self.target == "host" else "developer"
         for name in METRICS:
             values = [r[name] for r in rows if name in r and name != "cores"]
             if values:
@@ -61,4 +90,4 @@ class Performance:
                                  else "developer" if name == "cores"
                                  else "frames" if name in ("frameUs", "drawUs") else "system")
         return dict(operation=self.operation, source=self.target, device=self.device, player=player,
-                    players=[p for p in self.players if p is not None], samples=rows, summary=summary, missing=missing)
+                    players=[p for p in self.players if p is not None], samples=rows, tasks=used, summary=summary, missing=missing)
