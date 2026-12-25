@@ -554,7 +554,7 @@ queue waits. See [Network profiling](https://github.com/ostapyrih/Arclet-Network
 
 Check for `scene.initialize` in `core.info.methods`. [Orbit](examples/orbit)
 is a small game made of scenes. Run `python tests/scene_smoke.py`
-with CLI 0.2.13, this Core and SDK 0.2.10 installed. A game is
+with CLI 0.2.14, this Core and SDK 0.2.10 installed. A game is
 made of scenes when it has `studio.json`, else of its own code with `game_main`. Both
 at once are an error, and `scene.initialize` refuses a game with its own `game_main`.
 

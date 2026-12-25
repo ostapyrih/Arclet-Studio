@@ -49,7 +49,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
       - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@c82019bd3d13d3c41ef02615f483cd00b8c18238
-      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@78b4711bfe24b75e533e5c80a1a405a2c408eebf
+      - run: python -m pip install --no-deps git+https://github.com/ostapyrih/Arclet-CLI.git@5797808e55a74b9b8ac9a9f6575db4201380ebf4
       - run: python -m unittest discover -s tests -v
       - run: python tools/build_release.py --out dist
       - uses: actions/upload-artifact@v4
