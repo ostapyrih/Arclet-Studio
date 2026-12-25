@@ -7,7 +7,7 @@ line: fast host simulation, prebuilt developer firmware in Espressif QEMU, USB d
 profiling, console logs and the SDL console panel. Core delegates builds to the SDK.
 Explicit remote sync uses the optional network adapter registered by Arclet CLI.
 
-**[Studio Core guide](https://ostapyrih.github.io/Arclet-Docs/studio/) · [Installation](https://ostapyrih.github.io/Arclet-Docs/cli-install/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/studio/)
+**[Studio Core guide](https://docs.arcletos.com/studio/) · [Installation](https://docs.arcletos.com/cli-install/)** · [Українською](https://docs.arcletos.com/uk/studio/)
 
 ## Desktop
 
@@ -19,7 +19,7 @@ Install it from a `desktop-vX.Y.Z` release: `ArcletStudio-Setup` for Windows, th
 ## Install from source
 
 Use Python 3.10+ on Linux, macOS or Windows. To install released wheels instead, follow the
-[installation guide](https://ostapyrih.github.io/Arclet-Docs/cli-install/).
+[installation guide](https://docs.arcletos.com/cli-install/).
 
 ```sh
 git clone https://github.com/ostapyrih/Arclet-SDK.git
@@ -189,7 +189,7 @@ python tests/qemu_smoke.py jumper/build/jumper.arc --profile h1
 ## Published versions
 
 Tool releases use a tag matching the wheel version. See the
-[latest release](https://github.com/ostapyrih/Arclet-Studio/releases/latest) and the [version matrix](https://ostapyrih.github.io/Arclet-Docs/versions/).
+[latest release](https://github.com/ostapyrih/Arclet-Studio/releases/latest) and the [version matrix](https://docs.arcletos.com/versions/).
 Each GitHub Release has `release.json` (version, source commit, compatibility
 and asset digests) and `SHA256SUMS` for the Python package. Every archive for a
 system has its own signed manifest beside it, such as
