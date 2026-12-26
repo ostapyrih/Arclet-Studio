@@ -17,7 +17,7 @@ class SettingsTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.meta(id="game", name="Game", sdk="0.2.10")
+        self.meta(id="game", name="Game", sdk="0.2.11")
         checked = patch("arclet_studio.projects.validate")
         checked.start()
         self.addCleanup(checked.stop)
@@ -67,7 +67,7 @@ class OldSceneTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.root = Path(temp.name) / "game"
         shutil.copytree(Path(components.__file__).parent / "templates/platformer", self.root)
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.10")))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.11")))
         for name, extra in (("scenes/menu.scene.json", [dict(id="old1", type="Transition", scene="level1"),
                                                          dict(id="old2", type="Transition", scene="level2")]),
                             ("prefabs/coin.prefab.json", [dict(id="old3", type="Particles", event="start"), dict(id="old4", type="Life")])):

@@ -1000,7 +1000,7 @@ def profile(s, action, run_id=None, before=None, after=None):
 
 @tool("sdk.catalog sdk.install sdk.select sdk.remove session.stop editor.open editor.recover editor.save", ["action"],
       action=choice("use changes the version of this game; remove deletes an installed version (the person confirms)",
-                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.10"))
+                    "list", "install", "use", "remove"), version=text("Exact version, for example 0.2.11"))
 def sdk_versions(s, action, version=None):
     """SDK versions on this computer and published ones, and the version this game is pinned to."""
     if action == "list":

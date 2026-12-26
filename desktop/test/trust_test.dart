@@ -99,7 +99,7 @@ void main() {
       sent.add(p['values']);
       return core.answers['settings.read']!({});
     };
-    studio.project = {'id': 'game', 'sdk': '0.2.10'};
+    studio.project = {'id': 'game', 'sdk': '0.2.11'};
     await tester.pumpWidget(
       MaterialApp(
         theme: studioTheme(Brightness.light),

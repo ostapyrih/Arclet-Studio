@@ -152,7 +152,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake(folder: '/game')
-      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.10'}
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.11'}
       ..features = {'scenes': true}
       ..docs['a.cpp'] = const Doc('int a;', false)
       ..docs['b.cpp'] = const Doc('int b;', false);
@@ -203,7 +203,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final studio = fake(folder: '/game')
-      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.10'};
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.11'};
     await tester.pumpWidget(StudioApp(studio));
     studio.show('game');
     await tester.pump();

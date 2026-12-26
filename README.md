@@ -28,7 +28,7 @@ git clone https://github.com/ostapyrih/Arclet-Studio.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI ./Arclet-Studio
-arclet sdk install 0.2.10 --from ./Arclet-SDK
+arclet sdk install 0.2.11 --from ./Arclet-SDK
 arclet-studio run --profiles
 arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 ```
@@ -36,10 +36,10 @@ arclet-studio sim Arclet-SDK/sdk/examples/beacon-step --display mono --frames 90
 The local simulator works without the CLI.
 The host simulator needs a C++17 compiler and zlib development headers.
 Windows builds use MSYS2 UCRT64 GCC and zlib with the UCRT64 bin directory
-on PATH. Use SDK 0.2.10 sources for Windows native builds. The standalone
+on PATH. Use SDK 0.2.11 sources for Windows native builds. The standalone
 SDL QEMU panel uses POSIX descriptors. Use headless sessions on Windows.
 SDL2 is only needed for windows, controls and audio. Game projects pin the SDK
-in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.10
+in `game.json`. The host engine runs the native game ABI 1.0 of SDK 0.2.11
 (the frame API of PLAN §2.7: images and fonts by number, game surfaces, effects and
 `gfx_pick`, and 3D through `r3d_*`); a game pinned to an incompatible ABI is refused with a message
 to rebuild it. A game with the `3d` feature runs with the SDK's software 3D driver linked
@@ -83,7 +83,7 @@ with simulation("jumper") as executable:
 `arclet-studio inspect build/jumper.arc --json` reads the same build report
 as the CLI, without running the game. It contains SDK, minimum Arclet OS,
 ABI and declared hardware capability requirements. Rebuild pre-release
-packages with SDK 0.2.10 before running them.
+packages with SDK 0.2.11 before running them.
 
 Plain `arclet-studio sim` and bare simulator processes have no Cloud Data
 transport. A host game started through Core in Local mode can use SQLite

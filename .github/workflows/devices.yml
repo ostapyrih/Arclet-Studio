@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@c82019bd3d13d3c41ef02615f483cd00b8c18238
+      - run: python -m pip install . git+https://github.com/ostapyrih/Arclet-SDK.git@8aec9781bb3f7ee38da8d93a6fd437b4472e82e9
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
       - name: Install the tools of Studio as a person does
@@ -71,7 +71,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          python -c "import arclet_sdk; arclet_sdk.install_published('0.2.10')"
+          python -c "import arclet_sdk; arclet_sdk.install_published('0.2.11')"
           code=0; timeout -k 5 420 python -u tests/link_smoke.py > link.log 2>&1 < /dev/null || code=$?
           if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM qemu-system-xtensa.exe || true; fi
           cat link.log; exit $code

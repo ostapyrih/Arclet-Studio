@@ -28,41 +28,41 @@ class ProjectsTest(unittest.TestCase):
 
     def test_catalog(self):
         self.sdk("0.2.12")
-        self.sdk("0.2.11", major=9)
-        with patch.dict(sdk.RELEASES, {"0.2.10": (), "0.1.9": ()}, clear=True):
+        self.sdk("0.2.12", major=9)
+        with patch.dict(sdk.RELEASES, {"0.2.11": (), "0.1.9": ()}, clear=True):
             rows = projects.catalog()
         self.assertEqual([tuple(r.values())[:4] for r in rows], [
-            ("0.2.12", True, False, True), ("0.2.11", True, False, False),
-            ("0.2.10", False, True, True), ("0.1.9", False, True, False)])
+            ("0.2.12", True, False, True), ("0.2.12", True, False, False),
+            ("0.2.11", False, True, True), ("0.1.9", False, True, False)])
 
     def test_catalog_names_the_projects_of_each_version(self):
-        self.sdk("0.2.11")
-        for name, text in [("a", '{"sdk":"0.2.11"}'), ("b", '{"sdk":"0.2.10"}'), ("broken", "{"), ("empty", "[]")]:
+        self.sdk("0.2.12")
+        for name, text in [("a", '{"sdk":"0.2.12"}'), ("b", '{"sdk":"0.2.11"}'), ("broken", "{"), ("empty", "[]")]:
             (self.root / name).mkdir()
             (self.root / name / "game.json").write_text(text)
         paths = [str(self.root / n) for n in ("a", "b", "broken", "empty", "gone")]
-        with patch.dict(sdk.RELEASES, {"0.2.10": ()}):
+        with patch.dict(sdk.RELEASES, {"0.2.11": ()}):
             rows = {r["version"]: r for r in projects.catalog(paths)}
-        self.assertEqual(rows["0.2.11"]["projects"], paths[:1])
-        self.assertEqual(rows["0.2.10"]["projects"], paths[1:2])
-        self.assertGreater(rows["0.2.11"]["bytes"], 2)
-        self.assertEqual(rows["0.2.10"]["bytes"], 0)
+        self.assertEqual(rows["0.2.12"]["projects"], paths[:1])
+        self.assertEqual(rows["0.2.11"]["projects"], paths[1:2])
+        self.assertGreater(rows["0.2.12"]["bytes"], 2)
+        self.assertEqual(rows["0.2.11"]["bytes"], 0)
         with self.assertRaises(ValueError):
             projects.catalog("a")
 
     def test_remove(self):
-        self.sdk("0.2.11")
-        self.core.remove_sdk("0.2.11")
+        self.sdk("0.2.12")
+        self.core.remove_sdk("0.2.12")
         self.assertFalse((self.root / "home/sdks/0.2.1").exists())
         with self.assertRaisesRegex(ValueError, "not installed"):
-            self.core.remove_sdk("0.2.11")
+            self.core.remove_sdk("0.2.12")
 
     def test_create(self):
         path = self.root / "new-game"
         with self.assertRaisesRegex(ValueError, "SDK"):
             self.core.create(str(path))
-        self.sdk("0.2.10")
         self.sdk("0.2.11")
+        self.sdk("0.2.12")
 
         def make(root, title, *, pin):
             root.mkdir()
@@ -71,7 +71,7 @@ class ProjectsTest(unittest.TestCase):
 
         with patch.object(sdk.Project, "create", side_effect=make):
             result = self.core.create(str(path), " Title ")
-            self.assertEqual((result["id"], result["sdk"]), ("new-game", "0.2.11"))
+            self.assertEqual((result["id"], result["sdk"]), ("new-game", "0.2.12"))
             self.assertEqual(self.core.root, path)
             for bad in (str(path), "relative", str(self.root / "missing/game")):
                 with self.assertRaises(ValueError):

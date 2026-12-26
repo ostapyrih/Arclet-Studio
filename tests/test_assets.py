@@ -67,7 +67,7 @@ class AssetsTest(unittest.TestCase):
     def open(self, scenes=True):
         self.root = self.home / "game"
         self.root.mkdir()
-        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.10", name={"en": "Game"})))
+        (self.root / "game.json").write_text(json.dumps(dict(id="game", sdk="0.2.11", name={"en": "Game"})))
         (self.root / "assets").mkdir()
         if scenes:
             (self.root / "scenes").mkdir()

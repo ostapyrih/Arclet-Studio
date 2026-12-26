@@ -28,7 +28,7 @@ def build_info(directory, **options):
 # Match the pinned engine snapshot, independently of the SDK manager version.
 ENGINE_ABI = (1, 0)
 # Games on older SDKs are moved to this one, never run as they are.
-OLDEST_SDK = "0.2.10"
+OLDEST_SDK = "0.2.11"
 
 
 def supported(pin):

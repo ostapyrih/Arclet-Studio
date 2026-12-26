@@ -31,7 +31,7 @@ class FilesTest(unittest.TestCase):
             (root / "game.json").write_text(json.dumps(dict(id=root.name, sdk=pin, name={"en": title})))
             return sdk.Project(root, root.name, root)
 
-        rows = [dict(version=v, installed=True, published=True, compatible=v == "0.2.10") for v in ("0.2.10", "0.2.0")]
+        rows = [dict(version=v, installed=True, published=True, compatible=v == "0.2.11") for v in ("0.2.11", "0.2.0")]
         for target in (patch.object(sdk.Project, "create", side_effect=make),
                        patch.object(projects, "catalog", return_value=rows)):
             target.start()
