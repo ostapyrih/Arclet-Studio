@@ -27,12 +27,12 @@ class ProjectsTest(unittest.TestCase):
         (self.root / "home/sdks" / version / "sdk.json").write_text("{}")
 
     def test_catalog(self):
-        self.sdk("0.2.12")
+        self.sdk("0.2.13")
         self.sdk("0.2.12", major=9)
         with patch.dict(sdk.RELEASES, {"0.2.11": (), "0.1.9": ()}, clear=True):
             rows = projects.catalog()
         self.assertEqual([tuple(r.values())[:4] for r in rows], [
-            ("0.2.12", True, False, True), ("0.2.12", True, False, False),
+            ("0.2.13", True, False, True), ("0.2.12", True, False, False),
             ("0.2.11", False, True, True), ("0.1.9", False, True, False)])
 
     def test_catalog_names_the_projects_of_each_version(self):
