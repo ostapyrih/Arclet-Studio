@@ -53,6 +53,26 @@ SYSTEM_PROFILES = {
 DEFAULT_PROFILE = "breadboard-mono"
 
 
+def usb_lines(readline):
+    """PySerial can return half a protocol line on timeout. Keep it until LF."""
+    pending = bytearray()
+
+    def read():
+        part = readline()
+        if not part:
+            return b""
+        if len(pending) + len(part) > 65536:
+            raise UsbRunError("USB line too long. Check the selected port and cable.")
+        pending.extend(part)
+        if not part.endswith(b"\n"):
+            return b""
+        line = bytes(pending)
+        pending.clear()
+        return line
+
+    return read
+
+
 @contextmanager
 def console(port):
     import serial
@@ -60,6 +80,7 @@ def console(port):
         conn.port = port
         conn.dtr = conn.rts = False
         conn.open()
+        conn.readline = usb_lines(conn.readline)
         yield conn
 
 
@@ -296,6 +317,34 @@ def crashed(conn, on_log):
             break
 
 
+class UsbRunError(ValueError):
+    """Fixed diagnostics only. Never include a serial line or an exception message."""
+
+
+# Match entire firmware replies. Never interpolate untrusted USB text in a diagnostic.
+def usb_refusal(reply, sent, total):
+    if reply == b"error: games volume full":
+        return UsbRunError("The console has no space for the upload. Check Storage and the SD card.")
+    if reply in (b"rejected: needs a newer Arclet OS", b"rejected: needs an interface this system does not have",
+                 b"rejected: ABI version mismatch"):
+        return UsbRunError("The game needs a newer system or interface. Update Arclet OS in Settings.")
+    if reply in (b"rejected: truncated image", b"rejected: signature does not match (damaged or modified)"):
+        return UsbRunError("The console received a damaged or incomplete package. Rebuild and check the USB cable.")
+    if reply in (b"rejected: signed with an unknown key", b"rejected: unsigned module (allowed only in developer mode)"):
+        return UsbRunError("The console did not accept the game signature. Rebuild using this Studio's developer key.")
+    if reply in (b"rejected: does not run on this screen", b"rejected: no code for this chip in the module",
+                 b"rejected: needs controls this console does not have", b"rejected: needs hardware this console does not have"):
+        return UsbRunError("This build does not support the connected console's hardware. Check the game targets.")
+    if reply in (b"rejected: not enough executable RAM for code", b"rejected: not enough DRAM for data",
+                 b"rejected: no large enough contiguous DRAM block for game data"):
+        return UsbRunError("The console has insufficient free RAM to load this game.")
+    if reply == b"rejected: invalid game ID, system app or file publication":
+        return UsbRunError("The console could not publish the upload. Check the game ID and free space in Storage.")
+    if sent < total:
+        return UsbRunError(f"USB upload stopped after {sent} of {total} bytes. Check the cable and console storage.")
+    return UsbRunError("The console did not confirm launch after the USB upload. Check Arclet OS and Storage.")
+
+
 class DevelopmentError(ValueError):
     """Fixed diagnostics safe to forward to Studio."""
 
@@ -349,12 +398,22 @@ def send(conn, proc, package, on_log=None, progress=None):
     """The console asks for one piece at a time, as much as its buffer holds."""
     offset = 0
     while offset < len(package):
-        reply = studio_reply(conn, proc, on_log=on_log)
+        try:
+            reply = studio_reply(conn, proc, on_log=on_log)
+        except NoReply:
+            if proc:
+                raise
+            raise UsbRunError(f"USB timed out after sending {offset} of {len(package)} bytes.") from None
         fields = reply.split()
-        if len(fields) != 3 or fields[0] != b"send" or int(fields[1]) != offset:
+        if (len(fields) != 3 or fields[0] != b"send" or fields[1] != str(offset).encode()
+                or not fields[2].isdigit() or len(fields[2]) > 3):
+            if not proc:
+                raise usb_refusal(reply, offset, len(package))
             raise ValueError(f"Upload refused: {reply.decode(errors='replace')}")
         count = int(fields[2])
         if not 0 < count <= min(512, len(package) - offset):
+            if not proc:
+                raise UsbRunError("Invalid USB upload block length. Check the cable and Arclet OS version.")
             raise ValueError("Invalid upload chunk length.")
         conn.write(package[offset:offset + count])
         offset += count
@@ -377,6 +436,8 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
     if development and (installed or capability not in said):
         raise DevelopmentError("Development needs a newer Arclet OS on this console. Update it, or reset the virtual console")
     if len(ready) != 2 or ready[0] != b"ready":
+        if not proc:
+            raise UsbRunError("Unexpected USB handshake. Check the selected port and Arclet OS version.")
         raise ValueError(f"Unexpected Studio greeting: {ready!r}")
     if local and "[dev] local-v1" not in said:
         raise DevelopmentError("Local services need Arclet OS 0.2.26 or newer on this console. Update it in Settings, or reset the virtual console")
@@ -408,8 +469,15 @@ def deploy(conn, proc, package, installed=None, expected_board=None, *, on_log=N
         except BaseException:
             conn.write(b"qO")
             raise
-    reply = studio_reply(conn, proc, 45, on_log)
+    try:
+        reply = studio_reply(conn, proc, 45, on_log)
+    except NoReply:
+        if proc:
+            raise
+        raise UsbRunError("USB timed out waiting for the console to confirm launch.") from None
     if not reply.startswith(b"launch "):
+        if not proc:
+            raise usb_refusal(reply, len(package), len(package))
         raise ValueError(f"Game was not launched: {reply.decode(errors='replace')}")
     if on_log:
         on_log(f"{ready[1].decode()}: {reply.decode()} (live profiler)")

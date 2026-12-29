@@ -26,7 +26,7 @@ from .projects import provider, validate
 from .play import Live
 from .devconsole import BoardError
 from .link import Local
-from .run import DevelopmentError
+from .run import DevelopmentError, NoReply, UsbRunError
 
 
 def _host_status(games, drain_runtime):
@@ -411,12 +411,21 @@ def main():
              output=compiler_errors(exc.output), problems=problems(params["root"], exc.output))
     except (BoardError, git.GitError) as exc:
         emit("failed", reason=str(exc), code=exc.code)
-    except DevelopmentError as exc:
+    except (DevelopmentError, UsbRunError) as exc:
         emit("failed", reason=str(exc))
     except (ValueError, OSError, ImportError) as exc:
         virtual = params.get("target") == "qemu"
         if params.get("development") and not (virtual and isinstance(exc, ValueError)):
             emit("failed", reason="Development connection or verification failed. Check USB, Wi-Fi and Arclet ID.")
+            return
+        if params.get("target") == "usb" and params.get("method") == "session.start":
+            if isinstance(exc, NoReply):
+                reason = "The console did not answer the USB handshake. Check Developer mode and the selected port."
+            elif isinstance(exc, OSError):
+                reason = "USB run failed during file or port access. Check the package, cable and selected port."
+            else:
+                reason = "USB run failed. Check the game package and whether the console restarted."
+            emit("failed", reason=reason)
             return
         # Never pass HTTP bodies, arbitrary serial lines or credentials to clients.
         if isinstance(exc, FileNotFoundError) and params.get("target") == "host":
