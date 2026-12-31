@@ -25,6 +25,7 @@ void create(World &w, Actor &a) { arc::sys().core->log("hero at start"); }
 
 void update(World &w, Actor &a) {
   if (arc::held(ARC_BTN_RIGHT)) a.x += a.integer("speed");
+  if (arc::pointer().down) a.x = arc::pointer().x;
 }
 }  // namespace
 
@@ -146,7 +147,10 @@ def main():
         agent.tool("file_write", path=script["path"], text=code)
         before, after = play(agent, "color")
         assert left(before) < left(after), (left(before), left(after))
+        agent.tool("press", steps=[dict(touch=[40, 100]), dict(touch=[240, 100], ms=300)])
+        assert left(agent.pictures[0]) > left(after), "the hero did not go to the finger"
         play(agent, "mono")
+        agent.tool("press", fails=True, steps=[dict(touch=[40, 40])])
 
         # Pause, look inside, change a value there and carry it into the scene.
         assert agent.tool("play", action="pause") is None or agent.pictures

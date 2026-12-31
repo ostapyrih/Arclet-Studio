@@ -129,3 +129,26 @@ class PairedInputTest(TestCase):
         job.proc.stdin.write.assert_called_once_with(b"Q")
         with self.assertRaisesRegex(ValueError, "Select a player"):
             job.input(buttons=1)
+
+    def test_touch_is_held_until_a_call_without_it(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from arclet_studio.core import Job
+        with tempfile.TemporaryDirectory() as folder:
+            job = object.__new__(Job)
+            job.screens, job.running, job.target, job.media = {}, True, "host", Path(folder) / "media"
+            job.dimensions = dict(width=320, height=240)
+            job.media.write_bytes(bytes(8))
+            with self.assertRaisesRegex(ValueError, "color console"):
+                job.input(buttons=0, touch=[1, 1])
+            finger = Path(folder) / "touch"
+            finger.write_bytes(bytes(4))
+            job.input(buttons=16, touch=[319, 239])
+            self.assertEqual(int.from_bytes(finger.read_bytes(), sys.byteorder), 1 << 31 | 319 << 16 | 239)
+            self.assertEqual(int.from_bytes(job.media.read_bytes()[4:], sys.byteorder), 16)
+            job.input(buttons=16)
+            self.assertEqual(finger.read_bytes(), bytes(4))
+            for wrong in ([320, 0], [0, -1], [1], [True, 1], "1,1"):
+                with self.assertRaisesRegex(ValueError, "Expected touch"):
+                    job.input(buttons=0, touch=wrong)

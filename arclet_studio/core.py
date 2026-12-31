@@ -84,6 +84,9 @@ class Job:
                     with (path.parent / "play").open("xb") as file:
                         file.truncate(play.SIZE)
                     client["play"] = str(path.parent / "play")
+                    if params["display"] == "color":  # a mono console has no touch panel
+                        client["touch"] = str(path.parent / "touch")
+                        Path(client["touch"]).write_bytes(bytes(4))
             # Windows still gives Python a legacy code page; paths and sources are UTF-8.
             # An installed Core is isolated: a project folder must not supply its modules.
             isolated = ["-IB"] if sys.flags.isolated else []
@@ -139,7 +142,7 @@ class Job:
             raise ValueError("Select a player in this paired session")
         return play.Live(self.screens.get(player, self.media).parent / "play")
 
-    def input(self, buttons=None, key=None, player=None):
+    def input(self, buttons=None, key=None, player=None, touch=None):
         if player is not None or self.screens and key != "Q":  # HOME ends the game for both
             if type(player) is not int or player not in self.screens:
                 raise ValueError("Select a player in this paired session")
@@ -148,11 +151,23 @@ class Job:
         if self.target == "host" or key is None and (self.target == "qemu" or self.screens):
             if type(buttons) is not int or not 0 <= buttons <= 65535 or key is not None:
                 raise ValueError("Expected a 16-bit buttons mask")
-            with self.screens.get(player, self.media).open("r+b", buffering=0) as file:
+            media = self.screens.get(player, self.media)
+            finger = media.with_name("touch")
+            if touch is not None:
+                if self.target != "host" or not finger.exists():
+                    raise ValueError("Only the simulator of a color console has a touch panel")
+                size = self.dimensions
+                if (type(touch) is not list or len(touch) != 2 or any(type(v) is not int for v in touch) or
+                        not (0 <= touch[0] < size["width"] and 0 <= touch[1] < size["height"])):
+                    raise ValueError("Expected touch as [x, y] on the panel")
+            if self.target == "host" and finger.exists():
+                with finger.open("r+b", buffering=0) as file:
+                    file.write((1 << 31 | touch[0] << 16 | touch[1] if touch else 0).to_bytes(4, sys.byteorder))
+            with media.open("r+b", buffering=0) as file:
                 file.seek(4)
                 file.write(buttons.to_bytes(4, sys.byteorder))
         else:
-            if not isinstance(key, str) or len(key) != 1 or key not in "UDLRABQ" or buttons is not None:
+            if not isinstance(key, str) or len(key) != 1 or key not in "UDLRABQ" or buttons is not None or touch is not None:
                 raise ValueError("Expected U/D/L/R/A/B/Q")
             self.proc.stdin.write(key.encode())
             self.proc.stdin.flush()
@@ -846,8 +861,8 @@ class Core:
         self.active(operation).stop()
         return self.state()
 
-    def input(self, operation, buttons=None, key=None, player=None):
-        self.active(operation).input(buttons, key, player)
+    def input(self, operation, buttons=None, key=None, player=None, touch=None):
+        self.active(operation).input(buttons, key, player, touch)
 
     def play_control(self, operation, action, player=None):
         """Pause every screen of the session, so that two players stop together."""

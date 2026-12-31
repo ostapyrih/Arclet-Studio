@@ -43,6 +43,13 @@ class NoVideo implements Video {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
+class ColorVideo extends NoVideo {
+  @override
+  int get width => 320;
+  @override
+  int get height => 240;
+}
+
 class NoCore implements Core {
   final sent = [];
   @override
@@ -228,6 +235,38 @@ void main() {
       expect(studio.at, 'game');
     }
     expect(core.sent.where((c) => c.$1 == 'session.input').length, 8);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the mouse is a finger on a color simulator', (tester) async {
+    final studio = fake(folder: '/game')
+      ..project = {'path': '/game', 'id': 'game', 'sdk': '0.2.11'};
+    await tester.pumpWidget(StudioApp(studio));
+    studio.show('game');
+    final core = NoCore();
+    final screen = Screen(1, ColorVideo());
+    studio
+      ..core = core
+      ..screens = [screen];
+    studio.note('running', 'running');
+    await tester.pump();
+    List touches() => [
+      for (final c in core.sent)
+        if (c.$1 == 'session.input') c.$2['touch'],
+    ];
+    final panel = find.byWidgetPredicate(
+      (w) => w is RawImage && w.fit == BoxFit.fill,
+    );
+    final finger = await tester.startGesture(tester.getCenter(panel));
+    expect(screen.touch, (160, 120));
+    await finger.moveTo(tester.getTopLeft(panel) - const Offset(9, 9));
+    expect(screen.touch, (0, 0));
+    await finger.up();
+    expect(touches(), [
+      [160, 120],
+      [0, 0],
+      null,
+    ]);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -802,12 +802,14 @@ def run(s, display="color", scene=None, players=None, runtime=False, wait_ms=700
 
 
 @tool("session.input", ["steps"], steps=dict(type="array", minItems=1, maxItems=50, description="One after another",
-      items=dict(type="object", required=["buttons"], additionalProperties=False, properties=dict(
+      items=dict(type="object", additionalProperties=False, properties=dict(
           buttons=dict(type="array", items=choice("", *BUTTONS), description="Held together; empty to wait"),
+          touch=dict(type="array", items=dict(type="integer"), minItems=2, maxItems=2,
+                     description="A finger at [x, y] of the 320x240 color panel; steps in a row that have it are a drag"),
           ms=number("How long, 120 by default", minimum=20, maximum=10000)))),
       player=number("The player, when two are running"))
 def press(s, steps, player=None):
-    """Press buttons in the running simulator, release them and show the screen. Example: [{"buttons":["RIGHT"],"ms":600},{"buttons":["RIGHT","A"],"ms":200}]."""
+    """Press buttons or touch the panel in the running simulator, release and show the screen. Example: [{"buttons":["RIGHT"],"ms":600},{"buttons":["RIGHT","A"],"ms":200},{"touch":[160,120]}]."""
     s.look(player)
     who = {} if player is None else dict(player=player)
     if "clients" in s.running and player is None:
@@ -815,8 +817,9 @@ def press(s, steps, player=None):
     number = s.running["operation"]
     try:
         for step in steps:
-            mask = sum(1 << BUTTONS.index(b) for b in set(step["buttons"]))
-            s.call("session.input", operation=number, buttons=mask, **who)
+            mask = sum(1 << BUTTONS.index(b) for b in set(step.get("buttons", ())))
+            finger = dict(touch=step["touch"]) if "touch" in step else {}
+            s.call("session.input", operation=number, buttons=mask, **finger, **who)
             time.sleep(step.get("ms", 120) / 1000)
     finally:
         if s.ended() is None:

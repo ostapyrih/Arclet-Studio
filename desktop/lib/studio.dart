@@ -21,6 +21,7 @@ class Screen {
   final image = ValueNotifier<ui.Image?>(null);
   final intervals = <int>[], ages = <int>[];
   int seq = 0, lastMs = 0, lost = 0, drawn = 0, buttons = 0;
+  (int, int)? touch;
   bool _decoding = false, _closed = false;
   Screen(this.player, this.video);
 
@@ -2090,10 +2091,22 @@ class Studio extends ChangeNotifier {
     final target = screen;
     if (target == null || target.buttons == mask) return;
     target.buttons = mask;
+    _input(target);
+  }
+
+  /// A finger at this pixel of a color simulator's panel; null lifts it.
+  void touch(Screen target, (int, int)? at) {
+    if (target.touch == at || !screens.contains(target)) return;
+    target.touch = at;
+    _input(target);
+  }
+
+  void _input(Screen target) {
     core!
         .call('session.input', {
           'operation': operation,
-          'buttons': mask,
+          'buttons': target.buttons,
+          if (target.touch case (final x, final y)) 'touch': [x, y],
           if (screens.length > 1) 'player': target.player,
         })
         .catchError((Object e) {

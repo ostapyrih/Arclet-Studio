@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter/services.dart';
@@ -41,13 +42,17 @@ class Stage extends StatelessWidget {
                       width: 2,
                     ),
                   ),
-                  child: RepaintBoundary(
-                    child: ValueListenableBuilder<ui.Image?>(
-                      valueListenable: item.image,
-                      builder: (_, frame, _) => RawImage(
-                        image: frame,
-                        fit: BoxFit.fill,
-                        filterQuality: FilterQuality.none,
+                  child: _Finger(
+                    studio,
+                    item,
+                    child: RepaintBoundary(
+                      child: ValueListenableBuilder<ui.Image?>(
+                        valueListenable: item.image,
+                        builder: (_, frame, _) => RawImage(
+                          image: frame,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.none,
+                        ),
                       ),
                     ),
                   ),
@@ -154,6 +159,42 @@ class Stage extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// The mouse is a finger on the panel of a simulated color console.
+class _Finger extends StatelessWidget {
+  final Studio studio;
+  final Screen screen;
+  final Widget child;
+  const _Finger(this.studio, this.screen, {required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final width = screen.video.width, height = screen.video.height;
+    if (!studio.simulated || width < 200) return child;
+    void at(PointerEvent e) {
+      final size = context.size!;
+      studio.touch(screen, (
+        (e.localPosition.dx * width / size.width).floor().clamp(0, width - 1),
+        (e.localPosition.dy * height / size.height).floor().clamp(
+          0,
+          height - 1,
+        ),
+      ));
+    }
+
+    return Listener(
+      onPointerDown: (e) {
+        if (e.buttons == kPrimaryButton) at(e);
+      },
+      onPointerMove: (e) {
+        if (screen.touch != null) at(e);
+      },
+      onPointerUp: (_) => studio.touch(screen, null),
+      onPointerCancel: (_) => studio.touch(screen, null),
+      child: child,
+    );
+  }
 }
 
 /// Tells which part of its width and height was clicked.

@@ -195,6 +195,15 @@ constexpr size_t kAudioFrames = 4096;  // left and right in each
 uint32_t *media = nullptr;
 size_t slotBytes = 0;
 
+// The finger on a colour panel, in a word of its own: 0 = none, else 1 << 31 | x << 16 | y.
+uint32_t *finger = nullptr;
+bool pPointer(int16_t *x, int16_t *y) {
+  const uint32_t at = __atomic_load_n(finger, __ATOMIC_ACQUIRE);
+  *x = int16_t(at >> 16 & 0x7FFF);
+  *y = int16_t(at & 0xFFFF);
+  return at >> 31;
+}
+
 bool mapMedia(const char *path) {
   slotBytes = 8 + g_screen.size() * 2 + kAudioFrames * 4;
   const size_t size = 8 + 2 * slotBytes;
@@ -780,7 +789,7 @@ static int32_t simSession(int32_t op,uint32_t,ArcLocal *msg) {
 }
 #endif
 int main(int argc, char **argv) {
-  std::string mediaPath, playPath, databasePath, storagePath, awardPath;
+  std::string mediaPath, playPath, touchPath, databasePath, storagePath, awardPath;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string { if (i + 1 >= argc) usage(); return argv[++i]; };
@@ -792,6 +801,7 @@ int main(int argc, char **argv) {
     else if (a == "--studio-database") databasePath = next();
     else if (a == "--studio-media") mediaPath = next();
     else if (a == "--studio-play") playPath = next();
+    else if (a == "--studio-touch") touchPath = next();
     else if (a == "--frames") O.frames = atoi(next().c_str());
     else if (a == "--heap-kib") O.heap_bytes = heapBytes(next());
     else if (a == "--psram-kib") O.psram_bytes = heapBytes(next());
@@ -815,6 +825,8 @@ int main(int argc, char **argv) {
   if (!mediaPath.empty() && (!O.realtime || O.window || !O.wav.empty() || !mapMedia(mediaPath.c_str())))
     return 2;
   if (!playPath.empty() && (!media || !(play = reinterpret_cast<PlayMode *>(host::mapMedia(playPath.c_str(), sizeof(PlayMode))))))
+    return 2;
+  if (!touchPath.empty() && (!media || !(finger = reinterpret_cast<uint32_t *>(host::mapMedia(touchPath.c_str(), 4)))))
     return 2;
   { std::error_code ec; std::filesystem::create_directory(O.out, ec); }
   if (!O.input.empty()) {
@@ -872,6 +884,7 @@ int main(int argc, char **argv) {
   p.panel_h = uint16_t(O.color ? g_h : 64);
   p.millis = pMillis; p.micros = pMicros; p.delay_ms = pDelay; p.random32 = pRandom; p.log = pLog;
   p.buttons = pButtons; p.input_info = pInputInfo; p.stick = pStick;
+  if (finger) p.pointer = pPointer;
   p.present_mono = pPresentMono; p.present_frame = pPresentFrame;
   p.named_save_read = pNamedRead; p.named_save_list = pNamedList; p.named_save_delete = pNamedDelete;
   p.named_save_begin = pNamedBegin; p.named_save_append = pNamedAppend; p.named_save_finish = pNamedFinish;
