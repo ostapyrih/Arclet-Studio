@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arclet-studio-core"
-version = "0.2.24"
+version = "0.2.25"
 description = "Arclet simulator, QEMU, and USB developer sessions"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["arclet-sdk-manager>=0.2.11,<0.3", "cryptography>=41", "certifi"]
+dependencies = ["arclet-sdk-manager>=0.2.12,<0.3", "cryptography>=41", "certifi"]
 
 [tool.setuptools]
 packages = ["arclet_studio"]
