@@ -11,7 +11,7 @@ import time
 from arclet_studio import console, devices, tools
 
 SECONDS, LIMIT = 40, 1.5
-LEFT, RIGHT = 4, 8
+UP, DOWN = 1, 2
 
 
 def measure(hardware):
@@ -37,8 +37,8 @@ def measure(hardware):
                         raise SystemExit(f"{hardware}: the console stopped")
                     if text := session.poll():
                         emit("log", text=text)
-                    if now >= pressed:  # the language cards of a new console move from side to side
-                        shared.words[1] = (RIGHT, 0, LEFT, 0)[press % 4]
+                    if now >= pressed:  # the two languages of a new console
+                        shared.words[1] = (DOWN, 0, UP, 0)[press % 4]
                         press, pressed = press + 1, now + .15
                     at = 16 + (shared.words[0] & 1) * shared.slot
                     now_shown = bytes(shared.map[at:at + shared.bytes])
